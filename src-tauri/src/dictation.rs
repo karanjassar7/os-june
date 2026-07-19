@@ -1846,7 +1846,7 @@ fn update_shortcut_helper_finalizing(app: &AppHandle, finalizing: bool) {
 }
 
 fn send_dictation_command(app: &AppHandle, command: DictationCommand, shortcut_label: &str) {
-    // The start path needs a signed-in OS Accounts session for the
+    // The start path needs a connected Company OS session for the
     // transcription that follows, but the token check must not sit between
     // the key press and the microphone: capture is local and the token is
     // only consumed once the recording ends. Awaiting it here delayed every
@@ -1866,7 +1866,7 @@ fn send_dictation_command(app: &AppHandle, command: DictationCommand, shortcut_l
         let app = app.clone();
         let label = shortcut_label.to_string();
         tauri::async_runtime::spawn(async move {
-            match classify_dictation_auth(&crate::os_accounts::access_token().await) {
+            match classify_dictation_auth(&crate::company_os::access_token().await) {
                 DictationAuthGate::Proceed => {}
                 // A transient outage at the key press must not kill a live
                 // dictation: let it record. The recording_ready backstop
@@ -1946,18 +1946,18 @@ fn dictation_not_signed_in_event() -> serde_json::Value {
         "type": "error",
         "payload": {
             "code": "not_signed_in",
-            "message": "Sign in to use dictation.",
+            "message": "Connect Company OS to use dictation.",
         },
     })
 }
 
-/// How a dictation auth check should be handled. A transient OS Accounts
+/// How a dictation auth check should be handled. A transient Company OS
 /// failure is distinct from a genuine sign-out: the recording must be kept and
 /// a retriable error shown, never discarded behind a sign-in prompt.
 enum DictationAuthGate {
     /// The token is usable; continue with transcription.
     Proceed,
-    /// OS Accounts was momentarily unreachable. Keep the recording; show a
+    /// Company OS credential storage was momentarily unavailable. Keep the recording; show a
     /// retriable error carrying the upstream message.
     Unavailable(AppError),
     /// The user is genuinely signed out. Discard and prompt to sign in.
@@ -1967,7 +1967,7 @@ enum DictationAuthGate {
 fn classify_dictation_auth(result: &Result<String, AppError>) -> DictationAuthGate {
     match result {
         Ok(_) => DictationAuthGate::Proceed,
-        Err(error) if crate::os_accounts::is_transient_auth_error(error) => {
+        Err(error) if error.code == "company_os_keychain_read_failed" => {
             DictationAuthGate::Unavailable(error.clone())
         }
         Err(_) => DictationAuthGate::SignedOut,
@@ -3352,10 +3352,10 @@ async fn transcribe_recording_ready(app: AppHandle, recording: RecordingReadyInf
     // Backstop for the toggle-start path (where the start-time gate in
     // send_dictation_command can't tell start from stop) and for tokens that
     // expired between start and finish.
-    match classify_dictation_auth(&crate::os_accounts::access_token().await) {
+    match classify_dictation_auth(&crate::company_os::access_token().await) {
         DictationAuthGate::Proceed => {}
         DictationAuthGate::Unavailable(error) => {
-            // OS Accounts is temporarily unreachable. The helper has already
+            // Company OS credential storage is temporarily unreachable. The helper has already
             // finalized this capture to a temp WAV, and there is no retained
             // retry handle after recording_ready, so remove it before
             // surfacing the retriable auth error.
@@ -3556,7 +3556,7 @@ fn dictation_transcription_provider(provider: String) -> Result<String, AppError
     if provider != OPENAI_PROVIDER && provider != VENICE_PROVIDER {
         return Err(AppError::new(
             "dictation_provider_not_configured",
-            "Dictation requires an OpenAI or Venice transcription model through June API.",
+            "Dictation requires an OpenAI or Venice transcription model through Company OS.",
         ));
     }
     Ok(provider)
@@ -7971,7 +7971,10 @@ mod tests {
 
         assert_eq!(event["type"], "error");
         assert_eq!(event["payload"]["code"], "not_signed_in");
-        assert_eq!(event["payload"]["message"], "Sign in to use dictation.");
+        assert_eq!(
+            event["payload"]["message"],
+            "Connect Company OS to use dictation."
+        );
         // Must be classified as non-silent so the HUD renders the actionable
         // message instead of the "Nothing recorded" terminal state.
         assert_eq!(event["payload"]["silent"], false);
@@ -7980,8 +7983,8 @@ mod tests {
     #[test]
     fn dictation_auth_gate_keeps_recording_on_transient_failure() {
         let transient: Result<String, AppError> = Err(AppError::new(
-            "auth_refresh_unavailable",
-            "Couldn't reach your account.",
+            "company_os_keychain_read_failed",
+            "Couldn't read the Company OS credential.",
         ));
         assert!(matches!(
             classify_dictation_auth(&transient),
@@ -8022,14 +8025,14 @@ mod tests {
         // failure; it must not be silent-classified, or the HUD would swallow
         // it and the user would see nothing after their dictation vanished.
         let error = AppError::new(
-            "auth_refresh_unavailable",
-            "Couldn't reach your account. Try again in a moment.",
+            "company_os_keychain_read_failed",
+            "Couldn't read the Company OS credential. Try again in a moment.",
         );
         let mut event = app_error_event(error);
         annotate_silent_error(&mut event);
 
         assert_eq!(event["type"], "error");
-        assert_eq!(event["payload"]["code"], "auth_refresh_unavailable");
+        assert_eq!(event["payload"]["code"], "company_os_keychain_read_failed");
         assert_eq!(event["payload"]["silent"], false);
         assert!(!is_silent_transcription_error(&event));
     }

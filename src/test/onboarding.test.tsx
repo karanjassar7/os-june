@@ -517,8 +517,8 @@ describe("OnboardingFlow", () => {
       <OnboardingFlow {...flowProps({ account: signedOutAccount, onAccountChanged })} />,
     );
 
-    await screen.findByRole("heading", { name: "Welcome to June" });
-    await user.click(screen.getByRole("button", { name: "Continue with OpenSoftware" }));
+    await screen.findByRole("heading", { name: "Welcome to Company OS" });
+    await user.click(screen.getByRole("button", { name: "Connect to Company OS" }));
 
     expect(mocks.osAccountsLogin).toHaveBeenCalledOnce();
     await waitFor(() => expect(onAccountChanged).toHaveBeenCalledWith(account));
@@ -526,18 +526,12 @@ describe("OnboardingFlow", () => {
     await screen.findByRole("heading", { name: "Help improve June" });
   });
 
-  it("opens the June community from the welcome step", async () => {
-    const user = userEvent.setup();
+  it("does not advertise the upstream June community from the welcome step", async () => {
     render(<OnboardingFlow {...flowProps({ account: signedOutAccount })} />);
 
-    await screen.findByRole("heading", { name: "Welcome to June" });
-    await user.click(
-      screen.getByRole("button", {
-        name: "Join the June community on Telegram",
-      }),
-    );
-
-    expect(mocks.juneOpenCommunityPage).toHaveBeenCalledOnce();
+    await screen.findByRole("heading", { name: "Welcome to Company OS" });
+    expect(screen.queryByRole("button", { name: /June community/i })).toBeNull();
+    expect(mocks.juneOpenCommunityPage).not.toHaveBeenCalled();
   });
 
   it("shows Windows-accurate welcome copy", async () => {
@@ -548,15 +542,15 @@ describe("OnboardingFlow", () => {
     try {
       render(<OnboardingFlow {...flowProps({ account: signedOutAccount })} />);
 
-      await screen.findByRole("heading", { name: "Welcome to June" });
+      await screen.findByRole("heading", { name: "Welcome to Company OS" });
       expect(screen.getByText("Speak instead of type")).toBeInTheDocument();
       expect(
         screen.getByText(
-          "June turns your voice into polished writing in any app on your computer.",
+          "Company OS turns your voice into polished writing in any app on your computer.",
         ),
       ).toBeInTheDocument();
       expect(screen.getByText("Effortlessly capture meetings")).toBeInTheDocument();
-      expect(screen.getByText("Chat and work with June")).toBeInTheDocument();
+      expect(screen.getByText("Chat and work with Company OS")).toBeInTheDocument();
     } finally {
       restoreNavigator();
     }

@@ -2,6 +2,7 @@ pub mod agent_hud;
 pub mod app_paths;
 pub mod audio;
 pub mod commands;
+pub mod company_os;
 pub mod computer_use;
 mod computer_use_permission_drag;
 pub mod connectors;
@@ -318,6 +319,11 @@ pub fn run() {
             os_accounts::os_accounts_change_plan,
             os_accounts::os_accounts_open_portal,
             os_accounts::os_accounts_referral_summary,
+            company_os::company_os_status,
+            company_os::company_os_status_local,
+            company_os::company_os_connect,
+            company_os::company_os_cancel_connect,
+            company_os::company_os_disconnect,
             connectors::commands::connectors_list,
             connectors::commands::connectors_connect,
             connectors::commands::connectors_cancel_connect,
@@ -353,6 +359,7 @@ pub fn run() {
         .manage(hermes_bridge::HermesBridge::default())
         .manage(computer_use::ComputerUseState::default())
         .manage(os_accounts::LoginFlow::default())
+        .manage(company_os::ConnectFlow::default())
         .manage(connectors::ConnectFlow::default())
         .setup(|app| {
             setup_app_menu(app)?;
@@ -374,6 +381,7 @@ pub fn run() {
             connectors::triggers::start(app.handle());
             meeting_hud::setup(app);
             os_accounts::setup_deep_link(app);
+            company_os::setup_deep_link(app);
             #[cfg(target_os = "macos")]
             setup_main_window_lifecycle(app);
             Ok(())

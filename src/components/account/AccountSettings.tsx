@@ -65,7 +65,9 @@ export function AccountSettings({ account, loading, onAccountChanged, onRefresh 
       <header className="settings-header">
         <h1 className="settings-title">Account</h1>
         <p className="settings-description">
-          {account.localDev
+          {account.companyOs
+            ? "This Mac uses a restricted, revocable Company OS token stored in Keychain."
+            : account.localDev
             ? "Local mode is active. June uses your local June API without OpenSoftware sign-in or billing."
             : "Sign in with OpenSoftware to use your shared identity and balance across the network."}
         </p>
@@ -77,7 +79,9 @@ export function AccountSettings({ account, loading, onAccountChanged, onRefresh 
         onAccountChanged={onAccountChanged}
         onRefresh={onRefresh}
       />
-      {account.localDev ? null : <BillingSettingsSection account={account} onRefresh={onRefresh} />}
+      {account.localDev || account.companyOs ? null : (
+        <BillingSettingsSection account={account} onRefresh={onRefresh} />
+      )}
     </div>
   );
 }
@@ -90,7 +94,9 @@ export function AccountSettingsSection({ account, loading, onAccountChanged }: P
   const mountedRef = useRef(true);
   accountRef.current = account;
   const { localOnly: avatarLocalOnly, refresh: refreshAvatar } = useAccountAvatar(account);
-  const canManageAvatar = account.localDev || Boolean(account.signedIn && account.user?.id?.trim());
+  const canManageAvatar =
+    !account.companyOs &&
+    (account.localDev || Boolean(account.signedIn && account.user?.id?.trim()));
 
   useEffect(() => {
     mountedRef.current = true;
@@ -138,11 +144,15 @@ export function AccountSettingsSection({ account, loading, onAccountChanged }: P
 
   async function handleSignIn() {
     setBusy(true);
-    setAccountStatus("Opening your browser to sign in…");
+    setAccountStatus("Opening Company OS in your browser…");
     try {
       const next = await osAccountsLogin();
       onAccountChanged(next);
-      setAccountStatus(next.signedIn ? `Signed in as ${displayName(next)}.` : undefined);
+      setAccountStatus(
+        next.signedIn
+          ? `${next.companyOs ? "Connected" : "Signed in"} as ${displayName(next)}.`
+          : undefined,
+      );
     } catch (error) {
       setAccountStatus(messageFromError(error));
     } finally {
@@ -164,8 +174,12 @@ export function AccountSettingsSection({ account, loading, onAccountChanged }: P
     setBusy(true);
     try {
       await osAccountsLogout({ clearBrowserSession: true });
-      onAccountChanged({ signedIn: false, configured: account.configured });
-      setAccountStatus("Signed out.");
+      onAccountChanged({
+        signedIn: false,
+        configured: account.configured,
+        ...(account.companyOs ? { companyOs: true } : {}),
+      });
+      setAccountStatus(account.companyOs ? "Disconnected." : "Signed out.");
     } catch (error) {
       setAccountStatus(messageFromError(error));
     } finally {
@@ -184,7 +198,13 @@ export function AccountSettingsSection({ account, loading, onAccountChanged }: P
           <div className="settings-row">
             <div className="settings-row-info">
               <h3 className="settings-row-title">
-                {account.localDev
+                {account.companyOs
+                  ? loading
+                    ? "Checking Company OS..."
+                    : account.signedIn
+                      ? displayName(account)
+                      : "Not connected"
+                  : account.localDev
                   ? "Local mode"
                   : loading
                     ? "Checking sign-in..."
@@ -193,7 +213,13 @@ export function AccountSettingsSection({ account, loading, onAccountChanged }: P
                       : "Not signed in"}
               </h3>
               <p className="settings-row-description">
-                {account.localDev
+                {account.companyOs
+                  ? account.signedIn
+                    ? (account.user?.email ?? "Connected to Company OS")
+                    : account.configured
+                      ? "Connect this Mac to your Company OS organization."
+                      : "Company OS is not configured for this build."
+                  : account.localDev
                   ? "Requests use your local June API. No OpenSoftware account is used."
                   : account.signedIn
                     ? (account.user?.email ?? `@${account.user?.handle ?? "account"}`)
@@ -210,7 +236,7 @@ export function AccountSettingsSection({ account, loading, onAccountChanged }: P
                   disabled={busy || avatarBusy}
                   onClick={() => void handleSignOut()}
                 >
-                  Sign out
+                  {account.companyOs ? "Disconnect" : "Sign out"}
                 </button>
               ) : busy ? (
                 <button
@@ -227,7 +253,7 @@ export function AccountSettingsSection({ account, loading, onAccountChanged }: P
                   disabled={loading || !account.configured}
                   onClick={() => void handleSignIn()}
                 >
-                  Sign in with OpenSoftware
+                  {account.companyOs ? "Connect Company OS" : "Sign in with OpenSoftware"}
                 </button>
               )}
             </div>

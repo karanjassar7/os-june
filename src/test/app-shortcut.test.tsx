@@ -461,7 +461,9 @@ describe("App shortcuts", () => {
     await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
 
     expect(mocks.osAccountsLogout).toHaveBeenCalledWith({ clearBrowserSession: true });
-    expect(await screen.findByRole("heading", { name: "Welcome to June" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Welcome to Company OS" }),
+    ).toBeInTheDocument();
   });
 
   it("keeps notes, session history, and sign out available while funding is required", async () => {
@@ -490,7 +492,9 @@ describe("App shortcuts", () => {
     await user.click(screen.getByRole("button", { name: "alex@example.com, account menu" }));
     await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
     expect(mocks.osAccountsLogout).toHaveBeenCalledWith({ clearBrowserSession: true });
-    expect(await screen.findByRole("heading", { name: "Welcome to June" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Welcome to Company OS" }),
+    ).toBeInTheDocument();
   });
 
   it("docks a persistent, non-dismissible notice above the composer while funding is required", async () => {
@@ -1471,11 +1475,13 @@ describe("App shortcuts", () => {
 
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "Welcome to June" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Welcome to Company OS" }),
+    ).toBeInTheDocument();
     expect(mocks.bootstrapApp).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "New note" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Continue with OpenSoftware" }));
+    await user.click(screen.getByRole("button", { name: "Connect to Company OS" }));
 
     await waitFor(() => expect(mocks.bootstrapApp).toHaveBeenCalledOnce());
     // Clearing the gate lands on a fresh agent session, not a new note.
@@ -1499,11 +1505,11 @@ describe("App shortcuts", () => {
 
       expect(
         await screen.findByText(
-          "Record conversations, turn them into notes, and dictate with your OpenSoftware account.",
+          "Record conversations, turn them into notes, and dictate with your Company OS account.",
         ),
       ).toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: "Continue with OpenSoftware" }));
+      await user.click(screen.getByRole("button", { name: "Connect to Company OS" }));
 
       expect(await screen.findByRole("button", { name: "New note" })).toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: HERO_GREETING })).not.toBeInTheDocument();
@@ -1522,8 +1528,8 @@ describe("App shortcuts", () => {
 
     render(<App />);
 
-    expect(screen.queryByRole("heading", { name: "Welcome to June" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Continue with OpenSoftware" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Welcome to Company OS" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connect to Company OS" })).toBeNull();
     expect(mocks.bootstrapApp).not.toHaveBeenCalled();
 
     resolveStatus?.({
@@ -1544,7 +1550,7 @@ describe("App shortcuts", () => {
 
     expect(await screen.findByRole("heading", { name: HERO_GREETING })).toBeInTheDocument();
     expect(mocks.bootstrapApp).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("button", { name: "Continue with OpenSoftware" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connect to Company OS" })).toBeNull();
   });
 
   it("opens the chat for a notification click carrying a session id", async () => {

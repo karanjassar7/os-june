@@ -99,14 +99,16 @@
       "mobile": [
         {
           "scheme": [
-            "osjune"
+            "osjune",
+            "companyos"
           ],
           "appLink": false
         }
       ],
       "desktop": {
         "schemes": [
-          "osjune"
+          "osjune",
+          "companyos"
         ]
       }
     },

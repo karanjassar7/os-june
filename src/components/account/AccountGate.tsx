@@ -15,8 +15,8 @@ export function AccountGate({ account, loading, onAccountChanged }: Props) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string>();
   const subtitle = fallbackDictationCapabilities().available
-    ? "Record conversations, turn them into notes, and dictate with your OpenSoftware account."
-    : "Record conversations and turn them into notes with your OpenSoftware account.";
+    ? "Record conversations, turn them into notes, and dictate with your Company OS account."
+    : "Record conversations and turn them into notes with your Company OS account.";
 
   const cancelInFlight = useCallback(async () => {
     try {
@@ -56,7 +56,7 @@ export function AccountGate({ account, loading, onAccountChanged }: Props) {
         <span className="welcome-mark-glass" aria-hidden>
           <JuneGlassMark />
         </span>
-        <h1 className="welcome-title">Welcome to June</h1>
+        <h1 className="welcome-title">Welcome to Company OS</h1>
         <p className="welcome-subtitle">{subtitle}</p>
 
         {account.configured ? (
@@ -80,32 +80,20 @@ export function AccountGate({ account, loading, onAccountChanged }: Props) {
               </div>
             ) : (
               <BrandPrimaryButton disabled={loading} onClick={() => void handleSignIn()}>
-                <OsMark />
-                <span>Continue with OpenSoftware</span>
+                <span>Connect to Company OS</span>
               </BrandPrimaryButton>
             )}
           </div>
         ) : (
           <p className="welcome-status welcome-status-info">
-            OpenSoftware sign-in is not configured for this build.
+            Company OS is not configured for this build.
           </p>
         )}
 
         {status ? <p className="welcome-status">{status}</p> : null}
 
         <p className="welcome-terms">
-          By continuing, you agree to the{" "}
-          {/* opensoftware.network serves nothing; the accounts portal is the
-              live domain we control, so legal pages can be published there
-              without shipping a new desktop build. */}
-          <a href="https://accounts.opensoftware.co/terms" target="_blank" rel="noreferrer">
-            Terms
-          </a>{" "}
-          and{" "}
-          <a href="https://accounts.opensoftware.co/privacy" target="_blank" rel="noreferrer">
-            Privacy Policy
-          </a>
-          .
+          Connecting stores a restricted, revocable Company OS token in macOS Keychain.
         </p>
       </div>
     </div>

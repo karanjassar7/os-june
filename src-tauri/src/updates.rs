@@ -17,11 +17,9 @@ use tauri_plugin_updater::UpdaterExt;
 
 use crate::domain::types::AppError;
 
-/// Stable manifest: GitHub's `/latest` redirect resolves to the newest
-/// non-prerelease, mirroring the single endpoint baked into `tauri.conf.json`.
+/// Downstream placeholder until Company OS owns a signed stable manifest.
 const STABLE_ENDPOINT: &str = "https://updates.invalid/company-os/latest.json";
-/// RC manifest: published under a fixed `rc` tag (GitHub's `/latest` skips
-/// prereleases, so it can't host this), with its asset overwritten each build.
+/// Downstream placeholder until Company OS owns a signed RC manifest.
 const RC_ENDPOINT: &str = "https://updates.invalid/company-os/latest-rc.json";
 
 /// Which release stream the updater follows. The wire form is the camelCase
@@ -410,11 +408,12 @@ mod tests {
     }
 
     #[test]
-    fn stable_channel_points_at_the_latest_manifest() {
+    fn stable_channel_points_at_the_company_os_placeholder_manifest() {
         assert_eq!(ReleaseChannel::Stable.endpoint(), STABLE_ENDPOINT);
-        assert!(ReleaseChannel::Stable
-            .endpoint()
-            .ends_with("/releases/latest/download/latest.json"));
+        assert_eq!(
+            ReleaseChannel::Stable.endpoint(),
+            "https://updates.invalid/company-os/latest.json"
+        );
     }
 
     #[test]

@@ -3,31 +3,29 @@ import { IconCalendar1 } from "central-icons/IconCalendar1";
 import { IconLock } from "central-icons/IconLock";
 import { IconMicrophone } from "central-icons/IconMicrophone";
 import { IconSparkle } from "central-icons/IconSparkle";
-import { IconTelegram } from "central-icons/IconTelegram";
 import { fallbackDictationCapabilities } from "../../../lib/platform";
-import { juneOpenCommunityPage, osAccountsCancelLogin, osAccountsLogin } from "../../../lib/tauri";
+import { osAccountsCancelLogin, osAccountsLogin } from "../../../lib/tauri";
 import type { AccountStatus } from "../../../lib/tauri";
-import { OsMark } from "../../account/AccountGate";
 import { OnboardingPrimaryButton, StepCard } from "../StepChrome";
 
 // Desktop platforms with bundled helpers can introduce the full agent,
 // dictation, and notes surface. Unsupported platforms narrow the welcome
 // promise until native helpers are turnkey there.
-const JUNE_POINTS = [
+const COMPANY_OS_POINTS = [
   {
     icon: IconSparkle,
-    title: "Chat and work with June",
-    detail: "Hand June real work. It runs the session and comes back done.",
+    title: "Chat and work with Company OS",
+    detail: "Hand Company OS real work. It runs the session and comes back done.",
   },
   {
     icon: IconMicrophone,
     title: "Speak instead of type",
-    detail: "June turns your voice into polished writing in any app on your computer.",
+    detail: "Company OS turns your voice into polished writing in any app on your computer.",
   },
   {
     icon: IconCalendar1,
     title: "Effortlessly capture meetings",
-    detail: "June takes meeting notes without ever having to join the meeting.",
+    detail: "Company OS takes meeting notes without ever having to join the meeting.",
   },
   {
     icon: IconLock,
@@ -36,18 +34,18 @@ const JUNE_POINTS = [
   },
 ];
 
-const WINDOWS_JUNE_POINTS = [
+const LIMITED_PLATFORM_POINTS = [
   {
     icon: IconSparkle,
-    title: "Desktop notes for your work",
+    title: "Chat and work with Company OS",
     detail: "Keep meeting notes and projects together in one app.",
   },
   {
     icon: IconMicrophone,
-    title: "Meeting notes from your mic",
-    detail: "Record meetings from your microphone and turn them into notes.",
+    title: "Speak instead of type",
+    detail: "Company OS turns your voice into polished writing in any app on your computer.",
   },
-  JUNE_POINTS[3],
+  COMPANY_OS_POINTS[2],
 ];
 
 /**
@@ -68,7 +66,7 @@ export function SignInStep({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string>();
   const capabilities = fallbackDictationCapabilities();
-  const points = capabilities.available ? JUNE_POINTS : WINDOWS_JUNE_POINTS;
+  const points = capabilities.available ? COMPANY_OS_POINTS : LIMITED_PLATFORM_POINTS;
   const introClassName = capabilities.available ? "welcome-card-intro" : undefined;
 
   const cancelInFlight = useCallback(async () => {
@@ -106,8 +104,8 @@ export function SignInStep({
 
   return (
     <StepCard
-      title="Welcome to June"
-      subtitle="Private AI for everyday life and work."
+      title="Welcome to Company OS"
+      subtitle="Your private AI workspace for company work."
       mark
       wide
       className={introClassName}
@@ -125,16 +123,6 @@ export function SignInStep({
           </li>
         ))}
       </ul>
-      <p className="onboarding-community">
-        <button
-          type="button"
-          className="onboarding-community-link"
-          onClick={() => void juneOpenCommunityPage().catch(() => undefined)}
-        >
-          <IconTelegram size={16} aria-hidden />
-          <span>Join the June community on Telegram</span>
-        </button>
-      </p>
       {account.configured ? (
         <div className="welcome-providers">
           {busy ? (
@@ -156,28 +144,17 @@ export function SignInStep({
             </div>
           ) : (
             <OnboardingPrimaryButton onClick={() => void handleSignIn()}>
-              <OsMark />
-              <span>Continue with OpenSoftware</span>
+              <span>Connect to Company OS</span>
             </OnboardingPrimaryButton>
           )}
         </div>
       ) : (
         <p className="welcome-status welcome-status-info">
-          OpenSoftware sign-in is not configured for this build.
+          Company OS is not configured for this build.
         </p>
       )}
       {status ? <p className="welcome-status">{status}</p> : null}
-      <p className="welcome-terms">
-        By continuing, you agree to the{" "}
-        <a href="https://accounts.opensoftware.co/terms" target="_blank" rel="noreferrer">
-          Terms
-        </a>{" "}
-        and{" "}
-        <a href="https://accounts.opensoftware.co/privacy" target="_blank" rel="noreferrer">
-          Privacy Policy
-        </a>
-        .
-      </p>
+      <p className="welcome-terms">By continuing, you connect this Mac to your Company OS organization.</p>
     </StepCard>
   );
 }

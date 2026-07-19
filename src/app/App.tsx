@@ -1529,7 +1529,11 @@ export function App() {
   async function handleSignOut() {
     try {
       await osAccountsLogout({ clearBrowserSession: true });
-      handleAccountChanged({ signedIn: false, configured: account.configured });
+      handleAccountChanged({
+        signedIn: false,
+        configured: account.configured,
+        companyOs: true,
+      });
     } catch (err) {
       setError(messageFromError(err));
     }

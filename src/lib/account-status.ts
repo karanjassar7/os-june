@@ -57,8 +57,8 @@ export function useAccountStatus(options: UseAccountStatusOptions = {}): UseAcco
       if (forceLogoutOnMount && !browserOnboardingDemoEnabled()) {
         await osAccountsLogout();
       }
-      // First paint must not block on the network: derive signed-in state from
-      // the keychain alone and clear the loading gate right away. The demo
+      // First paint must not block on the network: derive connected state from
+      // the macOS Keychain alone and clear the loading gate right away. The demo
       // branch has no native backend, so leave it to `refresh()`.
       if (!browserOnboardingDemoEnabled()) {
         try {
@@ -72,8 +72,8 @@ export function useAccountStatus(options: UseAccountStatusOptions = {}): UseAcco
           // to the full refresh; loading clears in the `.finally` below.
         }
       }
-      // The full snapshot fills in user/balance right after and overwrites the
-      // keychain-only status.
+      // The full Company OS health call fills in user metadata right after and
+      // overwrites the keychain-only status.
       await refresh();
     }
     loadInitialStatus().finally(() => {

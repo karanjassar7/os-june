@@ -1722,6 +1722,9 @@ export type AccountStatus = {
   signedIn: boolean;
   configured: boolean;
   localDev?: boolean;
+  /** True when the desktop shell is authenticated through Company OS rather
+   * than the retained legacy OpenSoftware account boundary. */
+  companyOs?: boolean;
   user?: AccountUser;
   balance?: AccountBalance;
   /** Absent when the subscription state couldn't be determined — distinct
@@ -1743,22 +1746,22 @@ export type ReferralSummary = {
 };
 
 export async function osAccountsStatus() {
-  return invoke<AccountStatus>("os_accounts_status");
+  return invoke<AccountStatus>("company_os_status");
 }
 
 /** Keychain-only status with no network I/O — the launch fast-path so first
  * paint doesn't block on the account snapshot. User/balance stay unknown until
  * the full `osAccountsStatus` lands. */
 export async function osAccountsStatusLocal() {
-  return invoke<AccountStatus>("os_accounts_status_local");
+  return invoke<AccountStatus>("company_os_status_local");
 }
 
 export async function osAccountsLogin() {
-  return invoke<AccountStatus>("os_accounts_login");
+  return invoke<AccountStatus>("company_os_connect");
 }
 
 export async function osAccountsCancelLogin() {
-  return invoke<void>("os_accounts_cancel_login");
+  return invoke<void>("company_os_cancel_connect");
 }
 
 export type AccountsLogoutOptions = {
@@ -1766,9 +1769,8 @@ export type AccountsLogoutOptions = {
 };
 
 export async function osAccountsLogout(options: AccountsLogoutOptions = {}) {
-  return invoke<void>("os_accounts_logout", {
-    request: { clearBrowserSession: options.clearBrowserSession ?? false },
-  });
+  void options;
+  return invoke<void>("company_os_disconnect");
 }
 
 /** Persist an explicit Avatar v1 selection on the signed-in OS Accounts User. */
