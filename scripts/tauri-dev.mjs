@@ -21,7 +21,7 @@ const branch = spawnSync("git", ["branch", "--show-current"], {
 });
 const devAppIdentity = devAppIdentityForBranch(branch.status === 0 ? branch.stdout : "");
 
-if (devAppIdentity.productName !== "June") {
+if (devAppIdentity.productName !== "Company OS") {
   console.error(
     `Using development app identity ${devAppIdentity.productName} (${devAppIdentity.identifier}).`,
   );

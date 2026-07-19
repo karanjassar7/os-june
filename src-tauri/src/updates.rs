@@ -19,11 +19,10 @@ use crate::domain::types::AppError;
 
 /// Stable manifest: GitHub's `/latest` redirect resolves to the newest
 /// non-prerelease, mirroring the single endpoint baked into `tauri.conf.json`.
-const STABLE_ENDPOINT: &str = "https://github.com/open-software-network/os-june-releases/releases/latest/download/latest.json";
+const STABLE_ENDPOINT: &str = "https://updates.invalid/company-os/latest.json";
 /// RC manifest: published under a fixed `rc` tag (GitHub's `/latest` skips
 /// prereleases, so it can't host this), with its asset overwritten each build.
-const RC_ENDPOINT: &str =
-    "https://github.com/open-software-network/os-june-releases/releases/download/rc/latest-rc.json";
+const RC_ENDPOINT: &str = "https://updates.invalid/company-os/latest-rc.json";
 
 /// Which release stream the updater follows. The wire form is the camelCase
 /// variant name (`"stable"` / `"rc"`) shared with the frontend setting.
@@ -425,6 +424,15 @@ mod tests {
             ReleaseChannel::Rc.endpoint(),
             ReleaseChannel::Stable.endpoint()
         );
+    }
+
+    #[test]
+    fn downstream_update_channels_never_point_at_june_releases() {
+        for endpoint in [STABLE_ENDPOINT, RC_ENDPOINT] {
+            assert!(endpoint.starts_with("https://updates.invalid/company-os/"));
+            assert!(!endpoint.contains("open-software-network"));
+            assert!(!endpoint.contains("os-june-releases"));
+        }
     }
 
     fn v(raw: &str) -> Version {

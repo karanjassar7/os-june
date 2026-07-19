@@ -12,7 +12,7 @@
       "resources/hermes-skills": "native/hermes-skills"
     },
     "macOS": {
-      "bundleName": "June",
+      "bundleName": "Company OS",
       "entitlements": "Entitlements.plist",
       "exceptionDomain": "",
       "frameworks": [],
