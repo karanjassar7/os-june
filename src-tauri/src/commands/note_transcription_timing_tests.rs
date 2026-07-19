@@ -251,6 +251,11 @@ async fn done_origin_checkpoints_are_monotonic_and_single_shot() {
             ])
             .env(TIMING_TEST_CHILD_ENV, "1")
             .env("JUNE_API_URL", format!("http://{address}"))
+            .env("COMPANY_OS_API_URL", format!("http://{address}"))
+            .env(
+                "COMPANY_OS_LOCAL_DEV_BEARER_TOKEN",
+                format!("coext_{}", "A".repeat(43)),
+            )
             .env("OS_JUNE_LOCAL_DEV", "1")
             .env("OS_JUNE_LOCAL_DEV_BEARER_TOKEN", "timing-test-token")
             .output()

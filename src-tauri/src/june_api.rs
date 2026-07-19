@@ -242,14 +242,6 @@ struct ApiEnvelope<T> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct TranscribeResponse {
-    text: String,
-    language: Option<String>,
-    provider: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct GenerateResponse {
     content: String,
     title_suggestion: Option<String>,
@@ -324,29 +316,14 @@ pub async fn transcribe_saved_audio(
 ) -> Result<TranscriptionProviderResult, AppError> {
     let audio = read_audio(&request.audio_path).await?;
     let filename = filename_for_audio(&request.audio_path, "recording.wav");
-    let model = crate::providers::transcription_model();
-    let send_venice_api_key = model_accepts_venice_api_key(&model);
-    let mut form = Form::new()
-        .text("noteId", june_api_operation_id(&request.operation_id()))
-        .text("title", title_or_placeholder(&request.title))
-        .text("model", model)
-        .part("audio", audio_part(audio, &filename, &request.audio_path)?);
-    if request.preview {
-        form = form.text("preview", "true");
-    }
-    if let Some(context) = request
-        .context
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    {
-        form = form.text("context", context.to_string());
-    }
-    if let Some(language) = normalized_language(request.language.as_deref()) {
-        form = form.text("language", language.to_string());
-    }
-    let response: TranscribeResponse =
-        post_multipart("/v1/notes/transcribe", form, send_venice_api_key).await?;
+    let response = crate::company_os::transcribe_audio(
+        audio,
+        &filename,
+        audio_mime(&request.audio_path),
+        normalized_language(request.language.as_deref()),
+        request.context.as_deref(),
+    )
+    .await?;
     Ok(TranscriptionProviderResult {
         text: response.text,
         language: response.language,
@@ -406,6 +383,7 @@ pub async fn dictate_transcribe(
         &filename,
         audio_mime(&request.audio_path),
         normalized_language(request.language.as_deref()),
+        request.context.as_deref(),
     )
     .await?;
     Ok(TranscriptionProviderResult {
@@ -2597,14 +2575,6 @@ fn image_transport_retryable(error: &AppError) -> bool {
     error.code == "june_request_failed"
 }
 
-async fn post_multipart<T>(path: &str, form: Form, send_venice_api_key: bool) -> Result<T, AppError>
-where
-    T: for<'de> Deserialize<'de>,
-{
-    let response = send_multipart(path, form, send_venice_api_key).await?;
-    parse_response(path, response).await
-}
-
 async fn send_multipart(
     path: &str,
     form: Form,
@@ -2904,13 +2874,6 @@ fn filename_for_audio(path: &Path, fallback: &str) -> String {
         .and_then(|value| value.to_str())
         .unwrap_or(fallback)
         .to_string()
-}
-
-fn audio_part(audio: Vec<u8>, filename: &str, path: &Path) -> Result<Part, AppError> {
-    Part::bytes(audio)
-        .file_name(filename.to_string())
-        .mime_str(audio_mime(path))
-        .map_err(|error| AppError::new("june_request_failed", error.to_string()))
 }
 
 fn audio_mime(path: &Path) -> &'static str {

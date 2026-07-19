@@ -119,7 +119,7 @@ impl RequestEvents {
 
     fn record(&self, path: &str) {
         let slot = match path {
-            "/v1/notes/transcribe" => Some(&self.first_note_transcription_ms),
+            "/api/ext/v2/voice/transcribe" => Some(&self.first_note_transcription_ms),
             "/v1/notes/generate" => Some(&self.first_generation_ms),
             _ => None,
         };
@@ -288,9 +288,9 @@ async fn read_http_request(stream: &mut TcpStream, events: &RequestEvents) -> (S
 async fn handle_fake_request(mut stream: TcpStream, events: RequestEvents) {
     let (path, _body) = read_http_request(&mut stream, &events).await;
     let (delay, body) = match path.as_str() {
-        "/v1/notes/transcribe" => (
+        "/api/ext/v2/voice/transcribe" => (
             Duration::from_millis(100),
-            r#"{"success":true,"data":{"text":"benchmark transcript","language":"en","provider":"benchmark"}}"#,
+            r#"{"data":{"text":"benchmark transcript","language":"en","provider":"benchmark"}}"#,
         ),
         "/v1/dictate/cleanup" => (
             Duration::from_millis(25),
@@ -519,6 +519,11 @@ async fn run_benchmark_iteration(
     let request_events = RequestEvents::new(clock.clone());
     let (address, api_handle) = spawn_fake_june_api(request_events.clone()).await;
     std::env::set_var("JUNE_API_URL", format!("http://{address}"));
+    std::env::set_var("COMPANY_OS_API_URL", format!("http://{address}"));
+    std::env::set_var(
+        "COMPANY_OS_LOCAL_DEV_BEARER_TOKEN",
+        format!("coext_{}", "A".repeat(43)),
+    );
     let dequeued_ms = Arc::new(Mutex::new(None));
     register_benchmark_observer(
         &recording_session_id,

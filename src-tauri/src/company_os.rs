@@ -162,6 +162,7 @@ pub async fn transcribe_audio(
     filename: &str,
     mime_type: &str,
     language: Option<&str>,
+    context: Option<&str>,
 ) -> Result<TranscriptionResult, AppError> {
     let token = access_token().await?;
     let part = Part::bytes(audio)
@@ -171,6 +172,9 @@ pub async fn transcribe_audio(
     let mut form = Form::new().part("audio", part);
     if let Some(language) = language.map(str::trim).filter(|value| !value.is_empty()) {
         form = form.text("language", language.to_string());
+    }
+    if let Some(context) = context.map(str::trim).filter(|value| !value.is_empty()) {
+        form = form.text("context", context.to_string());
     }
     let response = http_client()
         .post(format!("{}/api/ext/v2/voice/transcribe", api_url()))
@@ -414,6 +418,16 @@ async fn store_token(token: String) -> Result<(), AppError> {
 }
 
 async fn load_token() -> Result<Option<String>, AppError> {
+    if cfg!(debug_assertions) {
+        crate::os_accounts::load_local_env();
+        if let Some(token) = std::env::var("COMPANY_OS_LOCAL_DEV_BEARER_TOKEN")
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| valid_token(value))
+        {
+            return Ok(Some(token));
+        }
+    }
     tokio::task::spawn_blocking(|| {
         match keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER)
             .and_then(|entry| entry.get_password())
