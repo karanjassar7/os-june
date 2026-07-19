@@ -1,24 +1,31 @@
 //! Company OS desktop authentication and API boundary.
 //!
-//! The browser mints a restricted external-API token for the signed-in user,
-//! hands it back through the `companyos://connect` deep link, and this module
-//! stores it in macOS Keychain. The webview receives status metadata only;
-//! bearer tokens never cross the Tauri command boundary.
+//! The browser mints a short-lived, single-use authorization code for the
+//! signed-in user and hands it back through the `companyos://connect` deep
+//! link. This module proves possession of the PKCE verifier, redeems the code
+//! for an `ext.voice` bearer, and stores only that bearer in macOS Keychain.
+//! The browser and webview never receive the bearer, and the webview receives
+//! status metadata only.
 
 use crate::domain::types::AppError;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use rand::RngCore;
 use reqwest::multipart::{Form, Part};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{sync::OnceLock, time::Duration};
 use tokio::sync::mpsc;
+use zeroize::Zeroizing;
 
 const KEYCHAIN_SERVICE: &str = "ai.goodads.companyos.desktop";
 const KEYCHAIN_USER: &str = "external-api-token";
 const DEFAULT_COMPANY_OS_URL: &str = "http://127.0.0.1:3000";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(300);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(120);
+const AUTHORIZATION_CODE_PREFIX: &str = "coauth_";
 const TOKEN_PREFIX: &str = "coext_";
+const STATE_RANDOM_BYTES: usize = 24;
+const PKCE_RANDOM_BYTES: usize = 32;
 const BUILD_COMPANY_OS_WEB_URL: Option<&str> = option_env!("COMPANY_OS_WEB_URL");
 const BUILD_COMPANY_OS_API_URL: Option<&str> = option_env!("COMPANY_OS_API_URL");
 
@@ -66,6 +73,56 @@ struct HealthData {
     user: HealthUser,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RedeemRequest<'a> {
+    authorization_code: &'a str,
+    code_verifier: &'a str,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RedeemData {
+    token: String,
+    token_prefix: String,
+    expires_at: String,
+    scopes: Vec<String>,
+}
+
+struct PkceAttempt {
+    state: String,
+    verifier: Zeroizing<String>,
+    challenge: String,
+}
+
+impl PkceAttempt {
+    fn new() -> Self {
+        let verifier = Zeroizing::new(random_b64url(PKCE_RANDOM_BYTES));
+        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+        Self {
+            state: random_b64url(STATE_RANDOM_BYTES),
+            verifier,
+            challenge,
+        }
+    }
+
+    fn redirect_uri(&self) -> String {
+        format!(
+            "companyos://connect?state={}",
+            urlencoding::encode(&self.state)
+        )
+    }
+
+    fn browser_url(&self) -> String {
+        format!(
+            "{}/settings/extension-connect?client=desktop&redirect_uri={}&code_challenge={}",
+            web_url(),
+            urlencoding::encode(&self.redirect_uri()),
+            urlencoding::encode(&self.challenge),
+        )
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct HealthUser {
@@ -97,13 +154,8 @@ pub async fn company_os_status() -> Result<AccountStatus, AppError> {
 pub async fn company_os_connect(
     flow: tauri::State<'_, ConnectFlow>,
 ) -> Result<AccountStatus, AppError> {
-    let state = random_b64url(24);
-    let redirect = format!("companyos://connect?state={}", urlencoding::encode(&state));
-    let login_url = format!(
-        "{}/settings/extension-connect?client=desktop&redirect_uri={}",
-        web_url(),
-        urlencoding::encode(&redirect),
-    );
+    let attempt = PkceAttempt::new();
+    let login_url = attempt.browser_url();
 
     let (callback_tx, mut callback_rx) = mpsc::unbounded_channel::<String>();
     if let Ok(mut slot) = flow.callback.lock() {
@@ -119,7 +171,10 @@ pub async fn company_os_connect(
         *slot = Some(cancel_tx);
     }
     let outcome = tokio::select! {
-        result = tokio::time::timeout(CONNECT_TIMEOUT, await_token(&mut callback_rx, &state)) => {
+        result = tokio::time::timeout(
+            CONNECT_TIMEOUT,
+            await_authorization_code(&mut callback_rx, &attempt.state),
+        ) => {
             result.unwrap_or_else(|_| Err(AppError::new(
                 "company_os_connect_timed_out",
                 "Company OS connection timed out. Please try again.",
@@ -132,8 +187,10 @@ pub async fn company_os_connect(
     };
     clear_flow(&flow);
 
-    let token = outcome?;
-    store_token(token.clone()).await?;
+    let authorization_code = Zeroizing::new(outcome?);
+    let token =
+        Zeroizing::new(redeem_authorization_code(&authorization_code, &attempt.verifier).await?);
+    store_token(&token).await?;
     fetch_status(&token).await
 }
 
@@ -218,13 +275,13 @@ pub fn setup_deep_link(app: &tauri::App) {
     });
 }
 
-async fn await_token(
+async fn await_authorization_code(
     callbacks: &mut mpsc::UnboundedReceiver<String>,
     expected_state: &str,
 ) -> Result<String, AppError> {
     while let Some(callback) = callbacks.recv().await {
-        if let Some(token) = parse_callback_url(&callback, expected_state)? {
-            return Ok(token);
+        if let Some(code) = parse_callback_url(&callback, expected_state)? {
+            return Ok(code);
         }
     }
     Err(AppError::new(
@@ -240,40 +297,111 @@ fn parse_callback_url(input: &str, expected_state: &str) -> Result<Option<String
     if url.scheme() != "companyos" || url.host_str() != Some("connect") || url.path() != "" {
         return Ok(None);
     }
-    let state_matches = url
-        .query_pairs()
-        .any(|(key, value)| key == "state" && value == expected_state);
-    if !state_matches {
+    let query_pairs = url.query_pairs().collect::<Vec<_>>();
+    if query_pairs.iter().any(|(key, _)| key == "token") {
+        return Err(AppError::new(
+            "company_os_connect_invalid",
+            "Company OS returned an unsafe connection callback.",
+        ));
+    }
+    let states = query_pairs
+        .iter()
+        .filter_map(|(key, value)| (key == "state").then_some(value.as_ref()))
+        .collect::<Vec<_>>();
+    if states.as_slice() != [expected_state] {
         return Ok(None);
     }
-    let token = url
-        .fragment()
-        .and_then(|fragment| {
-            fragment.split('&').find_map(|pair| {
-                let (key, value) = pair.split_once('=')?;
-                (key == "token").then_some(value)
-            })
+    let fragment = url.fragment().unwrap_or_default();
+    if fragment
+        .split('&')
+        .any(|pair| pair.split_once('=').is_some_and(|(key, _)| key == "token"))
+    {
+        return Err(AppError::new(
+            "company_os_connect_invalid",
+            "Company OS returned an unsafe connection callback.",
+        ));
+    }
+    let code = fragment
+        .split('&')
+        .find_map(|pair| {
+            let (key, value) = pair.split_once('=')?;
+            (key == "code").then_some(value)
         })
         .and_then(|value| urlencoding::decode(value).ok())
         .map(|value| value.into_owned())
-        .filter(|value| valid_token(value))
+        .filter(|value| valid_authorization_code(value))
         .ok_or_else(|| {
             AppError::new(
                 "company_os_connect_invalid",
-                "Company OS returned an invalid connection token.",
+                "Company OS returned an invalid authorization code.",
             )
         })?;
-    Ok(Some(token))
+    Ok(Some(code))
+}
+
+fn valid_authorization_code(code: &str) -> bool {
+    valid_prefixed_b64url(code, AUTHORIZATION_CODE_PREFIX)
 }
 
 fn valid_token(token: &str) -> bool {
-    let Some(body) = token.strip_prefix(TOKEN_PREFIX) else {
+    valid_prefixed_b64url(token, TOKEN_PREFIX)
+}
+
+fn valid_prefixed_b64url(value: &str, prefix: &str) -> bool {
+    let Some(body) = value.strip_prefix(prefix) else {
         return false;
     };
     body.len() == 43
         && body
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
+}
+
+async fn redeem_authorization_code(code: &str, verifier: &str) -> Result<String, AppError> {
+    redeem_authorization_code_at(http_client(), &api_url(), code, verifier).await
+}
+
+async fn redeem_authorization_code_at(
+    client: &reqwest::Client,
+    base_url: &str,
+    code: &str,
+    verifier: &str,
+) -> Result<String, AppError> {
+    let response = client
+        .post(format!(
+            "{}/api/ext/v1/connections/desktop/redeem",
+            base_url.trim_end_matches('/')
+        ))
+        .json(&RedeemRequest {
+            authorization_code: code,
+            code_verifier: verifier,
+        })
+        .send()
+        .await
+        .map_err(|error| AppError::new("company_os_unavailable", error.to_string()))?;
+    let data: RedeemData = parse_response(response).await?;
+    validate_redeem_data(data)
+}
+
+fn validate_redeem_data(data: RedeemData) -> Result<String, AppError> {
+    let valid_prefix = data.token_prefix.chars().count() == 14
+        && data.token.starts_with(&data.token_prefix)
+        && data
+            .token_prefix
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'));
+    let valid_expiry = chrono::DateTime::parse_from_rfc3339(&data.expires_at).is_ok();
+    if !valid_token(&data.token)
+        || !valid_prefix
+        || !valid_expiry
+        || data.scopes.as_slice() != ["ext.voice"]
+    {
+        return Err(AppError::new(
+            "company_os_response_invalid",
+            "Company OS returned invalid connection credentials.",
+        ));
+    }
+    Ok(data.token)
 }
 
 async fn fetch_status(token: &str) -> Result<AccountStatus, AppError> {
@@ -407,7 +535,9 @@ fn clear_flow(flow: &tauri::State<'_, ConnectFlow>) {
     }
 }
 
-async fn store_token(token: String) -> Result<(), AppError> {
+async fn store_token(token: &str) -> Result<(), AppError> {
+    validate_keychain_token(token)?;
+    let token = token.to_string();
     tokio::task::spawn_blocking(move || {
         keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER)
             .and_then(|entry| entry.set_password(&token))
@@ -415,6 +545,17 @@ async fn store_token(token: String) -> Result<(), AppError> {
     .await
     .map_err(|error| AppError::new("company_os_keychain_write_failed", error.to_string()))?
     .map_err(|error| AppError::new("company_os_keychain_write_failed", error.to_string()))
+}
+
+fn validate_keychain_token(token: &str) -> Result<(), AppError> {
+    if valid_token(token) {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            "company_os_keychain_write_failed",
+            "Only a valid Company OS external bearer can be stored.",
+        ))
+    }
 }
 
 async fn load_token() -> Result<Option<String>, AppError> {
@@ -467,25 +608,67 @@ async fn delete_token() -> Result<(), AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
 
     fn token() -> String {
         format!("{TOKEN_PREFIX}{}", "A".repeat(43))
     }
 
+    fn authorization_code() -> String {
+        format!("{AUTHORIZATION_CODE_PREFIX}{}", "B".repeat(43))
+    }
+
     #[test]
-    fn accepts_exact_state_and_scoped_token_from_deep_link() {
+    fn pkce_attempt_uses_32_char_state_and_s256() {
+        let attempt = PkceAttempt::new();
+        assert_eq!(attempt.state.len(), 32);
+        assert_eq!(attempt.verifier.len(), 43);
+        assert_eq!(attempt.challenge.len(), 43);
+        assert_eq!(
+            attempt.challenge,
+            URL_SAFE_NO_PAD.encode(Sha256::digest(attempt.verifier.as_bytes()))
+        );
+
+        let browser_url = reqwest::Url::parse(&attempt.browser_url()).expect("browser URL");
+        let query = browser_url
+            .query_pairs()
+            .collect::<std::collections::HashMap<_, _>>();
+        assert_eq!(
+            query.get("client").map(|value| value.as_ref()),
+            Some("desktop")
+        );
+        assert_eq!(
+            query.get("redirect_uri").map(|value| value.as_ref()),
+            Some(attempt.redirect_uri().as_str())
+        );
+        assert_eq!(
+            query.get("code_challenge").map(|value| value.as_ref()),
+            Some(attempt.challenge.as_str())
+        );
+        assert!(!attempt.browser_url().contains("token="));
+    }
+
+    #[test]
+    fn accepts_exact_state_and_authorization_code_from_deep_link() {
         let parsed = parse_callback_url(
-            &format!("companyos://connect?state=expected#token={}", token()),
+            &format!(
+                "companyos://connect?state=expected#code={}",
+                authorization_code()
+            ),
             "expected",
         )
         .expect("valid callback");
-        assert_eq!(parsed, Some(token()));
+        assert_eq!(parsed, Some(authorization_code()));
     }
 
     #[test]
     fn ignores_wrong_state_without_draining_the_real_callback() {
         let parsed = parse_callback_url(
-            &format!("companyos://connect?state=attacker#token={}", token()),
+            &format!(
+                "companyos://connect?state=attacker#code={}",
+                authorization_code()
+            ),
             "expected",
         )
         .expect("wrong-state callback is ignored");
@@ -493,13 +676,110 @@ mod tests {
     }
 
     #[test]
-    fn rejects_non_company_os_token() {
-        let error = parse_callback_url(
-            "companyos://connect?state=expected#token=not-a-company-token",
+    fn rejects_bearer_token_in_callback() {
+        for callback in [
+            format!("companyos://connect?state=expected#token={}", token()),
+            format!(
+                "companyos://connect?state=expected&token={}#code={}",
+                token(),
+                authorization_code()
+            ),
+        ] {
+            let error = parse_callback_url(&callback, "expected")
+                .expect_err("bearer in callback must fail");
+            assert_eq!(error.code, "company_os_connect_invalid");
+        }
+    }
+
+    #[test]
+    fn duplicate_state_does_not_satisfy_callback() {
+        let parsed = parse_callback_url(
+            &format!(
+                "companyos://connect?state=expected&state=attacker#code={}",
+                authorization_code()
+            ),
             "expected",
         )
-        .expect_err("foreign token must fail");
-        assert_eq!(error.code, "company_os_connect_invalid");
+        .expect("duplicate state is ignored without draining the real callback");
+        assert_eq!(parsed, None);
+    }
+
+    #[test]
+    fn keychain_boundary_accepts_bearer_and_rejects_authorization_code() {
+        validate_keychain_token(&token()).expect("ext.voice bearer is keychain material");
+        let error = validate_keychain_token(&authorization_code())
+            .expect_err("authorization code must never enter keychain");
+        assert_eq!(error.code, "company_os_keychain_write_failed");
+    }
+
+    #[tokio::test]
+    async fn wrong_verifier_redemption_maps_to_generic_unauthorized_without_retry() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("fixture bind");
+        let address = listener.local_addr().expect("fixture address");
+        let fixture = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("one request");
+            let mut request = vec![0_u8; 8192];
+            let count = stream.read(&mut request).await.expect("read request");
+            let request = String::from_utf8_lossy(&request[..count]).into_owned();
+            let body = r#"{"error":{"code":"unauthorized","message":"Authorization code is invalid or expired."}}"#;
+            let response = format!(
+                "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream
+                .write_all(response.as_bytes())
+                .await
+                .expect("write response");
+            request
+        });
+
+        let verifier = "C".repeat(43);
+        let error = redeem_authorization_code_at(
+            &reqwest::Client::new(),
+            &format!("http://{address}"),
+            &authorization_code(),
+            &verifier,
+        )
+        .await
+        .expect_err("wrong verifier must fail");
+        assert_eq!(error.code, "company_os_unauthorized");
+        let request = fixture.await.expect("fixture result");
+        assert!(request.starts_with("POST /api/ext/v1/connections/desktop/redeem "));
+        assert!(request.contains(&format!(
+            r#""authorizationCode":"{}""#,
+            authorization_code()
+        )));
+        assert!(request.contains(&format!(r#""codeVerifier":"{verifier}""#)));
+        assert_eq!(
+            request
+                .matches("POST /api/ext/v1/connections/desktop/redeem ")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn redemption_accepts_only_exact_ext_voice_contract() {
+        let accepted = validate_redeem_data(RedeemData {
+            token: token(),
+            token_prefix: token().chars().take(14).collect(),
+            expires_at: "2026-07-19T23:59:59Z".to_string(),
+            scopes: vec!["ext.voice".to_string()],
+        })
+        .expect("exact response contract");
+        assert_eq!(accepted, token());
+
+        let error = validate_redeem_data(RedeemData {
+            token: token(),
+            token_prefix: token().chars().take(14).collect(),
+            expires_at: "2026-07-19T23:59:59Z".to_string(),
+            scopes: vec!["ext.voice".to_string(), "ext.connect".to_string()],
+        })
+        .expect_err("additional scopes must fail closed");
+        assert_eq!(error.code, "company_os_response_invalid");
     }
 
     #[test]
