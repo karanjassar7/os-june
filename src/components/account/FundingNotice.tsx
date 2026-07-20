@@ -143,7 +143,7 @@ export function FundingNotice({ account, onRefresh, active = true }: Props) {
 
   const copy: NoticeCopy = billingRecovery
     ? {
-        body: "Your payment needs attention. Update billing to keep using June.",
+        body: "Your payment needs attention. Update billing to keep using Company OS.",
         cta: "Manage billing",
         waiting: "Waiting for your billing update",
         reopen: "Reopen billing",
@@ -158,13 +158,13 @@ export function FundingNotice({ account, onRefresh, active = true }: Props) {
         }
       : maxTopUpRequired
         ? {
-            body: "Your credit balance is below zero. Top up to keep using June.",
+            body: "Your credit balance is below zero. Top up to keep using Company OS.",
             cta: "Top up credits",
             waiting: "Waiting for your top-up",
             reopen: "Reopen account portal",
           }
         : {
-            body: "Your starter credits are used up. Upgrade to keep using June.",
+            body: "Your starter credits are used up. Upgrade to keep using Company OS.",
             cta: "Upgrade to Pro",
             waiting: "Waiting for your upgrade",
             reopen: "Reopen checkout",

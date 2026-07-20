@@ -1,5 +1,5 @@
 /**
- * The data hook behind June's native MCP catalog browser (spec 15). It owns the
+ * The data hook behind Company OS's native MCP catalog browser (spec 15). It owns the
  * browse / inspect / install lifecycle for one {@link HermesAdminTarget}, driving
  * the SAME foundation primitives every admin surface shares:
  *

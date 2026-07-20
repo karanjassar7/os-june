@@ -81,7 +81,7 @@ fn to_dto(id: &str, model: &ModelPriceConfig) -> ModelDto {
 
 fn price_description(model: &ModelPriceConfig) -> String {
     // `pricing` may contain raw upstream metadata. The user-facing description
-    // must come from June's configured credit price.
+    // must come from Company OS's configured credit price.
     match model.unit {
         june_config::PriceUnit::Seconds => format!(
             "{} per second audio",

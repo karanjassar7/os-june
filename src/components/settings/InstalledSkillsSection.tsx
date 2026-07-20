@@ -51,7 +51,7 @@ type InstalledSkillsSectionProps = {
 };
 
 /**
- * June's native installed Skills page (spec 03). Lists the skills Hermes has
+ * Company OS's native installed Skills page (spec 03). Lists the skills Hermes has
  * installed for the targeted profile, with search, category filters,
  * source/status metadata, and an enable/disable toggle — all through the typed
  * `hermes-admin` client, the shared cache, and the gateway lifecycle (so the

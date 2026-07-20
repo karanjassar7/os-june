@@ -1,5 +1,5 @@
 /**
- * The data hook + framework-free controller behind June's native Team skill taps
+ * The data hook + framework-free controller behind Company OS's native Team skill taps
  * manager (admin surfaces spec 13). For ONE runtime/profile it owns the
  * list / add / remove lifecycle for custom GitHub skill taps, and the
  * search-within-a-tap flow that reuses the Skills Hub search/install endpoints.

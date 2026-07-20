@@ -189,7 +189,7 @@ describe("stripRenderedMediaReferences", () => {
     );
     expect(
       stripRenderedMediaReferences(
-        "Here you go:\n\nMEDIA:/Users/alex/Library/Application Support/June/generated-ima",
+        "Here you go:\n\nMEDIA:/Users/alex/Library/Application Support/Company OS/generated-ima",
         true,
       ),
     ).toBe("Here you go:\n\n");
@@ -232,7 +232,7 @@ describe("terminal media reference cleanup", () => {
 
   it("hides an unfinished media path without deleting completed prose", () => {
     const partialPath = terminalMediaTurn(
-      "MEDIA:/Users/alex/Library/Application Support/June/generated-images/generated-ima",
+      "MEDIA:/Users/alex/Library/Application Support/Company OS/generated-images/generated-ima",
     );
     expect(partialPath?.parts.find((part) => part.type === "text")).toMatchObject({ text: "" });
 
@@ -296,7 +296,7 @@ describe("Agent chat runtime", () => {
   });
 
   it("does not treat arbitrary bare filenames as video refs", () => {
-    // The bare alternative is pinned to June's naming so ordinary prose that
+    // The bare alternative is pinned to Company OS's naming so ordinary prose that
     // mentions a `.mp4` filename does not spuriously render a player.
     expect(
       mediaVideoReferences({ content: [{ type: "text", text: "MEDIA:my-holiday.mp4" }] }),
@@ -724,7 +724,7 @@ describe("Agent chat runtime", () => {
           "",
           "wdyt?",
           "",
-          "Attached files copied into the June workspace:",
+          "Attached files copied into the Company OS workspace:",
           "- CleanShot.png (Workspace): uploads/CleanShot.png",
           "",
           "Use these file paths when inspecting or operating on the files.",
@@ -739,7 +739,7 @@ describe("Agent chat runtime", () => {
         text: [
           "wdyt?",
           "",
-          "Attached files copied into the June workspace:",
+          "Attached files copied into the Company OS workspace:",
           "- CleanShot.png (Workspace): uploads/CleanShot.png",
           "",
           "Use these file paths when inspecting or operating on the files.",
@@ -759,7 +759,7 @@ describe("Agent chat runtime", () => {
           "",
           "wdyt?",
           "",
-          "Attached files copied into the June workspace:",
+          "Attached files copied into the Company OS workspace:",
           "- CleanShot.png (Workspace): uploads/CleanShot.png",
           "",
           "Use these file paths when inspecting or operating on the files.",
@@ -774,12 +774,12 @@ describe("Agent chat runtime", () => {
         id: "project-prompt",
         role: "user",
         content: [
-          "[June project context]",
+          "[Company OS project context]",
           "project_id: project-1",
           "project: Launch",
           "instructions:",
           "Prefer concise updates.",
-          "[/June project context]",
+          "[/Company OS project context]",
           "",
           "What changed?",
         ].join("\n"),
@@ -799,13 +799,13 @@ describe("Agent chat runtime", () => {
     const content = [
       "wdyt?",
       "",
-      "Attached files copied into the June workspace:",
+      "Attached files copied into the Company OS workspace:",
       "- screenshot.png (Workspace): uploads/screenshot.png",
       "",
       "Use these file paths when inspecting or operating on the files.",
       "",
       "--- Attached Context ---",
-      "GLM 5.2 does not support image input in June.",
+      "GLM 5.2 does not support image input in Company OS.",
       "Reply directly and briefly.",
     ].join("\n");
     const turns = buildHermesSessionChatTurns([
@@ -2522,7 +2522,7 @@ describe("Agent chat runtime", () => {
   });
 
   it("hands a live video tool result from its placeholder to an inline video", () => {
-    const path = "/Users/alex/Library/Application Support/June/videos/generated-video-ab12.mp4";
+    const path = "/Users/alex/Library/Application Support/Company OS/videos/generated-video-ab12.mp4";
     const turns = buildHermesSessionChatTurns(
       [],
       [
@@ -2953,7 +2953,7 @@ describe("Agent chat runtime", () => {
   });
 
   it("keeps a persisted answer that explains the error tokens as prose", () => {
-    // June discussing its own error codes in a saved answer must not reload as
+    // Company OS discussing its own error codes in a saved answer must not reload as
     // an overflow notice: the sentinel is anchored to the start of the message,
     // so a mid-sentence mention of prompt_too_long/string_too_long stays text
     // (JUN-169 review).

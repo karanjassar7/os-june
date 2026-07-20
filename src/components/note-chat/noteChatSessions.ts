@@ -1,7 +1,7 @@
 /** Persistence for the note → chat session pairing. The note chat panel keeps
  * one Hermes session per note so reopening the panel continues the same
  * conversation; the session itself lives in Hermes (and shows up in the agent
- * view's history like any other), June only remembers which stored session id
+ * view's history like any other), Company OS only remembers which stored session id
  * belongs to which note. */
 
 const STORAGE_KEY = "june.noteChat.sessionsByNote.v1";

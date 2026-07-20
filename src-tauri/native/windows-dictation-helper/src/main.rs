@@ -330,14 +330,14 @@ impl HelperApp {
         let Some(target) = self.pinned_target.take() else {
             self.writer.emit(error_event(
                 "paste_target_unavailable",
-                "June copied the dictation to the clipboard. Press Ctrl+V to paste it.",
+                "Company OS copied the dictation to the clipboard. Press Ctrl+V to paste it.",
             ));
             return;
         };
         if !focus::verify_foreground(target) {
             self.writer.emit(error_event(
                 "paste_target_restricted",
-                "June copied the dictation to the clipboard. Press Ctrl+V to paste it.",
+                "Company OS copied the dictation to the clipboard. Press Ctrl+V to paste it.",
             ));
             return;
         }
@@ -354,7 +354,7 @@ impl HelperApp {
             self.writer.emit(error_event(
                 "paste_target_restricted",
                 format!(
-                    "June copied the dictation to the clipboard. Press Ctrl+V to paste it. ({error})"
+                    "Company OS copied the dictation to the clipboard. Press Ctrl+V to paste it. ({error})"
                 ),
             ));
             return;

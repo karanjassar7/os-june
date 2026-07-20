@@ -33,7 +33,7 @@ type SkillBundlesSectionProps = {
 };
 
 /**
- * June's native Skill Bundles manager (admin surfaces spec 11). Lists the
+ * Company OS's native Skill Bundles manager (admin surfaces spec 11). Lists the
  * bundles stored under the targeted profile's `skill-bundles` directory, with
  * create / edit / delete / duplicate / reload, a slash-command preview, resolved
  * vs missing member status, slug-collision warnings, and "start chat with this

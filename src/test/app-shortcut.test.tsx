@@ -511,7 +511,7 @@ describe("App shortcuts", () => {
     // The copy renders on the composer notice and inside the sidebar chip's
     // (collapsed) reveal.
     expect(
-      (await screen.findAllByText("Your starter credits are used up. Upgrade to keep using June."))
+      (await screen.findAllByText("Your starter credits are used up. Upgrade to keep using Company OS."))
         .length,
     ).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: "Upgrade to Pro" }).length).toBeGreaterThan(0);
@@ -587,11 +587,11 @@ describe("App shortcuts", () => {
 
     await waitFor(() => expect(mocks.getNote).toHaveBeenCalledWith("note-1"));
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "Summarize my notes");
     expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
     expect(
-      screen.getAllByText("Your starter credits are used up. Upgrade to keep using June.").length,
+      screen.getAllByText("Your starter credits are used up. Upgrade to keep using Company OS.").length,
     ).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Dictate" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Dictate" })).toHaveAttribute(
@@ -608,14 +608,14 @@ describe("App shortcuts", () => {
     // The editor footer docks the same funding notice the composers use
     // (plus the copy inside the sidebar chip's collapsed reveal).
     expect(
-      screen.getAllByText("Your starter credits are used up. Upgrade to keep using June.").length,
+      screen.getAllByText("Your starter credits are used up. Upgrade to keep using Company OS.").length,
     ).toBeGreaterThan(1);
     expect(screen.getByRole("button", { name: /Retry/i })).toBeDisabled();
     expect(screen.getByText(/Add credits before retrying note generation\./)).toBeInTheDocument();
     expect(mocks.startRecording).not.toHaveBeenCalled();
     expect(mocks.retryProcessing).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Ask June" }));
+    await user.click(screen.getByRole("button", { name: "Ask Company OS" }));
     expect(screen.getByRole("button", { name: "Dictate" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Dictate" })).toHaveAttribute(
       "title",
@@ -659,7 +659,7 @@ describe("App shortcuts", () => {
     });
 
     await waitFor(() =>
-      expect(screen.getByRole("textbox", { name: "Message June" })).toHaveTextContent(
+      expect(screen.getByRole("textbox", { name: "Message Company OS" })).toHaveTextContent(
         "Summarize the launch plan",
       ),
     );

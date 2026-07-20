@@ -122,7 +122,7 @@ const WINDOW_GUTTER = 18;
 const ERROR_LAYER_GAP = 8;
 const MEETING_PROMPT_TIMEOUT_MS = 30_000;
 // A short dictation round-trips in well under a second. Past this, the
-// user is watching a spinner wondering whether June hung, so say so.
+// user is watching a spinner wondering whether Company OS hung, so say so.
 const LONG_DICTATION_NOTICE_MS = 6_000;
 
 function invokeBestEffort(command: string, args?: Record<string, unknown>) {

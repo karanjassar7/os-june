@@ -1,5 +1,5 @@
 /**
- * The data + orchestration hook behind June's guided Profile Builder (spec 20).
+ * The data + orchestration hook behind Company OS's guided Profile Builder (spec 20).
  * It owns the wizard's input loading (existing profiles, the generation model
  * catalog, installed skills, MCP servers, the MCP catalog), the create
  * orchestration (`POST /api/profiles` then optional SOUL write then optional

@@ -321,7 +321,7 @@ const SWEEP_MS = 550;
  * limit are known; when context is unknown the whole section is omitted. The
  * ticks light up left to right on mount in the primary color, deepening to the
  * themed warm-strong tone once usage crosses the near-full threshold (>= 90%).
- * Deliberately not --destructive: a nearly-full context is a heads up June can
+ * Deliberately not --destructive: a nearly-full context is a heads up Company OS can
  * compact away, not an error, and red overclaims. There is no separate mid
  * "warn" tier either - one intensity shift is the whole signal. */
 function ContextMeter({ used, limit }: { used?: number; limit?: number }) {

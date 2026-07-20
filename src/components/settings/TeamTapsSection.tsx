@@ -38,7 +38,7 @@ type TeamTapsSectionProps = {
 };
 
 /**
- * June's native Team skill taps manager (admin surfaces spec 13). A tap is a
+ * Company OS's native Team skill taps manager (admin surfaces spec 13). A tap is a
  * GitHub repository of reusable SKILL.md directories; this surface lists the
  * configured taps, adds one by `owner/repo` with an optional path override,
  * removes one, searches a selected tap's skills, and installs them by reusing the

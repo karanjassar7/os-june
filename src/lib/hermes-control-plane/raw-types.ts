@@ -6,9 +6,9 @@
  * turns them into the typed {@link import("./events").JuneHermesEvent} union the
  * rest of the app consumes — never read raw payloads outside this module.
  *
- * These types describe a SUPERSET of what June emits today: Hermes documents a
+ * These types describe a SUPERSET of what Company OS emits today: Hermes documents a
  * broader surface (sudo/secret prompts, lifecycle, subagent error/blocked,
- * image attach) that downstream features depend on even though June does not
+ * image attach) that downstream features depend on even though Company OS does not
  * trigger every path yet.
  */
 

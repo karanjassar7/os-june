@@ -7,14 +7,14 @@
 /**
  * Release-gate smoke test against the pinned/bundled Hermes runtime.
  *
- * This launches Hermes the same way June does in
+ * This launches Hermes the same way Company OS does in
  * `src-tauri/src/hermes_bridge.rs` (`hermes dashboard --no-open --host
  * 127.0.0.1 --port <port>`), waits for the dashboard `/api/status` endpoint,
  * connects the JSON-RPC WebSocket at `/api/ws?token=...`, and runs a minimal
  * end-to-end gateway checklist. It is the real-runtime complement to the
  * fixture-based replay tests (feature 05) and the static compatibility matrix
- * (feature 16): those prove June handles recorded frames; this proves the
- * pinned runtime still speaks the protocol June expects.
+ * (feature 16): those prove Company OS handles recorded frames; this proves the
+ * pinned runtime still speaks the protocol Company OS expects.
  *
  * It is DELIBERATELY not part of `pnpm test` (vitest, jsdom). The full unit
  * suite must stay green with no live runtime and no model credentials, so this
@@ -166,7 +166,7 @@ async function main(): Promise<void> {
 
     const rpc = makeRpcClient(socket);
 
-    // session.create — June's AgentWorkspace creates every session this way.
+    // session.create — Company OS's AgentWorkspace creates every session this way.
     const created = await rpc.request("session.create", {
       title: "Release-gate smoke",
       cols: 96,
@@ -177,7 +177,7 @@ async function main(): Promise<void> {
     }
     record(`hermes-smoke: PASS session.create -> ${runtimeSessionId}`);
 
-    // session.active_list — June polls this as ground truth for what runs.
+    // session.active_list — Company OS polls this as ground truth for what runs.
     const active = await rpc.request("session.active_list", {});
     if (!active || typeof active !== "object" || !("sessions" in active)) {
       throw new Error(`session.active_list missing sessions array: ${safeJson(active)}`);
@@ -232,8 +232,8 @@ async function main(): Promise<void> {
 
 /**
  * The ordered binary locations the bridge probes, minus the env override (the
- * helper applies that). The production bridge accepts only June-bundled or
- * June-managed patched runtimes; this standalone developer smoke also probes
+ * helper applies that). The production bridge accepts only Company OS-bundled or
+ * Company OS-managed patched runtimes; this standalone developer smoke also probes
  * common local install paths so it can be run before packaging.
  */
 function hermesCandidatePaths(): string[] {
@@ -520,7 +520,7 @@ function makeRpcClient(socket: WebSocket): RpcClient {
 }
 
 /** Session-scoped Hermes model setting: the release gate must confirm the
- * runtime accepts the exact mutation June uses. The documented 4009 busy guard
+ * runtime accepts the exact mutation Company OS uses. The documented 4009 busy guard
  * is retried within the RPC budget; it never counts as acceptance. */
 async function setSessionModel(
   rpc: RpcClient,

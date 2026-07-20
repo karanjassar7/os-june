@@ -17,7 +17,7 @@
  * - external directory: read-only, delete disabled by default.
  *
  * Nothing here talks to Hermes; it only reshapes already-parsed inventory data.
- * Copy is sentence case, no em/en-dashes, per June conventions. No value is ever
+ * Copy is sentence case, no em/en-dashes, per Company OS conventions. No value is ever
  * logged here.
  */
 
@@ -34,7 +34,7 @@ export type SkillLifecycleAction =
   | "reset" // reset a bundled skill's manifest to its shipped baseline
   | "restore"; // restore a bundled skill from upstream, when supported
 
-/** June's lifecycle classification of a skill, finer-grained than the raw
+/** Company OS's lifecycle classification of a skill, finer-grained than the raw
  * inventory {@link HermesSkillSource}. The inventory does not distinguish an
  * "official optional" hub skill from a "community" one or a "local custom" skill
  * from a generic unknown, so we read provenance hints off the raw payload to
@@ -223,12 +223,12 @@ export function hasUpdateAvailable(skill: HermesSkillInfo): boolean {
 // ---------------------------------------------------------------------------
 
 /** Standing reasons, kept in one place so the disabled-action copy matches the
- * spec wording and June's no-dashes / sentence-case rules. */
+ * spec wording and Company OS's no-dashes / sentence-case rules. */
 const REASON = Object.freeze({
   notHub:
     "This skill was not installed from the Skills Hub, so it has no upstream version to update or audit.",
   externalReadOnly:
-    "This skill loads from an external directory. June treats it as read-only, so it cannot be removed or changed here.",
+    "This skill loads from an external directory. Company OS treats it as read-only, so it cannot be removed or changed here.",
   bundledNotRemovable:
     "This skill ships with Hermes and cannot be uninstalled. Reset it to its shipped version instead.",
   noLocalDelete:
@@ -237,7 +237,7 @@ const REASON = Object.freeze({
   restoreBundledOnly: "Only bundled skills can be restored from upstream.",
   notInstalled: "This skill is not installed, so there is nothing to remove.",
   unknownSource:
-    "June could not determine where this skill came from, so lifecycle actions are unavailable. Manage it in Hermes.",
+    "Company OS could not determine where this skill came from, so lifecycle actions are unavailable. Manage it in Hermes.",
 });
 
 /** Divergence warnings, shown before an action that could overwrite local edits. */
@@ -424,7 +424,7 @@ export function lifecycleClassMeta(lifecycleClass: SkillLifecycleClass): {
     case "external":
       return {
         label: "External",
-        blurb: "Loaded from an external directory. Read-only in June; manage it on disk.",
+        blurb: "Loaded from an external directory. Read-only in Company OS; manage it on disk.",
       };
     case "unknown":
       return {

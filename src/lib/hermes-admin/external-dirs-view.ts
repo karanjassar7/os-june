@@ -7,13 +7,13 @@
  *
  * 1. the raw `skills.external_dirs` list read from `GET /api/config`
  *    ({@link readExternalDirs});
- * 2. the per-dir filesystem status from June's read-only
+ * 2. the per-dir filesystem status from Company OS's read-only
  *    `hermes_inspect_external_dirs` command ({@link ExternalDirStatus});
  * 3. the installed local (per-profile) skills from `GET /api/skills`, used to
  *    explain which external skills a same-named local skill shadows.
  *
  * Nothing here talks to Hermes or Tauri; it only reshapes already-fetched data.
- * Copy is sentence case, no em/en-dashes, per June conventions.
+ * Copy is sentence case, no em/en-dashes, per Company OS conventions.
  */
 
 import type { ExternalDirStatus } from "../tauri";
@@ -38,7 +38,7 @@ export type ExternalDirPresence =
   | "ok" // exists, is a directory, readable
   | "missing" // does not exist (non-fatal)
   | "not-a-directory" // exists but is a file, not a directory
-  | "unreadable" // exists but June could not list it
+  | "unreadable" // exists but Company OS could not list it
   | "unresolved"; // a `${VAR}` in the path had no value
 
 /** A writability label, kept distinct from a raw boolean so "not detectable"
@@ -47,7 +47,7 @@ export type ExternalDirWritability = "writable" | "read-only" | "unknown";
 
 /** One row in the external directories list: the raw + resolved paths, the
  * filesystem status distilled into labels, the discovered-skill count, the
- * names a local skill shadows, and June's read-only treatment. */
+ * names a local skill shadows, and Company OS's read-only treatment. */
 export type ExternalDirRow = {
   /** The path exactly as configured (the identity used for remove). */
   rawPath: string;
@@ -68,7 +68,7 @@ export type ExternalDirRow = {
    * skill of the same name takes precedence, so these external skills are not
    * loaded. Empty when nothing is shadowed. */
   shadowedByLocal: string[];
-  /** True: June always treats external-directory skills as read-only. Kept as a
+  /** True: Company OS always treats external-directory skills as read-only. Kept as a
    * field (not a constant) so the row carries its own policy for rendering. */
   readOnlyInJune: boolean;
 };
@@ -113,14 +113,14 @@ function buildRow(
     skillCount: status?.skillCount ?? undefined,
     skillNames,
     shadowedByLocal,
-    // External-directory skills are read-only in June by policy, always.
+    // External-directory skills are read-only in Company OS by policy, always.
     readOnlyInJune: true,
   };
 }
 
 /** The set of local (non-external) skill names, lowercased for case-insensitive
  * shadowing comparison. External skills are excluded: an external skill cannot
- * shadow another external skill in June's precedence model. */
+ * shadow another external skill in Company OS's precedence model. */
 function localSkillNameSet(localSkills: readonly HermesSkillInfo[]): ReadonlySet<string> {
   const set = new Set<string>();
   for (const skill of localSkills) {
@@ -170,7 +170,7 @@ export function presenceMeta(presence: ExternalDirPresence): PresenceMeta {
 }
 
 /** A human label + tone for a writability state, relative to the runtime being
- * viewed. `writable` reports a filesystem probe by June's own process; it is an
+ * viewed. `writable` reports a filesystem probe by Company OS's own process; it is an
  * active WARNING only in Full mode (no sandbox), because under the sandbox the
  * write-jail blocks the agent regardless, so there it is merely informational. */
 export type WritabilityMeta = {

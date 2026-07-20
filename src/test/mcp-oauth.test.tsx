@@ -246,10 +246,10 @@ describe("mcp oauth — controller", () => {
     controller.dispose();
   });
 
-  // June presents as June: the runtime registers its OAuth client with the
-  // server's `oauth.client_name` (default "Hermes Agent"), so June writes its
-  // own name before the flow and the provider's consent screen says June.
-  it("writes the June client name into the server's oauth config before signing in", async () => {
+  // Company OS presents as Company OS: the runtime registers its OAuth client with the
+  // server's `oauth.client_name` (default "Hermes Agent"), so Company OS writes its
+  // own name before the flow and the provider's consent screen says Company OS.
+  it("writes the Company OS client name into the server's oauth config before signing in", async () => {
     const harness = makeAdminHarness(mcpOAuthAuthMissingScenario());
     const controller = new McpOauthController(harness as McpServersEngine, {
       bridge: bridgeResolving({ ok: true, message: "Authorized linear." }),
@@ -262,7 +262,7 @@ describe("mcp oauth — controller", () => {
       string,
       Record<string, unknown>
     >;
-    expect((servers.linear.oauth as Record<string, unknown>).client_name).toBe("June");
+    expect((servers.linear.oauth as Record<string, unknown>).client_name).toBe("Company OS");
 
     controller.dispose();
   });

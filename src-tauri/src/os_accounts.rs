@@ -1,7 +1,7 @@
 //! Identity-only integration with OS Accounts (Login with Open Software).
 //!
 //! Tokens live in the OS keychain (never the webview). Debug builds use a
-//! separate keychain service by default. Metering goes through June API,
+//! separate keychain service by default. Metering goes through Company OS API,
 //! which holds the App API key — never this binary.
 //!
 //! Debug builds can opt into a plaintext token file for local development via
@@ -29,12 +29,12 @@ use tokio::{
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 const DEFAULT_LOOPBACK_PORT: u16 = 8765;
-// Scopes June needs. profile:read/profile:write for /me and the User's avatar
+// Scopes Company OS needs. profile:read/profile:write for /me and the User's avatar
 // seed, billing:read for /billing/balance, billing:write for subscription
-// checkout, and credits:spend so June API can authorize-and-charge against the
+// checkout, and credits:spend so Company OS API can authorize-and-charge against the
 // user's credits for note transcription / generation / dictation work.
 const OAUTH_SCOPES: &str = "profile:read profile:write billing:read billing:write credits:spend";
-// June's OS Accounts token store. Keep this app-scoped so June does not
+// Company OS's OS Accounts token store. Keep this app-scoped so Company OS does not
 // touch credentials written by other Open Software apps on startup.
 const KEYCHAIN_SERVICE: &str = "co.opensoftware.june.accounts";
 const DEV_KEYCHAIN_SERVICE: &str = "co.opensoftware.june-dev.accounts";
@@ -903,7 +903,7 @@ fn upgrade_session_request(plan: &str) -> serde_json::Value {
     serde_json::json!({ "plan": plan })
 }
 
-/// Omitting `plan` keeps the accounts-API default (Pro), so June stays
+/// Omitting `plan` keeps the accounts-API default (Pro), so Company OS stays
 /// compatible with deployments that predate plan tiers.
 fn subscription_checkout_request(plan: Option<&str>) -> serde_json::Value {
     let plan = plan.map(str::trim).filter(|plan| !plan.is_empty());
@@ -956,7 +956,7 @@ fn change_plan_request(plan: &str) -> serde_json::Value {
     serde_json::json!({ "plan": plan })
 }
 
-/// Trim a plan slug, treating a blank string as "no plan" so June never sends an
+/// Trim a plan slug, treating a blank string as "no plan" so Company OS never sends an
 /// empty slug the accounts API would reject with `unknown_plan`.
 fn normalized_plan(plan: &str) -> Option<&str> {
     let plan = plan.trim();
@@ -1139,7 +1139,7 @@ async fn await_authorization_code(
 }
 
 // Branded loopback success page. Self-contained (the loopback origin can't
-// reach the app's bundled fonts/assets), but mirrors the OS Accounts / June
+// reach the app's bundled fonts/assets), but mirrors the OS Accounts / Company OS
 // look: warm-grey surface, inset card, OS mark, calm hierarchy — and follows
 // the system light/dark preference.
 #[cfg(debug_assertions)]
@@ -1147,7 +1147,7 @@ const SUCCESS_BODY: &str = r##"<!doctype html>
 <html lang=en>
 <meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
-<title>June</title>
+<title>Company OS</title>
 <style>
   :root{--bg:#f1f0ed;--card:#fff;--fg:#2b2a28;--muted:#8a8884;--border:#e7e4de;--mark-fg:#fff;--ok:#2c6747;--ok-soft:#e7efe9}
   @media (prefers-color-scheme:dark){:root{--bg:#181817;--card:#252423;--fg:#fafafa;--muted:#b2b0ac;--border:rgba(255,255,255,.10);--mark-fg:#181817;--ok:#6fbf94;--ok-soft:rgba(111,191,148,.16)}}
@@ -1165,7 +1165,7 @@ const SUCCESS_BODY: &str = r##"<!doctype html>
   <main class=card>
     <div class=mark>OS</div>
     <span class=check><svg viewBox="0 0 14 14" fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round><path d="M3 7.5 6 10l5-6"/></svg>Signed in</span>
-    <h1 class=title>Signed in to June</h1>
+    <h1 class=title>Signed in to Company OS</h1>
     <p class=sub>You can close this tab and return to the app.</p>
   </main>
 </body>
@@ -1419,7 +1419,7 @@ fn classify_refresh_failure(status: u16, parsed_rejection: bool) -> AppError {
 }
 
 /// Whether a failed refresh is worth retrying. The OS Accounts contract is that
-/// application-level refresh-token rejections always reach June as a well-formed
+/// application-level refresh-token rejections always reach Company OS as a well-formed
 /// JSON envelope (`success: false`). Server/infra wobble (5xx) and rate limiting
 /// (429) are always transient; every other status is definitive only when that
 /// envelope parsed. A bare 4xx from an edge, WAF, or platform outage is not proof
@@ -2660,7 +2660,7 @@ mod tests {
                 id: "usr_abc".to_string(),
                 handle: "june".to_string(),
                 email: Some("june@example.com".to_string()),
-                display_name: Some("June User".to_string()),
+                display_name: Some("Company OS User".to_string()),
                 avatar_url: None,
                 avatar_seed: Some("v1:0123456789abcdef0123456789abcdef".to_string()),
             },

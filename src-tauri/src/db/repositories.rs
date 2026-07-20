@@ -1542,7 +1542,7 @@ impl Repositories {
         query(
             "UPDATE agent_tasks
              SET status = 'paused',
-                 progress_summary = 'Paused when June restarted.',
+                 progress_summary = 'Paused when Company OS restarted.',
                  updated_at = ?
              WHERE status IN ('queued', 'running')",
         )
@@ -3871,7 +3871,7 @@ impl Repositories {
         query(
             "UPDATE notes
              SET processing_status = 'failed',
-                 last_error = 'Transcription was interrupted when June closed. Your recording is saved locally, so you can retry.',
+                 last_error = 'Transcription was interrupted when Company OS closed. Your recording is saved locally, so you can retry.',
                  updated_at = ?
              WHERE processing_status IN ('transcribing', 'generating')
                AND EXISTS (

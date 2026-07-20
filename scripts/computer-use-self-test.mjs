@@ -62,7 +62,7 @@ async function main() {
       if (permissionPrompt) {
         await driver.close();
         driver = await startHost(permissionPrompt);
-        console.error(`Requested ${permissionPrompt} for June Computer Use Driver.`);
+        console.error(`Requested ${permissionPrompt} for Company OS Computer Use Driver.`);
       }
     }
     const toolsResult = await driver.request("tools/list", {});
@@ -80,7 +80,7 @@ async function main() {
       await runLiveSelfTest(driver, false);
     }
     console.error(
-      `Computer use ${options.live ? "live " : ""}self-test passed for June's helper built from cua-driver ${pin.version} (${pin.sourceCommit}).`,
+      `Computer use ${options.live ? "live " : ""}self-test passed for Company OS's helper built from cua-driver ${pin.version} (${pin.sourceCommit}).`,
     );
   } finally {
     await driver?.close();
@@ -161,8 +161,8 @@ function validateBundle() {
   const plist = path.join(bundleDir, "Contents", "Info.plist");
   for (const [key, expected] of [
     ["CFBundleIdentifier", expectedBundleIdentifier],
-    ["CFBundleDisplayName", "June Computer Use Driver"],
-    ["CFBundleName", "June Computer Use Driver"],
+    ["CFBundleDisplayName", "Company OS Computer Use Driver"],
+    ["CFBundleName", "Company OS Computer Use Driver"],
     ["LSMinimumSystemVersion", pin.minimumMacOSVersion],
   ]) {
     const actual = run("/usr/bin/plutil", ["-extract", key, "raw", "-o", "-", plist]).stdout.trim();
@@ -178,8 +178,8 @@ function validateBundle() {
     "-",
     plist,
   ]).stdout.trim();
-  if (!screenReason.startsWith("June captures only the app windows")) {
-    throw new Error("Computer use helper is missing June's Screen Recording usage description.");
+  if (!screenReason.startsWith("Company OS captures only the app windows")) {
+    throw new Error("Computer use helper is missing Company OS's Screen Recording usage description.");
   }
 
   if (
@@ -187,7 +187,7 @@ function validateBundle() {
     stamp.sourceCommit !== pin.sourceCommit ||
     stamp.juneBuild?.sourceSha256 !== helperSourceSha256()
   ) {
-    throw new Error("Computer use helper stamp does not match June's pinned source build.");
+    throw new Error("Computer use helper stamp does not match Company OS's pinned source build.");
   }
   if (options.requireDeveloperId && stamp.juneBuild?.profile !== "release") {
     throw new Error("A signed Computer use release must contain a release-profile helper.");
@@ -248,7 +248,7 @@ function validateDirectLaunchRefusal() {
     },
   });
   const output = `${direct.stdout || ""}\n${direct.stderr || ""}`;
-  if (direct.status === 0 || !output.includes("must be launched directly by June")) {
+  if (direct.status === 0 || !output.includes("must be launched directly by Company OS")) {
     throw new Error("Bundled Computer use helper accepted a direct MCP launch.");
   }
 }
@@ -264,7 +264,7 @@ function resolveSelfTestHost() {
   const host = path.join(rootDir, "src-tauri", "target", profile, "os-june");
   if (!existsSync(host)) {
     throw new Error(
-      `Computer use self-test host is missing: ${host}. Build June first or pass --host.`,
+      `Computer use self-test host is missing: ${host}. Build Company OS first or pass --host.`,
     );
   }
   return host;
@@ -275,7 +275,7 @@ async function startMcp(command, args = [], env = driverEnvironment()) {
   const initialized = await client.request("initialize", {
     protocolVersion: contract.protocolVersion,
     capabilities: {},
-    clientInfo: { name: "June Computer use self-test", version: "1" },
+    clientInfo: { name: "Company OS Computer use self-test", version: "1" },
   });
   if (!initialized?.serverInfo?.name) {
     await client.close();
@@ -335,17 +335,17 @@ async function validateJuneMcpContract() {
     await client.request("initialize", {
       protocolVersion: contract.protocolVersion,
       capabilities: {},
-      clientInfo: { name: "June contract self-test", version: "1" },
+      clientInfo: { name: "Company OS contract self-test", version: "1" },
     });
     client.notify("notifications/initialized", {});
     const result = await client.request("tools/list", {});
     const tool = result.tools?.find((candidate) => candidate.name === "computer_use");
     const actions = tool?.inputSchema?.properties?.action?.enum;
     if (!sameMembers(actions, contract.juneActions)) {
-      throw new Error("June's Computer use MCP actions drifted from the pinned broker contract.");
+      throw new Error("Company OS's Computer use MCP actions drifted from the pinned broker contract.");
     }
     if (tool?.inputSchema?.additionalProperties !== false) {
-      throw new Error("June's Computer use MCP input schema must remain closed.");
+      throw new Error("Company OS's Computer use MCP input schema must remain closed.");
     }
     const description = tool?.description?.toLowerCase() || "";
     for (const instruction of [
@@ -359,11 +359,11 @@ async function validateJuneMcpContract() {
       "do not retry",
     ]) {
       if (!description.includes(instruction)) {
-        throw new Error(`June's Computer use instructions must include: ${instruction}.`);
+        throw new Error(`Company OS's Computer use instructions must include: ${instruction}.`);
       }
     }
     if (description.includes("mcp")) {
-      throw new Error("June's Computer use instructions must hide the transport implementation.");
+      throw new Error("Company OS's Computer use instructions must hide the transport implementation.");
     }
   } finally {
     await client.close();
@@ -384,7 +384,7 @@ async function runLiveSelfTest(client, promptPermissions) {
     permissions.screen_recording_capturable !== true
   ) {
     throw new Error(
-      "Live Computer use self-test needs Accessibility and a live Screen Recording grant for the signed June Computer Use Driver helper.",
+      "Live Computer use self-test needs Accessibility and a live Screen Recording grant for the signed Company OS Computer Use Driver helper.",
     );
   }
 
@@ -448,7 +448,7 @@ async function runLiveSelfTest(client, promptPermissions) {
       );
     }
     const windowsBefore = await waitForWindows(client, [targetPid, observerPid]);
-    const target = findFixtureWindow(windowsBefore, targetPid, "June Computer Use Target");
+    const target = findFixtureWindow(windowsBefore, targetPid, "Company OS Computer Use Target");
     if (!target) {
       throw new Error(
         `Computer use fixture target window did not appear. Process windows: ${windowDiagnostic(windowsBefore, targetPid)}`,
@@ -529,8 +529,8 @@ async function runLiveSelfTest(client, promptPermissions) {
     }
     const windowsAfter = await waitForWindows(client, [targetPid, observerPid]);
     for (const [pid, title] of [
-      [targetPid, "June Computer Use Target"],
-      [observerPid, "June Computer Use Observer"],
+      [targetPid, "Company OS Computer Use Target"],
+      [observerPid, "Company OS Computer Use Observer"],
     ]) {
       const prior = findFixtureWindow(windowsBefore, pid, title);
       const current = findFixtureWindow(windowsAfter, pid, title);
@@ -587,7 +587,7 @@ function buildFixture(tempDir) {
 }
 
 function makeFixtureApp(tempDir, fixtureExecutable, role) {
-  const displayName = role === "observer" ? "June CU Observer" : "June CU Target";
+  const displayName = role === "observer" ? "Company OS CU Observer" : "Company OS CU Target";
   const app = path.join(tempDir, `${displayName}.app`);
   const macos = path.join(app, "Contents", "MacOS");
   mkdirSync(macos, { recursive: true });

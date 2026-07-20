@@ -3,7 +3,7 @@ import { useBrandId } from "../../lib/brand";
 import { GLASS_PALETTES } from "../../lib/brand-glass";
 import { JuneGradientMark } from "../account/AccountGate";
 
-// The 3D glass June mark for the sign-in / welcome surfaces. This wrapper stays
+// The 3D glass Company OS mark for the sign-in / welcome surfaces. This wrapper stays
 // in the main bundle and is deliberately light: it decides WHETHER to attempt
 // the WebGL mark at all, and lazy-loads the heavy three.js canvas only when it
 // will. In every degraded case (reduced motion, no WebGL, slow load, render
@@ -77,7 +77,7 @@ class GlassErrorBoundary extends Component<
 }
 
 /**
- * The brand-themed 3D glass June mark. Sizes to its container (give the wrapping
+ * The brand-themed 3D glass Company OS mark. Sizes to its container (give the wrapping
  * element a fixed square, e.g. `.welcome-mark-glass`). Decorative: aria-hidden.
  */
 export function JuneGlassMark() {

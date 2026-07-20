@@ -130,7 +130,7 @@ describe("write labeling and framing", () => {
   });
 
   it("refuses to approve a readable write whose content was redacted", () => {
-    // June only holds the masked copy of redacted content, so approving here
+    // Company OS only holds the masked copy of redacted content, so approving here
     // would persist `[redacted]` and corrupt the skill. Approve fails closed in
     // Rust; canApprove must mirror that so the UI never offers the action.
     const write = parsePendingSkillWrite({

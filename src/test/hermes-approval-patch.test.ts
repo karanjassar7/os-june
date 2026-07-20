@@ -11,7 +11,7 @@ import compatibilityMatrix from "../lib/hermes-control-plane/compatibility/matri
 import routines from "../lib/hermes-routines.ts?raw";
 import protocolSmoke from "../../scripts/hermes-approval-patch-smoke.py?raw";
 
-describe("June Hermes compatibility patch", () => {
+describe("Company OS Hermes compatibility patch", () => {
   it("seals upstream and patched hashes for every protocol file", () => {
     for (const path of [
       "tools/approval.py",

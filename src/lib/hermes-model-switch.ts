@@ -1,7 +1,7 @@
 /**
  * User-facing notices for the composer model control.
  *
- * June lets the composer choose the text-model default before a Hermes session
+ * Company OS lets the composer choose the text-model default before a Hermes session
  * exists. Once a session exists, a new choice is session-local and applies to
  * the next user message. An active agent run keeps the model it started with.
  */

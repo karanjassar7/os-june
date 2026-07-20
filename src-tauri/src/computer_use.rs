@@ -1,4 +1,4 @@
-//! June-owned Computer use trust boundary.
+//! Company OS-owned Computer use trust boundary.
 //!
 //! Hermes reaches one internal MCP server. That server can only call the
 //! authenticated loopback broker in `hermes_bridge`; it never receives the
@@ -345,7 +345,7 @@ impl DriverClient {
                 let _ = std::fs::remove_dir_all(&socket_dir);
                 AppError::new(
                     "computer_use_driver_start_failed",
-                    "The private Computer use channel was not owned by June's bundled driver.",
+                    "The private Computer use channel was not owned by Company OS's bundled driver.",
                 )
             })?;
         let (stdout, stdin) = stream.into_split();
@@ -364,7 +364,7 @@ impl DriverClient {
                     "capabilities": {
                         "experimental": { "juneComputerUseCapability": capability }
                     },
-                    "clientInfo": { "name": "June", "version": env!("CARGO_PKG_VERSION") }
+                    "clientInfo": { "name": "Company OS", "version": env!("CARGO_PKG_VERSION") }
                 }),
             )
             .await?;
@@ -507,7 +507,7 @@ impl Drop for DriverClient {
     }
 }
 
-/// Fixed release-only QA bridge. It runs as June's real signed executable so
+/// Fixed release-only QA bridge. It runs as Company OS's real signed executable so
 /// the nested helper can authenticate its parent, but it can operate only the
 /// two disposable fixture bundle identifiers created by the release test.
 /// This deliberately is not a general driver proxy.
@@ -517,7 +517,7 @@ pub async fn run_release_self_test_host(
     permission_prompt: Option<String>,
 ) -> Result<(), String> {
     if !release_self_test_driver_path_allowed(&path) {
-        return Err("the self-test host accepts only June's bundled helper".to_string());
+        return Err("the self-test host accepts only Company OS's bundled helper".to_string());
     }
     let permission_prompt = match permission_prompt.as_deref() {
         None => None,
@@ -571,7 +571,7 @@ pub async fn run_release_self_test_host(
                 "result": {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "June Computer Use Release Self-Test", "version": env!("CARGO_PKG_VERSION")}
+                    "serverInfo": {"name": "Company OS Computer Use Release Self-Test", "version": env!("CARGO_PKG_VERSION")}
                 }
             }),
             "tools/list" => match driver.request("tools/list", json!({})).await {
@@ -592,7 +592,7 @@ pub async fn run_release_self_test_host(
                     release_self_test_error(
                         id,
                         -32602,
-                        "Release self-test calls are limited to June's disposable fixtures.",
+                        "Release self-test calls are limited to Company OS's disposable fixtures.",
                     )
                 } else {
                     match driver.call_tool(name, arguments.clone()).await {
@@ -625,7 +625,7 @@ fn release_self_test_driver_path_allowed(path: &Path) -> bool {
     let expected = if cfg!(debug_assertions) {
         Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(|repo| {
             repo.join(".tauri-helper")
-                .join("June Computer Use Driver.app")
+                .join("Company OS Computer Use Driver.app")
                 .join("Contents")
                 .join("MacOS")
                 .join("june-computer-use-driver")
@@ -638,7 +638,7 @@ fn release_self_test_driver_path_allowed(path: &Path) -> bool {
                     .join("Resources")
                     .join("native")
                     .join("bin")
-                    .join("June Computer Use Driver.app")
+                    .join("Company OS Computer Use Driver.app")
                     .join("Contents")
                     .join("MacOS")
                     .join("june-computer-use-driver"),
@@ -1034,7 +1034,7 @@ async fn driver_version(path: &Path) -> Result<String, AppError> {
         Err({
             AppError::new(
                 "computer_use_driver_version_mismatch",
-                "The bundled Computer use driver version does not match June's pin.",
+                "The bundled Computer use driver version does not match Company OS's pin.",
             )
         })
     }
@@ -1233,7 +1233,7 @@ async fn status_inner(app: &AppHandle) -> ComputerUseStatus {
                 "Computer use could not verify its safety rollout. Check your connection and try again."
                     .to_string()
             } else {
-                "Computer use is temporarily unavailable for this June or macOS version."
+                "Computer use is temporarily unavailable for this Company OS or macOS version."
                     .to_string()
             }),
         };
@@ -1471,7 +1471,7 @@ pub async fn computer_use_request_permissions(
     if !rollout_gate().await.enabled {
         return Err(AppError::new(
             "computer_use_rollout_disabled",
-            "Computer use is temporarily unavailable for this June or macOS version.",
+            "Computer use is temporarily unavailable for this Company OS or macOS version.",
         ));
     }
     stop_inner(&app, &state).await;
@@ -1496,7 +1496,7 @@ pub async fn computer_use_stop(
     Ok(ComputerUseStopResult { stopped: true })
 }
 
-/// Opens the Computer use broker only for a turn submitted from June's visible
+/// Opens the Computer use broker only for a turn submitted from Company OS's visible
 /// chat surface. The Hermes dashboard receives the matching loopback
 /// capability; the launchd routine gateway does not. This in-process lease is
 /// a second gate, and makes Stop sticky until the user starts another turn.
@@ -1760,7 +1760,7 @@ fn ensure_attended_run(state: &ComputerUseState) -> Result<(), AppError> {
     } else {
         Err(AppError::new(
             "computer_use_attended_run_required",
-            "Computer use is available only during a turn started from June chat.",
+            "Computer use is available only during a turn started from Company OS chat.",
         ))
     }
 }
@@ -1789,7 +1789,7 @@ async fn ensure_action_eligible(app: &AppHandle) -> Result<(), AppError> {
     if !rollout_gate().await.enabled {
         return Err(AppError::new(
             "computer_use_rollout_disabled",
-            "Computer use is temporarily unavailable for this June or macOS version.",
+            "Computer use is temporarily unavailable for this Company OS or macOS version.",
         ));
     }
     if !grant_enabled(app).await {
@@ -2001,7 +2001,7 @@ fn select_window(
         return Err(AppError::new(
             "computer_use_target_blocked",
             format!(
-                "June cannot operate {} with Computer use.",
+                "Company OS cannot operate {} with Computer use.",
                 selected.app_name
             ),
         ));
@@ -2067,19 +2067,19 @@ fn set_june_stage_companion(app: &AppHandle, enabled: bool) -> Result<(), AppErr
     let main = app.get_webview_window("main").ok_or_else(|| {
         AppError::new(
             "computer_use_window_restore_failed",
-            "June's main window is not available for the Computer use task.",
+            "Company OS's main window is not available for the Computer use task.",
         )
     })?;
     let handle = main.ns_window().map_err(|error| {
         AppError::new(
             "computer_use_window_restore_failed",
-            format!("June could not prepare its window for Computer use. {error}"),
+            format!("Company OS could not prepare its window for Computer use. {error}"),
         )
     })?;
     if handle.is_null() {
         return Err(AppError::new(
             "computer_use_window_restore_failed",
-            "June could not prepare its window for Computer use.",
+            "Company OS could not prepare its window for Computer use.",
         ));
     }
 
@@ -2108,13 +2108,13 @@ fn set_june_stage_companion(app: &AppHandle, enabled: bool) -> Result<(), AppErr
     .map_err(|error| {
         AppError::new(
             "computer_use_window_restore_failed",
-            format!("June could not prepare its window for Computer use. {error}"),
+            format!("Company OS could not prepare its window for Computer use. {error}"),
         )
     })?;
     receiver.recv_timeout(Duration::from_secs(1)).map_err(|_| {
         AppError::new(
             "computer_use_window_restore_failed",
-            "June could not prepare its window for Computer use.",
+            "Company OS could not prepare its window for Computer use.",
         )
     })?;
     Ok(())
@@ -2149,7 +2149,7 @@ async fn join_target_to_june_stage(
         Some(epoch),
     )
     .await?;
-    // The driver activates the target while June's main window is an AppKit
+    // The driver activates the target while Company OS's main window is an AppKit
     // Stage Manager companion. WindowManager can therefore show both apps in
     // the active set without a cursor-moving shelf click. Keep the wait bounded
     // while WindowServer finishes the transition and verify the exact window.
@@ -2168,7 +2168,7 @@ async fn join_target_to_june_stage(
     // exact window as off-screen after AppKit accepted application activation.
     // Treat that activation as authoritative; if it is unavailable, require
     // both exact-window SkyLight focus and Accessibility raise. Combined with
-    // June's companion collection behavior, either proof avoids turning a
+    // Company OS's companion collection behavior, either proof avoids turning a
     // successful stage change into a slow false failure.
     if native_verified {
         last_seen.is_on_screen = true;
@@ -2177,7 +2177,7 @@ async fn join_target_to_june_stage(
     }
     Err(AppError::new(
         "computer_use_window_restore_failed",
-        "June could not add that app window to the current Stage Manager group. Do not retry this window during the current task.",
+        "Company OS could not add that app window to the current Stage Manager group. Do not retry this window during the current task.",
     ))
 }
 
@@ -2477,7 +2477,7 @@ fn open_app_name(arguments: &Value) -> Result<String, AppError> {
     if blocked_app(name) {
         return Err(AppError::new(
             "computer_use_target_blocked",
-            format!("June cannot open {name} with Computer use."),
+            format!("Company OS cannot open {name} with Computer use."),
         ));
     }
     Ok(name.to_string())
@@ -2605,7 +2605,7 @@ async fn open_app(
     let identity = app_identity(pid).ok_or_else(|| {
         AppError::new(
             "computer_use_target_unverified",
-            "June could not verify the opened app identity.",
+            "Company OS could not verify the opened app identity.",
         )
     })?;
     let reported_name = launched
@@ -2616,7 +2616,7 @@ async fn open_app(
     if blocked_target(reported_name, &identity) {
         return Err(AppError::new(
             "computer_use_target_blocked",
-            format!("June cannot operate {reported_name} with Computer use."),
+            format!("Company OS cannot operate {reported_name} with Computer use."),
         ));
     }
     ensure_task_generation_current(state, task_generation)?;
@@ -2673,7 +2673,7 @@ async fn open_app(
         "window_id": selected.as_ref().map(|window| window.window_id),
         "windows": available_windows,
         "message": if selected.is_some() {
-            "The app is ready in June's current Stage Manager group. Capture the returned window before acting."
+            "The app is ready in Company OS's current Stage Manager group. Capture the returned window before acting."
         } else {
             "The app opened, but no operable window appeared yet. Wait, then call list_apps."
         },
@@ -2731,7 +2731,7 @@ async fn focus_app(
         "window_id": target.window_id,
         "raised": joined_current_stage,
         "message": if joined_current_stage {
-            "The window was added to June's current Stage Manager group. Capture it before acting."
+            "The window was added to Company OS's current Stage Manager group. Capture it before acting."
         } else {
             "Target selected without raising its window. Capture it before acting."
         },
@@ -2956,7 +2956,7 @@ async fn park_app_authorization(
         action_id,
         action: "use_app".to_string(),
         target_app: sanitize_line(target_app),
-        summary: "June can inspect and operate this app until the current task ends.".to_string(),
+        summary: "Company OS can inspect and operate this app until the current task ends.".to_string(),
         capture_path: None,
         requested_at_ms: now,
         expires_at_ms: now.saturating_add(APPROVAL_TIMEOUT.as_millis() as u64),
@@ -3001,7 +3001,7 @@ fn validate_sensitive_action(
     if blocked_target(&target.app_name, &target.identity) {
         return Err(AppError::new(
             "computer_use_target_blocked",
-            format!("June cannot operate {} with Computer use.", target.app_name),
+            format!("Company OS cannot operate {} with Computer use.", target.app_name),
         ));
     }
     let references = referenced_elements(action, arguments);
@@ -3145,7 +3145,7 @@ fn driver_action(
                 object.insert("y".to_string(), json!(y));
                 // cua-driver's dedicated double_click pixel path takes screen
                 // coordinates. Its click path takes the window-local screenshot
-                // coordinates exposed by June and supports an exact count.
+                // coordinates exposed by Company OS and supports an exact count.
                 if action == "double_click" {
                     object.insert("count".to_string(), json!(2));
                     tool = "click";
@@ -4001,10 +4001,10 @@ mod tests {
     #[test]
     fn permission_drag_publishes_the_real_helper_app_bundle() {
         let executable =
-            Path::new("/tmp/June Computer Use Driver.app/Contents/MacOS/june-computer-use-driver");
+            Path::new("/tmp/Company OS Computer Use Driver.app/Contents/MacOS/june-computer-use-driver");
         assert_eq!(
             permission_drag_bundle_path(executable),
-            Some(PathBuf::from("/tmp/June Computer Use Driver.app"))
+            Some(PathBuf::from("/tmp/Company OS Computer Use Driver.app"))
         );
     }
 
@@ -4012,7 +4012,7 @@ mod tests {
     #[test]
     fn driver_launch_uses_launch_services_and_the_helper_bundle() {
         let executable =
-            Path::new("/tmp/June Computer Use Driver.app/Contents/MacOS/june-computer-use-driver");
+            Path::new("/tmp/Company OS Computer Use Driver.app/Contents/MacOS/june-computer-use-driver");
         let launch = driver_launch_spec(
             executable,
             Path::new("/tmp/june-cua-test/driver.sock"),
@@ -4027,7 +4027,7 @@ mod tests {
         assert!(launch
             .args
             .iter()
-            .any(|arg| { arg == "/tmp/June Computer Use Driver.app" }));
+            .any(|arg| { arg == "/tmp/Company OS Computer Use Driver.app" }));
         assert!(launch
             .args
             .iter()
@@ -4247,7 +4247,7 @@ mod tests {
     #[test]
     fn blocked_apps_cover_self_terminal_security_and_credentials() {
         for app in [
-            "June",
+            "Company OS",
             "Terminal",
             "iTerm2",
             "System Settings",
@@ -4837,7 +4837,7 @@ mod tests {
         let sanitized = sanitize_capture_result(
             result,
             "TextEdit",
-            Some("/Users/alice/Library/Application Support/June/captures/capture.png"),
+            Some("/Users/alice/Library/Application Support/Company OS/captures/capture.png"),
             100,
         );
         let structured = sanitized["structuredContent"]

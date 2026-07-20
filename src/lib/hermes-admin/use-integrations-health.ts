@@ -5,7 +5,7 @@
  * ({@link useInstalledSkills}, {@link useToolsets}, {@link useMcpServers},
  * {@link useMcpDiagnostics}, {@link useSkillReview}, {@link useExternalDirs},
  * {@link useSkillsSetupOverview}) for ONE explicit mode + profile, reads the
- * selected generation model from June's provider settings, and reduces all of it
+ * selected generation model from Company OS's provider settings, and reduces all of it
  * through the pure {@link buildIntegrationsHealth} reducer.
  *
  * It NEVER mutates a server, skill, secret, config, or directory. It reads the
@@ -57,7 +57,7 @@ function useSelectedModel(): ModelHealthInput | undefined {
           return;
         }
         // The catalog read is best-effort: a failure leaves capability unknown
-        // (a tool-incapable model is a hard blocker, so June will not falsely
+        // (a tool-incapable model is a hard blocker, so Company OS will not falsely
         // mark it broken without evidence).
         let match: VeniceModelDto | undefined;
         try {

@@ -181,7 +181,7 @@ function startSettlementIfReady(run: AgentRunMonitor) {
       dispatchAgentRunSettled({
         sessionId: run.storedSessionId,
         title: run.title,
-        summary: "June finished.",
+        summary: "Company OS finished.",
       });
       finishRun(run);
     },
@@ -239,7 +239,7 @@ function terminalOutcomeFromSession(session: HermesSessionInfo): TerminalOutcome
   const marker = `${session.status ?? ""} ${session.end_reason ?? ""}`.toLowerCase();
   if (/(?:cancel|stop|interrupt|abort)/.test(marker)) return { kind: "cancelled" };
   if (/(?:fail|error|timeout)/.test(marker)) {
-    return { kind: "failed", summary: "June hit a problem." };
+    return { kind: "failed", summary: "Company OS hit a problem." };
   }
   if (
     /(?:complete|success|finish|done)/.test(marker) ||

@@ -4,7 +4,7 @@
 //! `mac-notification-sys`) installs its own throwaway delegate on the shared
 //! `NSUserNotificationCenter` on every send and never reports clicks, so a
 //! notification could only ever reopen the app generally (JUN-327). On macOS
-//! this module owns the posting path instead: June installs one permanent
+//! this module owns the posting path instead: Company OS installs one permanent
 //! center delegate, posts agent/recording notifications itself with the
 //! session id in `userInfo`, and on click focuses the main window and routes
 //! the session id to the webview via the existing `june:agent:open` event.
@@ -180,7 +180,7 @@ mod macos {
     use objc2_foundation::NSString;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    /// `userInfo` key carrying the agent session on June's own notifications.
+    /// `userInfo` key carrying the agent session on Company OS's own notifications.
     const SESSION_ID_KEY: &str = "juneAgentSessionId";
 
     /// Set once the permanent delegate is installed; the native posting path
@@ -217,7 +217,7 @@ mod macos {
         }
     }
 
-    /// Installs June's permanent notification-center delegate. Called once at
+    /// Installs Company OS's permanent notification-center delegate. Called once at
     /// setup, before any notification can be posted or clicked.
     pub(super) fn install_center_delegate() {
         unsafe {
@@ -286,7 +286,7 @@ mod macos {
         true
     }
 
-    /// Reads June's session id out of a clicked notification's `userInfo`.
+    /// Reads Company OS's session id out of a clicked notification's `userInfo`.
     unsafe fn notification_session_id(notification: *mut AnyObject) -> Option<String> {
         if notification.is_null() {
             return None;
@@ -301,7 +301,7 @@ mod macos {
             if value.is_null() {
                 return None;
             }
-            // June only ever stores an NSString under this key; a foreign
+            // Company OS only ever stores an NSString under this key; a foreign
             // object that does not respond to UTF8String is ignored.
             let responds: Bool = msg_send![value, respondsToSelector: sel!(UTF8String)];
             if !responds.as_bool() {
@@ -325,7 +325,7 @@ mod macos {
         _center: *mut AnyObject,
         _notification: *mut AnyObject,
     ) -> Bool {
-        // Present even while June is frontmost, matching the previous
+        // Present even while Company OS is frontmost, matching the previous
         // plugin-backed behavior (its delegate also always presented).
         Bool::YES
     }
@@ -429,7 +429,7 @@ mod tests {
     #[test]
     fn notification_request_accepts_camel_case_session_id() {
         let request: AppNotificationRequest = serde_json::from_value(serde_json::json!({
-            "title": "June finished",
+            "title": "Company OS finished",
             "body": "Make a PDF",
             "sound": "Ping",
             "group": "june-agent-session-4",

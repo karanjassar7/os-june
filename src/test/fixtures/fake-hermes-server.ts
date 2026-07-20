@@ -11,7 +11,7 @@
  * round-trips; backgrounded actions advance over polls so action-status polling
  * is exercised end to end.
  *
- * What it simulates (the documented dashboard admin surface June uses):
+ * What it simulates (the documented dashboard admin surface Company OS uses):
  *   GET    /api/skills
  *   PUT    /api/skills/toggle
  *   GET    /api/skills/hub/search

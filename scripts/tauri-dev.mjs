@@ -90,7 +90,7 @@ async function resolveFrontendPort() {
 
 async function resolveApiPort() {
   return chooseDevPort({
-    name: "June API",
+    name: "Company OS API",
     explicitValue: process.env.JUNE_API_PORT,
     base: 8080,
     portIsFree,
@@ -128,7 +128,7 @@ const frontendPort = await resolveFrontendPort();
 const startsLocalApi = process.env.JUNE_DEV_SKIP_LOCAL_API !== "1";
 const apiPort = startsLocalApi ? await resolveApiPort() : undefined;
 if (apiPort !== undefined) {
-  console.error(`Using an isolated June API on http://127.0.0.1:${apiPort}.`);
+  console.error(`Using an isolated Company OS API on http://127.0.0.1:${apiPort}.`);
 }
 const developerDir =
   process.platform === "darwin" && existsSync("/Applications/Xcode.app/Contents/Developer")

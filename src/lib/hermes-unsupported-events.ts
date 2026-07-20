@@ -1,5 +1,5 @@
 /**
- * Bounded, per-session store of Hermes events June can't model yet.
+ * Bounded, per-session store of Hermes events Company OS can't model yet.
  *
  * `classifyHermesEvent` (the control plane) is total: an unrecognized raw frame
  * becomes `{ kind: "unsupported", ... }` instead of being dropped. This store is

@@ -29,8 +29,11 @@ export function selectSessionProjectContext<T extends { id: string }>(
     : undefined;
 }
 
-const CONTEXT_OPEN_MARKER = "[June project context]";
-const CONTEXT_CLOSE_MARKER = "[/June project context]";
+const CONTEXT_OPEN_MARKER = "[Company OS project context]";
+const CONTEXT_CLOSE_MARKER = "[/Company OS project context]";
+// BRANDING_LEGACY_COMPAT: sanitize markers persisted or pasted by pre-rebrand builds.
+const LEGACY_CONTEXT_OPEN_MARKER = "[June project context]";
+const LEGACY_CONTEXT_CLOSE_MARKER = "[/June project context]";
 
 /** Recorded after a session is compacted while filed in a project. It never
  * equals a real project signature (those are JSON arrays), so a still-filed
@@ -50,7 +53,12 @@ function sanitizeContextPayload(value: string): string {
     .split("\n")
     .filter((line) => {
       const trimmed = line.trim();
-      return trimmed !== CONTEXT_OPEN_MARKER && trimmed !== CONTEXT_CLOSE_MARKER;
+      return (
+        trimmed !== CONTEXT_OPEN_MARKER &&
+        trimmed !== CONTEXT_CLOSE_MARKER &&
+        trimmed !== LEGACY_CONTEXT_OPEN_MARKER &&
+        trimmed !== LEGACY_CONTEXT_CLOSE_MARKER
+      );
     })
     .join("\n");
 }
@@ -137,7 +145,7 @@ function isDetailedContextSignature(signature: string | null): boolean {
 }
 
 /** Last delivered context signature per stored session id, persisted so a
- * June restart still knows a past conversation carries a project block —
+ * Company OS restart still knows a past conversation carries a project block —
  * without this, moving an old session out of its project after a reload
  * would skip the clearing marker and stale instructions would keep applying.
  * Losing the store is safe in the other direction: an empty map merely
@@ -213,7 +221,7 @@ export class ProjectContextSignatureStore {
 // visible. A hand-typed byte-exact well-formed block is hidden from display;
 // the model saw it either way.
 const GENERATED_CONTEXT_BLOCK =
-  /^\[June project context\]\nproject_id: [^\n]*\nproject: [^\n]*\ninstructions:\n[\s\S]*?\n\[\/June project context\]\n\n/;
+  /^\[Company OS project context\]\nproject_id: [^\n]*\nproject: [^\n]*\ninstructions:\n[\s\S]*?\n\[\/Company OS project context\]\n\n/;
 
 export function stripProjectContext(prompt: string): string {
   const match = GENERATED_CONTEXT_BLOCK.exec(prompt);

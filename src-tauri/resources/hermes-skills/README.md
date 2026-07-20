@@ -1,7 +1,7 @@
 # Bundled Hermes skills
 
 This directory contains June-bundled read-only Hermes skills that ship outside
-the pinned Hermes runtime. June adds this directory to `skills.external_dirs` at
+the pinned Hermes runtime. Company OS adds this directory to `skills.external_dirs` at
 Hermes startup, after user-global `~/.agents/skills`.
 
 Skill lookup precedence is:

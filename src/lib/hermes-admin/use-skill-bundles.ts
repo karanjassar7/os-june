@@ -1,5 +1,5 @@
 /**
- * The data hook behind June's native Skill Bundles manager (admin surfaces spec
+ * The data hook behind Company OS's native Skill Bundles manager (admin surfaces spec
  * 11). It owns the load / create / edit / delete / duplicate / reload lifecycle
  * for one runtime/profile, plus "start chat with this bundle".
  *
@@ -8,7 +8,7 @@
  * (`hermes_list_skill_bundles` / `hermes_save_skill_bundle` /
  * `hermes_delete_skill_bundle`) rather than the admin HTTP client. The installed
  * skill list (loaded through the same `hermes_bridge_skills` command the rest of
- * June uses) is still needed to resolve member status, missing-skill warnings,
+ * Company OS uses) is still needed to resolve member status, missing-skill warnings,
  * and slug collisions, so this hook loads both.
  *
  * Targeting is explicit: the mode selects the runtime (sandboxed vs

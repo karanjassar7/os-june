@@ -7,12 +7,12 @@ export type { ReferralNudgeMoment };
 
 /**
  * The referral delight nudge: a rare, dismissible invite card that appears at
- * moments June has just delivered value (5th meeting note, first successful
+ * moments Company OS has just delivered value (5th meeting note, first successful
  * agent task, 25th dictation, positive feedback). Deliberately a small cousin
  * of the referral dialog's hero — the same terracotta gradient, grain, and
- * June mark — so clicking through into that dialog feels continuous.
+ * Company OS mark — so clicking through into that dialog feels continuous.
  *
- * The card never auto-dismisses (a dictation lands while June is backgrounded;
+ * The card never auto-dismisses (a dictation lands while Company OS is backgrounded;
  * the card waits to be found) and never steals focus. Trigger moments and
  * frequency caps live with the caller, not here.
  */
@@ -23,18 +23,18 @@ export const OPEN_REFERRAL_DIALOG_EVENT = "june:open-referral-dialog";
 const MOMENT_COPY: Record<ReferralNudgeMoment, { title: string; body: string }> = {
   meetings: {
     title: "Five meetings, all captured",
-    body: "Know someone who lives in meetings? They get a free month of June, and when they subscribe, so do you.",
+    body: "Know someone who lives in meetings? They get a free month of Company OS, and when they subscribe, so do you.",
   },
   agent: {
     title: "Give a month, get a month",
-    body: "Share June with a friend. They get a free month, and when they subscribe, so do you.",
+    body: "Share Company OS with a friend. They get a free month, and when they subscribe, so do you.",
   },
   dictation: {
     title: "Twenty-five dictations in",
-    body: "Know someone who types too much? They get a free month of June, and when they subscribe, so do you.",
+    body: "Know someone who types too much? They get a free month of Company OS, and when they subscribe, so do you.",
   },
   feedback: {
-    title: "Glad you're enjoying June",
+    title: "Glad you're enjoying Company OS",
     body: "Share it with a friend. They get a free month, and when they subscribe, so do you.",
   },
 };

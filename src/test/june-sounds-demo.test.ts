@@ -16,7 +16,7 @@ type SoundWindow = typeof window & {
   __juneSounds?: (command?: string) => string;
 };
 
-describe("June sound console demo", () => {
+describe("Company OS sound console demo", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();

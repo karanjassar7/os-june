@@ -10,7 +10,7 @@
  * `new_session_id` + `title`. So this module owns the ONE place that turns that
  * raw blob into a {@link BranchSessionResult}.
  *
- * CONTRACT: the returned session id is AUTHORITATIVE — June opens whatever the
+ * CONTRACT: the returned session id is AUTHORITATIVE — Company OS opens whatever the
  * gateway minted and never invents a local id. A result that only echoes the
  * source session id is treated as "no fork happened" (`undefined`) rather than
  * silently re-selecting the source.

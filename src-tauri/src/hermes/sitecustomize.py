@@ -1,4 +1,4 @@
-# Installed into June-managed and bundled Hermes Python runtimes.
+# Installed into Company OS-managed and bundled Hermes Python runtimes.
 import importlib.util
 import sys
 from pathlib import Path

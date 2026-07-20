@@ -2,7 +2,7 @@
  * that sweeps diagonally from the bottom-left. Field dots stay at full size;
  * as the highlight passes, every dot brightens while mark dots quickly
  * reveal up to their designed size, then recede. They never grow beyond scale
- * 1. A bright band glides along June's stepped mark; field dots ripple faintly
+ * 1. A bright band glides along Company OS's stepped mark; field dots ripple faintly
  * without changing size. The grid and each cell's sweep order live in
  * lib/june-spinner-grid (shared with the agent HUD page entry, which has no
  * React tree). The default neutral becomes darker in the light theme and lighter
@@ -12,7 +12,7 @@
  * slightly larger inline mark, and "lg" (5×5) for standalone loading moments.
  * The column count comes from --june-cols, set per instance. */
 .dot-spinner {
-  /* Tonal hierarchy — the mark must always outrank the field so June's shape
+  /* Tonal hierarchy — the mark must always outrank the field so Company OS's shape
    * reads at every frame, not just at rest. Mark dots sit at --june-off and
    * brighten to full (1) as the highlight passes; field dots sit dimmer at
    * --june-field-off and ripple only up to --june-field-peak, which MUST stay

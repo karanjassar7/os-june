@@ -129,7 +129,7 @@ export function createHermesMethods(client: HermesRequestLike): HermesMethods {
       // session, so `mode` only steers gateway routing at the call site and is
       // not part of the wire payload. `--session` keeps Hermes from persisting
       // the choice as its process-wide default. The user already confirmed the
-      // model in June's picker, including any cost implications.
+      // model in Company OS's picker, including any cost implications.
       return request("config.set", {
         session_id: sessionId,
         key: "model",

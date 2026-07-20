@@ -400,8 +400,8 @@ const COMPOSER_TOKEN_ESTIMATE_CHARS_PER_TOKEN = 4;
 
 // What the user reads instead of the gateway's "session busy" rejection. No
 // action in the pill — the composer's send slot already shows stop while
-// June works.
-const SESSION_BUSY_NOTICE = "June is still working on the previous message.";
+// Company OS works.
+const SESSION_BUSY_NOTICE = "Company OS is still working on the previous message.";
 
 // Connection-shaped failures get a "Try again" on the error banner — these are
 // all our own strings (hermes-gateway.ts client errors, ensureHermesGateway),
@@ -423,7 +423,7 @@ function approvalResponseKey(sessionId: string, requestId: string): string {
   return `${sessionId}\u0000${requestId}`;
 }
 
-// A stable id for the "June is still working" nudge (fired when a send is
+// A stable id for the "Company OS is still working" nudge (fired when a send is
 // rejected mid-turn), so repeated send attempts refresh one toast instead of
 // stacking.
 const SESSION_BUSY_TOAST_ID = "agent-session-busy";
@@ -481,7 +481,7 @@ if (import.meta.env.DEV && typeof window !== "undefined") {
 }
 
 // Dev-tools composer state driver (window.__composerSteerDemo). Forces the open
-// session's composer into its "June is working" branch — stop takes the slot,
+// session's composer into its "Company OS is working" branch — stop takes the slot,
 // and typing swaps it for the steer-send in place — so that interaction can be
 // iterated on without an in-flight turn. Open any real session first (the
 // branch needs a non-provisional session id). The steer-send click won't reach
@@ -501,7 +501,7 @@ if (import.meta.env.DEV && typeof window !== "undefined") {
   (window as unknown as Record<string, unknown>).__composerSteerDemo = (show: boolean = true) => {
     setComposerSteerDemoDesired(show);
     return show
-      ? "Composer parked in June-is-working state. Type to reveal the steer-send; run __composerSteerDemo(false) to release."
+      ? "Composer parked in Company OS-is-working state. Type to reveal the steer-send; run __composerSteerDemo(false) to release."
       : "Composer steer demo released.";
   };
 }
@@ -644,7 +644,7 @@ type AgentPanel = "chat" | "skills" | "messaging";
 /**
  * The two write-access modes a new session can start the runtime in. The
  * sandbox is a kernel write-jail (reads are unrestricted either way), chosen
- * per new session — switching restarts June's runtime, so the picker only
+ * per new session — switching restarts Company OS's runtime, so the picker only
  * appears in the hero composer.
  */
 // The Unrestricted confirm is a speed bump, not a recurring gate: one
@@ -674,13 +674,13 @@ const SANDBOX_OPTIONS = [
     unrestricted: false,
     icon: <IconShieldCheck size={16} aria-hidden />,
     title: "Sandboxed",
-    description: "June can read your files but only change its own workspace.",
+    description: "Company OS can read your files but only change its own workspace.",
   },
   {
     unrestricted: true,
     icon: <IconShieldCrossed size={16} aria-hidden />,
     title: "Unrestricted",
-    description: "June can change any file your account can.",
+    description: "Company OS can change any file your account can.",
   },
 ] as const;
 
@@ -709,13 +709,13 @@ type AgentShortcut = {
  * window is the curated first-impression mix (a note-native ready-to-send
  * prompt, a placeholder prefill, an attach flow) that shows when the shuffle
  * is identity (e.g. in tests with Math.random mocked to 0). At least one
- * chip in that window should be something only June can do — recapping your
+ * chip in that window should be something only Company OS can do — recapping your
  * own notes — not a generic computer chore.
  *
  * Every suggestion must succeed inside the default write-jail: reads are
  * broad, but writes land only in the agent workspace. Don't add shortcuts
  * that rename, move, or delete the user's files (tidy a folder, free up
- * disk space, dedupe) — the sandbox denies the write mid-task and June's
+ * disk space, dedupe) — the sandbox denies the write mid-task and Company OS's
  * own suggestion reads as broken.
  */
 const AGENT_SHORTCUTS: AgentShortcut[] = [
@@ -767,7 +767,7 @@ const AGENT_SHORTCUTS: AgentShortcut[] = [
     key: "find-file",
     icon: <IconMagnifyingGlass size={18} />,
     title: "Find a file",
-    description: "Describe what you remember; June tracks it down.",
+    description: "Describe what you remember; Company OS tracks it down.",
     prompt:
       "Find <a file I half-remember> on my computer and tell me where it is. If several candidates match, list them with paths and dates.",
     action: "prefill",
@@ -798,10 +798,10 @@ const AGENT_SHORTCUTS: AgentShortcut[] = [
  * across launches. Exported so tests can match "any greeting".
  */
 export const HERO_GREETINGS = [
-  "What can June do for you?",
+  "What can Company OS do for you?",
   "What should we work on?",
-  "Where should June start?",
-  "What can June take off your plate?",
+  "Where should Company OS start?",
+  "What can Company OS take off your plate?",
 ] as const;
 
 const HERO_GREETING_INDEX_KEY = "june:agent:hero-greeting";
@@ -879,7 +879,7 @@ export type AgentNewSessionDetail = {
   noteRef?: NoteReferenceInput;
 };
 
-/** Frames the user's bug report for June: investigate and write a diagnosis
+/** Frames the user's bug report for Company OS: investigate and write a diagnosis
  * for the team instead of treating it as a normal request for help. */
 type PendingIssueReport = {
   category: ReportCategory;
@@ -900,7 +900,7 @@ function hermesServerErrorIssueReport(err: unknown): PendingIssueReport | undefi
   return {
     category: "bug",
     description: [
-      "June hit a Hermes server error while loading this agent session.",
+      "Company OS hit a Hermes server error while loading this agent session.",
       "",
       "Raw error:",
       rawMessage,
@@ -1000,7 +1000,7 @@ type PersistedImageSlashTurn = {
   contextPending: boolean;
   /** True from just before the paid request starts until import succeeds.
    * `path`/`name` are still empty; the fields below carry the replay shape so
-   * an app exit mid-generation can retry the SAME June API request instead of
+   * an app exit mid-generation can retry the SAME Company OS API request instead of
    * minting a new id and a second charge. */
   pending?: boolean;
   requestId?: string;
@@ -1053,7 +1053,7 @@ function imageSlashAssistantTurn(
   if (turn.pending) {
     // The app exited while this paid generation was in flight. Restore it as
     // a retryable error carrying the pinned request shape - Try again replays
-    // the SAME June API request id, so a settled-but-unseen result is
+    // the SAME Company OS API request id, so a settled-but-unseen result is
     // deduplicated server-side instead of billed twice.
     return {
       id: `${turn.id}:assistant`,
@@ -1769,7 +1769,7 @@ type HermesRuntimeSessionResponse = {
 };
 
 /** Where the session was opened from — rendered as the leading crumbs in the
- * sticky session bar ("Projects / June" or "Agents") with a back arrow. */
+ * sticky session bar ("Projects / Company OS" or "Agents") with a back arrow. */
 export type AgentWorkspaceOrigin = {
   backLabel: string;
   onBack: () => void;
@@ -1812,13 +1812,13 @@ type AgentWorkspaceProps = {
   };
 };
 
-// Mid-run continuity across remounts. While June is working, a session has
+// Mid-run continuity across remounts. While Company OS is working, a session has
 // state that exists nowhere outside this component: the optimistic list entry
 // (title + preview), the just-sent user bubble Hermes hasn't persisted yet,
 // the stored→runtime session mapping, the buffered live events, the title
 // override, and any queued issue report draft, the review-ready report waiting
 // for the user to send, and the delayed diagnosis refresh that makes the final
-// June answer available to the report payload. Working/waiting/tool-call
+// Company OS answer available to the report payload. Working/waiting/tool-call
 // display state lives in the module-global activity store, which survives this
 // workspace unmount.
 // Navigating away (e.g. to Settings) unmounts the workspace; without this
@@ -1869,7 +1869,7 @@ const ISSUE_REPORT_DELIVERY_SETTLED_EVENT = "june-agent-issue-report-delivery-se
 const ISSUE_REPORT_FOLLOW_UP_SUBMIT_FAILED_EVENT =
   "june-agent-issue-report-follow-up-submit-failed";
 const ISSUE_REPORT_SENT_MESSAGE =
-  "Your report was sent to the June team. Thank you for helping improve June.";
+  "Your report was sent to the Company OS team. Thank you for helping improve Company OS.";
 
 /** Success copy for a delivered report; names files that could not be attached
  * in Open Software (JUN-238: a skipped file must never be a silent drop). */
@@ -2594,7 +2594,7 @@ export function AgentWorkspace({
     new WeakSet<HermesSessionDispatchReservation>(),
   );
   // Steer cards: injected instructions tacked to the top of the composer while
-  // June works. They are a read-only presentation of instructions already
+  // Company OS works. They are a read-only presentation of instructions already
   // submitted to Hermes, not a cancellable staging queue. The pending ref
   // retains delivery tracking until the turn ends or is stopped.
   const [steerCardsBySessionId, setSteerCardsBySessionId] = useState<
@@ -2687,7 +2687,7 @@ export function AgentWorkspace({
   const [defaultGenerationModelId, setDefaultGenerationModelId] = useState("");
   const [generationCostQuality, setGenerationCostQuality] = useState<number | undefined>();
   // Mirrors the saved Venice API key's presence so the model picker's Auto
-  // section can show its billing note (Auto meters June credits, never the
+  // section can show its billing note (Auto meters Company OS credits, never the
   // key). Refreshed with every provider-settings read.
   const [veniceApiKeyConfigured, setVeniceApiKeyConfigured] = useState(false);
   // Preference saves from the picker's drill-in: writes are chained so they
@@ -2793,7 +2793,7 @@ export function AgentWorkspace({
   const [sudoSubmitting, setSudoSubmitting] = useState<Record<string, "approve" | "deny">>({});
   const [secretSubmitting, setSecretSubmitting] = useState<Record<string, true>>({});
   // Whether "Agent CLI access" (Settings, Agent tab) is on — drives the
-  // in-chat request card June can raise via its soul token. undefined until
+  // in-chat request card Company OS can raise via its soul token. undefined until
   // the stored value loads, so a card never flashes the wrong state.
   const [cliAccessEnabled, setCliAccessEnabled] = useState<boolean>();
   const [cliAccessSubmitting, setCliAccessSubmitting] = useState(false);
@@ -2840,7 +2840,7 @@ export function AgentWorkspace({
   // the fetch *started*) — the scroll-settling logic needs the landing.
   const taskHistoryLoadedIdsRef = useRef<Set<string>>(new Set());
   const newSessionModeRef = useRef(newSessionMode);
-  // sessionId -> the report captured for the active report turn. Once June's
+  // sessionId -> the report captured for the active report turn. Once Company OS's
   // diagnostic turn finishes, it moves to reviewableIssueReports so the user
   // can add context or send it.
   const pendingIssueReportsRef = useRef<Map<string, PendingIssueReport>>(
@@ -2884,7 +2884,7 @@ export function AgentWorkspace({
   const composerBoxRef = useRef<HTMLDivElement | null>(null);
   const [composerClearance, setComposerClearance] = useState(0);
   // A note reference to seed once the editor is ready, set by startNewTask for
-  // note-level "Ask June" entry points.
+  // note-level "Ask Company OS" entry points.
   const pendingSeedNoteRefRef = useRef<{
     noteRef: NoteReferenceInput;
     prompt: string;
@@ -3342,7 +3342,7 @@ export function AgentWorkspace({
     return () => window.removeEventListener("keydown", onKey);
   }, [artifactPanelOpen]);
 
-  // While June is mid-run, Escape interrupts the agent (mirrors the Stop
+  // While Company OS is mid-run, Escape interrupts the agent (mirrors the Stop
   // button) so the keyboard alone both adds context (Enter -> steer) and halts
   // the run. Cooperates with other Escape owners via defaultPrevented.
   useEffect(() => {
@@ -3475,7 +3475,7 @@ export function AgentWorkspace({
     setSelectedTaskId(undefined);
   }, []);
   // Drawer Steer routes into the live steer flow: open the session and focus
-  // the main composer, where typing while June works steers the running turn
+  // the main composer, where typing while Company OS works steers the running turn
   // via `steerActiveSession`. The drawer only offers Steer for sessions that
   // are actually steerable (see `canSteerSession` below, aligned with
   // `workingSessionIds`).
@@ -3988,7 +3988,7 @@ export function AgentWorkspace({
       configuredLocalModelId &&
       existingHermesModelId === configuredLocalModelId
     ) {
-      // Older June builds stored local sessions as an untagged raw id. Keep
+      // Older Company OS builds stored local sessions as an untagged raw id. Keep
       // treating an exact configured match as local while upgrading the
       // session to the collision-proof tagged form on its next Send.
       persistedSelection = { modelId: localGenerationOptionId(configuredLocalModelId) };
@@ -4173,7 +4173,7 @@ export function AgentWorkspace({
     // Defense in depth: the picker already hides tool-less models, but the
     // agent bricks without function calling, so refuse one rather than switch.
     if (chosen && !modelSupportsTools(chosen)) {
-      setError(`${chosen.name} can't run June's tools, so it can't be used for the agent.`);
+      setError(`${chosen.name} can't run Company OS's tools, so it can't be used for the agent.`);
       return false;
     }
     const storedSessionId =
@@ -4429,7 +4429,7 @@ export function AgentWorkspace({
                 hermesSessionItems.find((session) => session.id === selectedHermesSessionId)
                   ?.title ?? "Agent session",
               status: "completed",
-              summary: "June finished.",
+              summary: "Company OS finished.",
               ...activityCounts,
             });
             continueAfterCompletedAgentRun(selectedHermesSessionId);
@@ -4906,7 +4906,7 @@ export function AgentWorkspace({
       createdAt: part.userCreatedAt ?? now,
       imageCreatedAt: part.imageCreatedAt ?? now,
       // Replay the shape pinned at turn creation - resolving the CURRENT
-      // settings here would change the June API ledger key and turn a retry
+      // settings here would change the Company OS API ledger key and turn a retry
       // into a second billable generation.
       model: part.model,
       safeMode: part.safeMode,
@@ -4990,7 +4990,7 @@ export function AgentWorkspace({
     // dialog is pending, but still lets dismiss leave the draft untouched.
     setImportingFiles(true);
 
-    // Pin the image model and safe mode before the paid turn starts: June API's
+    // Pin the image model and safe mode before the paid turn starts: Company OS API's
     // replay ledger hashes them into the requestId's key, so a retry after a
     // settings change must send the values this turn started with or it becomes
     // a second charge. If the settings read fails, leave them unpinned (server
@@ -5080,7 +5080,7 @@ export function AgentWorkspace({
     const sessionId = targetSessionId;
 
     // Inject the synthetic user prompt plus running assistant image turn. The
-    // slash flow does not call prompt.submit, so these are June-side turns.
+    // slash flow does not call prompt.submit, so these are Company OS-side turns.
     const turnStartedAt = Date.now();
     const turnId = `image:${sessionId}:${turnStartedAt}`;
     const createdAt = new Date(turnStartedAt).toISOString();
@@ -5754,7 +5754,7 @@ export function AgentWorkspace({
       ? reserveComposerDispatch(sentModelTarget.targetStoredSessionId)
       : undefined;
     const sentStartedNewSession = sentModelTarget.targetStoredSessionId === null;
-    // prompt.submit prepends the injected `[June project context]` block for a
+    // prompt.submit prepends the injected `[Company OS project context]` block for a
     // project-filed session (see prepareProjectPrompt at the dispatch site), so
     // the size guard must estimate that same larger text — otherwise a project
     // with long instructions can slip a near-limit prompt past the warning and
@@ -5847,8 +5847,8 @@ export function AgentWorkspace({
       composerEditorRef.current?.focus();
       return;
     }
-    // June is mid-run: send the message straight into the loop via steer so
-    // June picks it up after the current tool call (adds context without
+    // Company OS is mid-run: send the message straight into the loop via steer so
+    // Company OS picks it up after the current tool call (adds context without
     // interrupting — Escape or Stop interrupts instead). Plain-text follow-ups
     // to an existing session only; attachments, reports, and new-session sends
     // take the full submit path below.
@@ -6353,9 +6353,9 @@ export function AgentWorkspace({
     }
   }
 
-  /** Sends the captured report plus June's diagnostic reply (the last
-   * assistant message of the turn) to the June team. The diagnosis fetch is
-   * best-effort: a report without June's assessment still beats no report. */
+  /** Sends the captured report plus Company OS's diagnostic reply (the last
+   * assistant message of the turn) to the Company OS team. The diagnosis fetch is
+   * best-effort: a report without Company OS's assessment still beats no report. */
   async function deliverIssueReport(
     sessionId: string,
     report: PendingIssueReport,
@@ -6612,7 +6612,7 @@ export function AgentWorkspace({
       title,
       prompt: displayContent,
       status: "starting",
-      summary: "Starting June.",
+      summary: "Starting Company OS.",
     });
     return { createdAt, id: sessionId, userMessage };
   }
@@ -6927,7 +6927,7 @@ export function AgentWorkspace({
           clearSubmittedSteers(storedSessionId);
         }
         // The diagnostic turn is over (even on error): let the user append
-        // anything June's summary surfaced before sending the bundled report.
+        // anything Company OS's summary surfaced before sending the bundled report.
         const promotedIssueReport = promotePendingIssueReportToReview(storedSessionId, {
           queueDiagnosisRefresh: true,
         });
@@ -7423,7 +7423,7 @@ export function AgentWorkspace({
         title: sessionDisplayTitle,
         prompt: displayContent,
         status: "running",
-        summary: "June is working.",
+        summary: "Company OS is working.",
       });
       const computerUseRunLeaseId = `${storedSessionId}:${crypto.randomUUID()}`;
       let computerUseRunStarted = false;
@@ -7502,7 +7502,7 @@ export function AgentWorkspace({
         clearQueuedIssueReport();
         // The prompt never entered the session, so its optimistic bubble must
         // not linger — a retained pending message renders below every later
-        // persisted message and reads as a send June ignored.
+        // persisted message and reads as a send Company OS ignored.
         setPendingHermesMessages((current) => {
           const next = {
             ...current,
@@ -7654,7 +7654,7 @@ export function AgentWorkspace({
 
   // prompt.submit is ack-style: once acked there are no pending RPCs, so a
   // socket drop mid-run rejects nothing and no event will ever arrive — the
-  // session would otherwise stay "working" (and broadcast "June is working.")
+  // session would otherwise stay "working" (and broadcast "Company OS is working.")
   // forever. Try to reconnect and resubscribe the active runtime sessions;
   // either way, refresh them immediately so the working-gated poll reconciles
   // their true state from persisted messages. Only the dropped mode's
@@ -7886,13 +7886,13 @@ export function AgentWorkspace({
       if (sessionHasAssistantAfterLatestUser(freshMessages)) {
         // refreshHermesSession already saw the assistant reply while this
         // session still counted as active, so it dispatched the terminal
-        // "June finished." status and cleared activity — dispatching a
+        // "Company OS finished." status and cleared activity — dispatching a
         // second completed status here would overwrite that summary.
         continue;
       }
       const title =
         hermesSessionItems.find((session) => session.id === sessionId)?.title ?? "Agent session";
-      const summary = "June stopped before replying.";
+      const summary = "Company OS stopped before replying.";
       recordSessionErrorActivity(sessionId, summary);
       setError(summary, { sessionId });
       dispatchAgentSessionStatus({
@@ -7971,7 +7971,7 @@ export function AgentWorkspace({
               hermesSessionItems.find((session) => session.id === sessionId)?.title ??
               "Agent session",
             status: "completed",
-            summary: "June finished.",
+            summary: "Company OS finished.",
             ...activityCounts,
           });
           continueAfterCompletedAgentRun(sessionId);
@@ -8026,7 +8026,7 @@ export function AgentWorkspace({
         !("resolved" in response) ||
         (response.resolved !== 0 && response.resolved !== 1)
       ) {
-        setError("June could not confirm the approval outcome. Reconnect, then try again.", {
+        setError("Company OS could not confirm the approval outcome. Reconnect, then try again.", {
           sessionId: liveEventKey,
         });
         return;
@@ -8232,12 +8232,12 @@ export function AgentWorkspace({
     }
   }
 
-  // One-click approval of June's in-chat [REQUEST:AGENT_CLI_ACCESS] card.
+  // One-click approval of Company OS's in-chat [REQUEST:AGENT_CLI_ACCESS] card.
   // The agent can never flip the setting itself (the flag lives outside the
   // sandbox's write roots), so the click is the trust boundary: it persists
   // the opt-in, which also retires the sandboxed runtime, and the follow-up
   // send respawns it with the CLI state folders writable and hands the
-  // conversation back to June to retry.
+  // conversation back to Company OS to retry.
   async function enableCliAccessFromChat() {
     const targetStoredSessionId = selectedHermesSessionIdRef.current;
     const targetSession = targetStoredSessionId
@@ -8923,7 +8923,7 @@ export function AgentWorkspace({
             ? "Image attached; message not sent"
             : "Couldn't send"
           : sessionWorking
-            ? "Waiting for June to finish"
+            ? "Waiting for Company OS to finish"
             : "Ready to send";
     return (
       <div
@@ -9096,7 +9096,7 @@ export function AgentWorkspace({
       prompt: initialPrompt,
       title: titleFromPrompt(initialPrompt),
       status: "starting",
-      summary: "Starting June.",
+      summary: "Starting Company OS.",
     });
     setSubmittingHermesSessionId(null);
     setSubmitting(true);
@@ -9320,7 +9320,7 @@ export function AgentWorkspace({
     }
   }
 
-  // Stops a running June turn: interrupts the runtime session over the
+  // Stops a running Company OS turn: interrupts the runtime session over the
   // gateway, then records a terminal activity-store level regardless — the
   // user asked for it to stop, so the UI must not stay "thinking" even when
   // the RPC fails (gateway drop, runtime session already gone).
@@ -10096,7 +10096,7 @@ export function AgentWorkspace({
   const downloadGeneratedImage = (part: Extract<AgentChatPart, { type: "image" }>) => {
     // A `/image` result has an imported workspace file; save it through the
     // bridge (native save dialog). A tool-produced image (june_image MCP) has
-    // no June-workspace path — its bytes live only in the inline data url, so
+    // no Company OS-workspace path — its bytes live only in the inline data url, so
     // save those directly via an anchor download.
     if (part.path) {
       downloadPathBackedArtifact(part.path, part.name?.trim() || "Generated image");
@@ -10502,8 +10502,8 @@ export function AgentWorkspace({
             >
               <span>
                 {visibleIssueReportReview.report.followUps.length
-                  ? "Follow-up added. Add more context in chat, or send it to the June team."
-                  : "Report ready. Add more context in chat, or send it to the June team."}
+                  ? "Follow-up added. Add more context in chat, or send it to the Company OS team."
+                  : "Report ready. Add more context in chat, or send it to the Company OS team."}
               </span>
               <button
                 type="button"
@@ -10530,7 +10530,7 @@ export function AgentWorkspace({
           ) : null}
         </AnimatePresence>
         {visibleFollowUpQueueKey && selectedFollowUpCount ? (
-          // One surface for the user's single intent: follow up while June is
+          // One surface for the user's single intent: follow up while Company OS is
           // working. Text may steer the current turn while attachments wait,
           // but that transport distinction belongs in row status, not in two
           // competing queue cards.
@@ -10684,13 +10684,13 @@ export function AgentWorkspace({
                   : importingFiles
                     ? "Attaching file…"
                     : composerInSteerState
-                      ? // June is mid-run: a typed message steers this turn
+                      ? // Company OS is mid-run: a typed message steers this turn
                         // immediately (it is not staged), so the copy names the
                         // outcome - a follow-up folded into the running work -
                         // rather than a queue that doesn't exist.
                         "Ask for follow-up changes"
                       : heroMode
-                        ? "Ask June anything, run / commands"
+                        ? "Ask Company OS anything, run / commands"
                         : "Send a message"
             }
             onChange={(text, nextCategory) => {
@@ -10749,7 +10749,7 @@ export function AgentWorkspace({
                 data-unrestricted={fullModeDraft ? "true" : undefined}
                 aria-haspopup="menu"
                 aria-expanded={sandboxMenuOpen}
-                title="Change what June can touch"
+                title="Change what Company OS can touch"
                 onClick={() => setSandboxMenuOpen((open) => !open)}
               >
                 {fullModeDraft ? (
@@ -10790,7 +10790,7 @@ export function AgentWorkspace({
                 <IconMicrophone size={18} />
               </button>
               {selectedHermesSessionId && composerInSteerState ? (
-                // June is working (or a follow-up is landing): the slot flips
+                // Company OS is working (or a follow-up is landing): the slot flips
                 // to stop the instant a message fires — no spinner in between.
                 // Typing a follow-up swaps stop for a steer-send in place (the
                 // same one-slot scale trade every send/stop swap uses), which
@@ -10810,9 +10810,9 @@ export function AgentWorkspace({
                         ? "Switch to a vision model before using /image."
                         : attachments.length
                           ? "Queue next message"
-                          : "Send to steer June"
+                          : "Send to steer Company OS"
                     }
-                    aria-label={attachments.length ? "Queue next message" : "Send to steer June"}
+                    aria-label={attachments.length ? "Queue next message" : "Send to steer Company OS"}
                   >
                     <IconArrowUp size={18} />
                   </button>
@@ -10821,11 +10821,11 @@ export function AgentWorkspace({
                     key="steer-stop"
                     type="button"
                     className="agent-composer-stop"
-                    aria-label="Stop June"
+                    aria-label="Stop Company OS"
                     title={
                       workingSessionIds.has(selectedHermesSessionId)
-                        ? "Stop June"
-                        : "June is starting"
+                        ? "Stop Company OS"
+                        : "Company OS is starting"
                     }
                     disabled={
                       stoppingSessionIds.has(selectedHermesSessionId) ||
@@ -10970,9 +10970,9 @@ export function AgentWorkspace({
             ref={sandboxMenuRef}
             className="agent-sandbox-menu"
             role="menu"
-            aria-label="What can June change?"
+            aria-label="What can Company OS change?"
           >
-            <p className="agent-sandbox-menu-title">What can June change?</p>
+            <p className="agent-sandbox-menu-title">What can Company OS change?</p>
             {SANDBOX_OPTIONS.map((option, index) => (
               <button
                 key={option.title}
@@ -11013,7 +11013,7 @@ export function AgentWorkspace({
           open={confirmUnrestricted}
           onClose={() => setConfirmUnrestricted(false)}
           title="Turn on Unrestricted?"
-          description="June will be able to change any file your account can, not just its own workspace. This comes with risks like data loss if something goes wrong."
+          description="Company OS will be able to change any file your account can, not just its own workspace. This comes with risks like data loss if something goes wrong."
           footer={
             <>
               <button
@@ -11404,8 +11404,8 @@ export function AgentWorkspace({
               : undefined
           }
           // Dev builds only: open the raw Hermes TUI on this exact session,
-          // under the same sandbox/unrestricted mode June used for it. Lets a
-          // developer tell a June adapter/UI bug apart from a Hermes one.
+          // under the same sandbox/unrestricted mode Company OS used for it. Lets a
+          // developer tell a Company OS adapter/UI bug apart from a Hermes one.
           onOpenTuiDebug={
             hermesTuiDebugAvailable() &&
             !newSessionMode &&
@@ -11483,7 +11483,7 @@ export function AgentWorkspace({
               </div>
               <p className="agent-hero-footnote">
                 {bridgeStarting || startupSessionHydrationPending
-                  ? "Getting June ready…"
+                  ? "Getting Company OS ready…"
                   : heroPrivacyFootnote(generationModel, generationPrivacyBadge)}
               </p>
             </div>
@@ -11945,7 +11945,7 @@ function AgentSessionBar({
                       type="button"
                       role="menuitem"
                       // Debug-only fallback: resume this session in Hermes' raw
-                      // TUI to tell a June adapter/UI bug from a Hermes one.
+                      // TUI to tell a Company OS adapter/UI bug from a Hermes one.
                       title={HERMES_TUI_DEBUG_WARNING}
                       onClick={() => {
                         setMenuOpen(false);
@@ -13138,7 +13138,7 @@ function AgentChatTurnRow({
   clarifySubmitting: Record<string, string>;
   sudoSubmitting: Record<string, "approve" | "deny">;
   secretSubmitting: Record<string, true>;
-  /** State + handler for June's in-chat Agent CLI access request card.
+  /** State + handler for Company OS's in-chat Agent CLI access request card.
    * Optional so the dev gallery can render rows without the live setting. */
   cliAccess?: AgentCliAccessCardProps;
   thinkingOpen: (key: string) => boolean;
@@ -13201,7 +13201,7 @@ function AgentChatTurnRow({
     return part.media === "image" ? !hasGeneratedImage : !hasGeneratedVideo;
   });
   // The disclosure owns internal reasoning only. Tool/action rows stay visible
-  // outside it so users can see what June is doing without expanding Thought;
+  // outside it so users can see what Company OS is doing without expanding Thought;
   // a running media tool is represented by its canvas instead, just above.
   const thinkingRunning = reasoningParts.some((part) => part.status === "running");
   const completedThinkingKey = `turn:${turn.id}:thinking`;
@@ -13406,7 +13406,7 @@ function AgentChatTurnRow({
         {turn.parts.map((part, index) =>
           part.type === "text" ? (
             hasAgentCliAccessRequest(part.text) ? (
-              // June's soul emits a literal token to request the Agent CLI
+              // Company OS's soul emits a literal token to request the Agent CLI
               // access setting; the token renders as an approval card, never
               // as text.
               <div key={`${turn.id}:text:${index}`}>
@@ -13607,7 +13607,7 @@ export function SessionCompactDialog({
         if (seq !== requestSeq.current) return;
         setErrorMessage(
           isSessionBusyError(err)
-            ? "June is running right now. Wait for the current turn to finish, then compact context."
+            ? "Company OS is running right now. Wait for the current turn to finish, then compact context."
             : "Couldn't compact context. Please try again.",
         );
         setPhase("error");
@@ -13780,7 +13780,7 @@ function CreditsNoticePart({
       tone="destructive"
       role="alert"
       icon={tier ? <TierMiniCard tier={tier} /> : <IconExclamationTriangle size={14} aria-hidden />}
-      body="June stopped because your balance ran out."
+      body="Company OS stopped because your balance ran out."
       actions={
         onTopUp ? (
           <button type="button" className="btn btn-secondary" onClick={onTopUp}>
@@ -13811,7 +13811,7 @@ function ContextOverflowNoticePart() {
 }
 
 /** A "Steering" system item (feature 06): the instruction the user redirected
- * June toward mid-run, recorded quietly in the transcript so the conversation
+ * Company OS toward mid-run, recorded quietly in the transcript so the conversation
  * shows what changed course. Mirrors {@link ContextCompactionPart}'s quiet,
  * timestamped system-row styling. */
 function SteeringPart({ part }: { part: Extract<AgentChatPart, { type: "steering" }> }) {
@@ -13830,7 +13830,7 @@ function SteeringPart({ part }: { part: Extract<AgentChatPart, { type: "steering
 // complete -> the image (click to enlarge in the file viewer) with a download
 // action; error -> the failure message. The bytes ride in `part.dataUrl` for an
 // instant thumbnail; open/download key off the imported workspace path.
-/* The June Agents mark sampled onto the generating dot lattice, one character
+/* The Company OS Agents mark sampled onto the generating dot lattice, one character
  * per 6px cell: "." = outside the glyph, digits 1-9 = the fraction of the
  * cell the glyph covers. Derived from src/assets/june-agents-mark.svg by
  * rasterizing with a slight blur (4px at 10px cells) and averaging per-cell
@@ -13918,7 +13918,7 @@ const GENERATED_MEDIA_FIELD = {
 type GeneratedMediaRipple = { x: number; y: number; startedAt: number };
 
 /** The particle dot field behind a generating image/video: a fine stationary
- * lattice carrying the June Agents mark as brighter dots, with a soft sheen
+ * lattice carrying the Company OS Agents mark as brighter dots, with a soft sheen
  * wavefront sweeping across on a fixed cadence. Pointer taps drop radial
  * ripples that push dots outward and let them settle back. Dot positions are
  * a pure function of time (no per-dot state), so dropped frames never desync
@@ -14176,7 +14176,7 @@ function GeneratedMediaDotField() {
   );
 }
 
-/** A quiet particle dot-field canvas — carrying the June Agents mark — with
+/** A quiet particle dot-field canvas — carrying the Company OS Agents mark — with
  * its working label in a separate footer. */
 function AgentGeneratedMediaPlaceholder({ kind }: { kind: "image" | "video" }) {
   const label = kind === "image" ? "Generating image…" : "Generating video…";
@@ -14885,7 +14885,7 @@ type AgentCliAccessCardProps = {
   onEnable: () => void;
 };
 
-/** June asked to enable "Agent CLI access" via the literal token its soul
+/** Company OS asked to enable "Agent CLI access" via the literal token its soul
  * teaches ([REQUEST:AGENT_CLI_ACCESS]). The agent can never flip the setting
  * itself — the flag file sits outside every sandbox write root — so this
  * card is the one-click, user-approved path. Resolution is derived from the
@@ -14900,9 +14900,9 @@ export function AgentCliAccessCard({ cliAccess }: { cliAccess?: AgentCliAccessCa
 
   const description = (
     <p>
-      June wants write access to the state folders of your coding CLIs (Claude Code, Codex, Gemini,
+      Company OS wants write access to the state folders of your coding CLIs (Claude Code, Codex, Gemini,
       opencode) so they stay logged in and can save their work in sandboxed sessions. Those folders
-      configure software that also runs outside June's sandbox. Enabling turns on "Agent CLI access"
+      configure software that also runs outside Company OS's sandbox. Enabling turns on "Agent CLI access"
       in Settings and restarts the sandboxed runtime.
     </p>
   );
@@ -15019,12 +15019,12 @@ export function ApprovalPart({
         >
           {outcomeUnconfirmed ? (
             <p>
-              The connection closed before June could confirm the response. This approval is no
+              The connection closed before Company OS could confirm the response. This approval is no
               longer actionable, but it may have already been applied. Check the agent activity
               before retrying.
             </p>
           ) : (
-            <p>This approval is no longer pending. June did not approve anything.</p>
+            <p>This approval is no longer pending. Company OS did not approve anything.</p>
           )}
           {part.command ? <pre>{part.command}</pre> : null}
         </ResolvedActionRow>
@@ -15122,7 +15122,7 @@ export function ApprovalPart({
             // Generation unavailable (offline, signed out): keep the
             // static framing rather than an empty panel.
             <p>
-              June is paused because this request needs your explicit permission before it can
+              Company OS is paused because this request needs your explicit permission before it can
               continue.
             </p>
           )}
@@ -15352,14 +15352,14 @@ export function SudoPart({
           part.command ? <span className="agent-resolved-mono">{part.command}</span> : undefined
         }
       >
-        <p>{part.reason ?? "June needs elevated permissions before it can continue."}</p>
+        <p>{part.reason ?? "Company OS needs elevated permissions before it can continue."}</p>
         {part.command ? <pre>{part.command}</pre> : null}
         {modeReceiptLine}
       </ResolvedActionRow>
     );
   }
 
-  const reason = part.reason ?? "June needs elevated permissions before it can continue.";
+  const reason = part.reason ?? "Company OS needs elevated permissions before it can continue.";
 
   const footer = showResult ? (
     <p className="agent-approval-result" data-choice={decided ? "once" : "deny"}>
@@ -15465,7 +15465,7 @@ export function SecretPart({
         label="Secret provided"
         detail={label ? <span className="agent-resolved-mono">{label}</span> : undefined}
       >
-        <p>{part.reason ?? "June needs a secret value before it can continue."}</p>
+        <p>{part.reason ?? "Company OS needs a secret value before it can continue."}</p>
         {keyLine}
       </ResolvedActionRow>
     );
@@ -15477,7 +15477,7 @@ export function SecretPart({
         <div className="agent-tool-title">
           <span>Secret requested</span>
         </div>
-        <p>{part.reason ?? "June needs a secret value before it can continue."}</p>
+        <p>{part.reason ?? "Company OS needs a secret value before it can continue."}</p>
         {keyLine}
         <form
           className="agent-secret-form"
@@ -15663,7 +15663,7 @@ function AgentToolPartRow({ part }: { part: Extract<AgentChatPart, { type: "tool
 
 // Long tool runs stop growing the transcript a row per call: past this many
 // rows, settled (complete/failed) calls fold behind a single count line while
-// running calls stay visible below it, so what June is doing right now is
+// running calls stay visible below it, so what Company OS is doing right now is
 // never hidden and failures are still called out on the fold itself.
 const AGENT_TOOL_STACK_FOLD_THRESHOLD = 3;
 
@@ -16334,7 +16334,7 @@ function promptWithAttachments(message: string, attachments: AgentAttachment[]):
   return [
     message || "Use the attached file(s).",
     "",
-    "Attached files copied into the June workspace:",
+    "Attached files copied into the Company OS workspace:",
     ...attachments.map(
       (attachment) =>
         `- ${attachment.name} (${attachment.rootLabel}): ${attachmentPromptPath(attachment.path)}`,
@@ -16360,7 +16360,7 @@ function unsupportedImageInputPrompt({
     displayContent,
     "",
     "--- Attached Context ---",
-    `${modelLabel} does not support image input in June.`,
+    `${modelLabel} does not support image input in Company OS.`,
     "The user attached image file(s), but this model cannot read their visual contents.",
     imageNames.length ? `Attached image file(s): ${imageNames.join(", ")}.` : undefined,
     "Do not call vision_analyze, image tools, shell, filesystem tools, or any other tool to inspect the image files.",
@@ -16800,16 +16800,16 @@ function agentStatusFromHermesEvent(
 
 function agentStatusSummaryFromHermesEvent(event: JuneHermesEvent, status: AgentSessionStatusKind) {
   if (status === "waitingForUser") {
-    if (event.kind !== "pending_action") return "June has a question.";
+    if (event.kind !== "pending_action") return "Company OS has a question.";
     // Sudo and secret deliberately keep the generic sentence for visible-copy parity with main.
-    return event.action.kind === "approval" ? "June needs approval." : "June has a question.";
+    return event.action.kind === "approval" ? "Company OS needs approval." : "Company OS has a question.";
   }
-  if (status === "completed") return "June finished.";
+  if (status === "completed") return "Company OS finished.";
   if (status === "failed") {
-    return event.kind === "error" ? event.message || "June hit a problem." : "June hit a problem.";
+    return event.kind === "error" ? event.message || "Company OS hit a problem." : "Company OS hit a problem.";
   }
   if (event.kind === "lifecycle") {
-    return event.text || "June is working.";
+    return event.text || "Company OS is working.";
   }
   if (event.kind === "tool") {
     return toolActivitySentence(event.name, event.sanitizedPayload);
@@ -16817,7 +16817,7 @@ function agentStatusSummaryFromHermesEvent(event: JuneHermesEvent, status: Agent
   if (event.kind === "reasoning") {
     return "Thinking.";
   }
-  return "June is working.";
+  return "Company OS is working.";
 }
 
 function visibleHermesMessageText(message: HermesSessionMessage | undefined) {

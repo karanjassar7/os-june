@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""June-owned Computer use MCP transport.
+"""Company OS-owned Computer use MCP transport.
 
 This process never launches cua-driver. It forwards the pinned Computer use
-contract to June's authenticated Rust broker, where grants, app isolation,
+contract to Company OS's authenticated Rust broker, where grants, app isolation,
 sensitive-field policy, approvals, driver lifecycle, and stop/revoke are
 enforced before the separately bundled driver can run.
 """
@@ -27,14 +27,14 @@ TOOL_SCHEMA = {
         "user to reply yes or approve. Call the requested action immediately. "
         "For a settable text entry, use set_value directly instead of clicking "
         "the field first, then capture again to verify the exact result. "
-        "The first access to each target app pauses once for June's native "
+        "The first access to each target app pauses once for Company OS's native "
         "Allow for this task or Deny decision; later actions in that app do "
         "not ask again until the task ends. Use open_app with an app display name when "
         "the app or document window is not open. If list_apps reports "
         "needs_restore, or the user asks to bring a window back from Stage "
         "Manager, continue directly. capture restores parked windows "
         "automatically, while focus_app with raise_window true adds the target "
-        "window to June's current Stage Manager group without another decision. "
+        "window to Company OS's current Stage Manager group without another decision. "
         "After open_app, use its top-level window_id; never substitute a shelf "
         "thumbnail. If current-stage restore fails, do not retry focus or capture "
         "for that window during the same task; report the failure once and stop. "
@@ -169,7 +169,7 @@ def call_broker(arguments):
     url = os.environ.get("JUNE_COMPUTER_USE_PROXY_URL", "").strip()
     token = os.environ.get("JUNE_COMPUTER_USE_PROXY_TOKEN", "").strip()
     if not url or not token or token.startswith("${"):
-        return tool_error("Computer use is disabled. Enable it in June Plugins and finish setup.")
+        return tool_error("Computer use is disabled. Enable it in Company OS Plugins and finish setup.")
     body = json.dumps(arguments, separators=(",", ":")).encode("utf-8")
     if len(body) > 64 * 1024:
         return tool_error("Computer use arguments are too large.")
@@ -187,9 +187,9 @@ def call_broker(arguments):
         with urllib.request.urlopen(request, timeout=620) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
-        return tool_error(f"June's Computer use broker rejected the request (HTTP {error.code}).")
+        return tool_error(f"Company OS's Computer use broker rejected the request (HTTP {error.code}).")
     except Exception:
-        return tool_error("June's Computer use broker is unavailable. Stop the task and try again.")
+        return tool_error("Company OS's Computer use broker is unavailable. Stop the task and try again.")
 
 
 def handle(message):

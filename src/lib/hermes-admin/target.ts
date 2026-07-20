@@ -1,10 +1,10 @@
 /**
- * Who an admin request talks to. June can run TWO Hermes runtime processes at
+ * Who an admin request talks to. Company OS can run TWO Hermes runtime processes at
  * once (sandboxed + unrestricted, see `hermes_bridge.rs`), and a profile/mode-
  * sensitive write (toggle a skill, add an MCP server, set an env value) MUST be
  * aimed at a chosen one — never "whichever connection happens to be first".
  * Implicitly targeting the first connection is the exact class of bug the chat
- * layer had: June mutates the wrong runtime and shows wrong state.
+ * layer had: Company OS mutates the wrong runtime and shows wrong state.
  *
  * A {@link HermesAdminTarget} is therefore a self-contained, explicit address:
  * base URL, auth token, the mode flags, the Hermes home, and the selected
@@ -23,7 +23,7 @@ export type HermesAdminMode = "sandboxed" | "unrestricted";
 /**
  * The explicit address of the Hermes runtime an admin client manages. Built
  * from a {@link HermesBridgeConnection} plus an optional profile. Carrying the
- * mode flags lets the client surface June's sandbox/full-mode model wherever a
+ * mode flags lets the client surface Company OS's sandbox/full-mode model wherever a
  * change touches local subprocesses, stdio MCP servers, scripts, or external
  * directories.
  */
@@ -40,12 +40,12 @@ export type HermesAdminTarget = {
   sandboxed: boolean;
   /** The Hermes home this runtime uses; identifies the on-disk profile root. */
   hermesHome: string;
-  /** Selected Hermes profile id for endpoints that scope by profile. June only
+  /** Selected Hermes profile id for endpoints that scope by profile. Company OS only
    * provisions the root profile today, so this defaults to `"default"`. */
   profile: string;
 };
 
-/** June only ever provisions the root Hermes profile (see the cron pinning in
+/** Company OS only ever provisions the root Hermes profile (see the cron pinning in
  * `hermes_bridge.rs`); admin requests scope to it unless a caller overrides. */
 export const DEFAULT_HERMES_PROFILE = "default";
 

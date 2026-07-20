@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""MCP server exposing June's mutating Google Calendar connector actions.
+"""MCP server exposing Company OS's mutating Google Calendar connector actions.
 
-The June app writes this script into the managed Hermes home and registers it
+The Company OS app writes this script into the managed Hermes home and registers it
 as the built-in `june_gcal_actions` MCP server when at least one Google account
-is connected. The tools call the June app's local provider proxy (loopback
+is connected. The tools call the Company OS app's local provider proxy (loopback
 only), which enforces the routine's trust mode (read-only routines are denied,
 approval routines and chat calls park for the user's confirmation) before
 resolving the connected account's access token and calling Calendar's REST API
@@ -300,12 +300,12 @@ def call_proxy(
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", "replace")
     except urllib.error.URLError as exc:
-        raise RuntimeError(f"Could not reach the June connector proxy: {exc.reason}")
+        raise RuntimeError(f"Could not reach the Company OS connector proxy: {exc.reason}")
 
     try:
         envelope = json.loads(body) if body else {}
     except json.JSONDecodeError:
-        raise RuntimeError("The June connector proxy returned an unreadable response.")
+        raise RuntimeError("The Company OS connector proxy returned an unreadable response.")
 
     if envelope.get("success"):
         data_value = envelope.get("data")

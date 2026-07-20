@@ -160,8 +160,8 @@ final class SystemAudioRecorder {
             try? FileManager.default.removeItem(at: outputURL)
             try FileManager.default.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         }
-        cleanupStaleAggregateDevices(named: "June System Audio")
-        // Also sweep aggregates left behind by pre-rename "June" builds.
+        cleanupStaleAggregateDevices(named: "Company OS System Audio")
+        // BRANDING_LEGACY_COMPAT: remove audio aggregates created by pre-rebrand builds.
         cleanupStaleAggregateDevices(named: "June System Audio")
         if !checkOnly {
             acquirePowerAssertion()
@@ -207,7 +207,7 @@ final class SystemAudioRecorder {
         tapDescription.isExclusive = true
         tapDescription.isPrivate = true
         tapDescription.muteBehavior = .unmuted
-        tapDescription.name = "June System Audio"
+        tapDescription.name = "Company OS System Audio"
 
         var tapID = AudioObjectID.unknown
         var err = AudioHardwareCreateProcessTap(tapDescription, &tapID)
@@ -238,7 +238,7 @@ final class SystemAudioRecorder {
 
         let aggregateUID = UUID().uuidString
         let description: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "June System Audio",
+            kAudioAggregateDeviceNameKey: "Company OS System Audio",
             kAudioAggregateDeviceUIDKey: aggregateUID,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
@@ -529,7 +529,7 @@ final class SystemAudioRecorder {
     private func acquirePowerAssertion() {
         guard powerAssertionID == 0 else { return }
         var assertionID = IOPMAssertionID(0)
-        let reason = "June recording in progress" as CFString
+        let reason = "Company OS recording in progress" as CFString
         let result = IOPMAssertionCreateWithName(
             kIOPMAssertionTypeNoDisplaySleep as CFString,
             IOPMAssertionLevel(kIOPMAssertionLevelOn),
@@ -695,7 +695,7 @@ private func ensureSystemAudioPermission(logURL: URL?) throws {
     case .authorized:
         return
     case .denied:
-        throw "System Audio Recording permission is denied. Enable June in System Settings > Privacy & Security > Screen & System Audio Recording."
+        throw "System Audio Recording permission is denied. Enable Company OS in System Settings > Privacy & Security > Screen & System Audio Recording."
     case .unknown:
         break
     }
@@ -725,7 +725,7 @@ private func ensureSystemAudioPermission(logURL: URL?) throws {
     }
     writeLog("system audio permission request granted=\(granted)", logURL: logURL)
     guard granted else {
-        throw "System Audio Recording permission was not granted. Enable June in System Settings > Privacy & Security > Screen & System Audio Recording."
+        throw "System Audio Recording permission was not granted. Enable Company OS in System Settings > Privacy & Security > Screen & System Audio Recording."
     }
 }
 

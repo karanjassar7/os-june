@@ -40,7 +40,7 @@ const DICTATION_CLEANUP_BASE_TIMEOUT_MS: u64 = 15_000;
 /// conservative floor of ~50 tokens/s for the cleanup model.
 const DICTATION_CLEANUP_TIMEOUT_MS_PER_BYTE: u64 = 5;
 const DICTATION_CLEANUP_MAX_TIMEOUT_MS: u64 = 60_000;
-/// No single cleanup request may wait longer than June API's cleanup billing
+/// No single cleanup request may wait longer than Company OS API's cleanup billing
 /// hold (`cleanup_hold_ttl_seconds`, 30s): a response that arrives after its
 /// hold expired could paste text whose charge no longer settles. The overall
 /// budget above spans multiple sequential chunk requests; this cap bounds
@@ -71,7 +71,7 @@ const EMAIL_APP_BUNDLE_IDS: &[&str] = &[
 ];
 const DICTATION_AUDIO_ACTIVITY_THRESHOLD: f32 = 0.04;
 /// Sound Analysis reports a confidence for its trained `speech` class. When
-/// both this score and the helper's independent peak/RMS meter stay low, June
+/// both this score and the helper's independent peak/RMS meter stay low, Company OS
 /// withholds automatic paste but keeps the transcript recoverable. This is not
 /// a destructive silence test: quiet speech can also fall below both cutoffs.
 const DICTATION_SPEECH_CONFIDENCE_THRESHOLD: f32 = 0.4;
@@ -119,7 +119,7 @@ pub struct HotkeyStatus {
 
 /// Position the HUD remembers between dictation sessions in the same process.
 /// Intentionally process-scoped, not disk-persisted: every fresh launch of
-/// June should put the pill back at top-center, but within a single run
+/// Company OS should put the pill back at top-center, but within a single run
 /// the user's drag-to-corner choice should stick.
 pub struct HudPosition {
     inner: Mutex<Option<(i32, i32)>>,
@@ -2069,7 +2069,7 @@ fn helper_candidates(app: &AppHandle) -> Vec<PathBuf> {
             paths.push(
                 repo_dir
                     .join(".tauri-helper")
-                    .join("June Dictation Helper.app")
+                    .join("Company OS Dictation Helper.app")
                     .join("Contents")
                     .join("MacOS")
                     .join("june-dictation-helper"),
@@ -2129,14 +2129,14 @@ fn helper_candidates(app: &AppHandle) -> Vec<PathBuf> {
                 resource_dir
                     .join("native")
                     .join("bin")
-                    .join("June Dictation Helper.app")
+                    .join("Company OS Dictation Helper.app")
                     .join("Contents")
                     .join("MacOS")
                     .join("june-dictation-helper"),
             );
             paths.push(
                 resource_dir
-                    .join("June Dictation Helper.app")
+                    .join("Company OS Dictation Helper.app")
                     .join("Contents")
                     .join("MacOS")
                     .join("june-dictation-helper"),
@@ -2795,7 +2795,7 @@ fn wait_for_pid_exit(pid: u32, timeout: Duration) -> bool {
 
 /// Whether a macOS `ps` state represents a process that can still own runtime
 /// resources. `E` (exiting) and `Z` (zombie) entries may remain in the process
-/// table and pass `kill -0`, but cannot own June's global event tap.
+/// table and pass `kill -0`, but cannot own Company OS's global event tap.
 #[cfg(target_os = "macos")]
 fn process_state_is_terminal(state: &str) -> bool {
     state.trim().chars().any(|flag| matches!(flag, 'E' | 'Z'))
@@ -3074,9 +3074,9 @@ fn retry_helper_spawn(app: &AppHandle, mut survived: Duration, initial_start: bo
                     "dictation helper recovery exhausted; giving up until relaunch"
                 );
                 let message = if initial_start {
-                    "Dictation could not start. Relaunch June to try again."
+                    "Dictation could not start. Relaunch Company OS to try again."
                 } else {
-                    "Dictation stopped and could not restart. Relaunch June to restore it."
+                    "Dictation stopped and could not restart. Relaunch Company OS to restore it."
                 };
                 emit_helper_unavailable(app, "exhausted", message);
                 return;
@@ -3508,7 +3508,7 @@ fn retain_low_speech_evidence_recording(
             app,
             app_error_event(AppError::new(
                 "dictation_recovery_unavailable",
-                "June couldn't save this dictation. The recording was kept for recovery.",
+                "Company OS couldn't save this dictation. The recording was kept for recovery.",
             )),
         );
         tracing::error!(
@@ -5164,7 +5164,7 @@ fn is_silent_transcription_error(event: &serde_json::Value) -> bool {
         || normalized_message.contains("no recorded audio")
         || normalized_message.contains("audio file is too short")
         || normalized_message.contains("did not return any transcript")
-        // June API collapses an empty dictation to a BadRequest whose message
+        // Company OS API collapses an empty dictation to a BadRequest whose message
         // is the service reason (e.g. "no_speech", "dictation_text_empty").
         // Treat those as "nothing captured", not a fault.
         || normalized_message.contains("no_speech")
@@ -5231,7 +5231,7 @@ fn position_hud_window(app: &AppHandle, hud: &WebviewWindow) {
 
     // Restore the in-memory drag position if it's still on-screen. This
     // doesn't persist across app restarts — that's deliberate; quitting
-    // June resets the HUD to top-center so it can't end up lost on a
+    // Company OS resets the HUD to top-center so it can't end up lost on a
     // monitor that's no longer connected.
     if let Some(state) = app.try_state::<HudPosition>() {
         let saved = state.inner.lock().ok().and_then(|guard| *guard);
@@ -5377,7 +5377,7 @@ fn configure_hud_window(app: &AppHandle) -> Result<(), String> {
 /// `NSWindowStyleMaskNonactivatingPanel` style bit, so clicking the drag
 /// handle or stop button doesn't steal focus from whichever app the user is
 /// dictating into. Without this, every interaction with the HUD activates
-/// June and yanks the text cursor out of the user's document.
+/// Company OS and yanks the text cursor out of the user's document.
 #[cfg(target_os = "macos")]
 fn make_hud_nonactivating(hud: &WebviewWindow) {
     use objc2::msg_send;
@@ -5553,7 +5553,7 @@ mod tests {
     fn comm_line_identity_is_truncation_tolerant() {
         // Full path (comm= returned the executable path).
         assert!(comm_line_is_dictation_helper(
-            "/Applications/June Dictation Helper.app/Contents/MacOS/june-dictation-helper"
+            "/Applications/Company OS Dictation Helper.app/Contents/MacOS/june-dictation-helper"
         ));
         // Bare full name.
         assert!(comm_line_is_dictation_helper("june-dictation-helper"));
@@ -5580,7 +5580,7 @@ mod tests {
             OwnerLiveness::Alive
         );
         // Same pid, DIFFERENT start time -> the pid was recycled (e.g. a new
-        // June with a sequentially-reused pid); the original owner is dead, so
+        // Company OS with a sequentially-reused pid); the original owner is dead, so
         // its record is NOT treated as the new instance's own. This is the
         // JUN-338 reopening the round-3 review caught.
         assert_eq!(
@@ -7013,7 +7013,7 @@ mod tests {
     fn hey_june_transcription_maps_to_agent_session_event() {
         let outcome = outcome_from_transcription_result(
             Ok(TranscriptionProviderResult {
-                text: "Hey, June, summarize the open document.".to_string(),
+                text: "Hey, Company OS, summarize the open document.".to_string(),
                 language: Some("en".to_string()),
                 provider: crate::providers::VENICE_PROVIDER.to_string(),
             }),
@@ -7034,7 +7034,7 @@ mod tests {
         );
         assert_eq!(
             outcome.transcript.as_ref().map(|item| item.text.as_str()),
-            Some("Hey, June, summarize the open document.")
+            Some("Hey, Company OS, summarize the open document.")
         );
     }
 
@@ -7057,7 +7057,7 @@ mod tests {
     #[test]
     fn hey_june_detection_requires_first_two_words() {
         assert_eq!(
-            agent_session_prompt_from_dictation("Hey June open settings").as_deref(),
+            agent_session_prompt_from_dictation("Hey Company OS open settings").as_deref(),
             Some("open settings")
         );
         assert_eq!(
@@ -7320,7 +7320,7 @@ mod tests {
     fn low_speech_evidence_cannot_emit_an_agent_session_prompt() {
         let outcome = outcome_from_transcription_result(
             Ok(TranscriptionProviderResult {
-                text: "Hey June delete this note.".to_string(),
+                text: "Hey Company OS delete this note.".to_string(),
                 language: Some("en".to_string()),
                 provider: crate::providers::VENICE_PROVIDER.to_string(),
             }),
@@ -7417,7 +7417,7 @@ mod tests {
             "type": "error",
             "payload": {
                 "code": "accessibility_permission_missing",
-                "message": "June couldn't paste automatically. Your transcript is on the clipboard, so you can paste it with Cmd+V.",
+                "message": "Company OS couldn't paste automatically. Your transcript is on the clipboard, so you can paste it with Cmd+V.",
             }
         });
         assert!(!is_silent_transcription_error(&event));
@@ -7449,7 +7449,7 @@ mod tests {
             "type": "error",
             "payload": {
                 "code": "paste_target_unavailable",
-                "message": "June couldn't paste automatically. Your transcript is on the clipboard, so you can paste it with Cmd+V.",
+                "message": "Company OS couldn't paste automatically. Your transcript is on the clipboard, so you can paste it with Cmd+V.",
             }
         });
         assert!(!is_silent_transcription_error(&event));

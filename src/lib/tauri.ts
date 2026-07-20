@@ -569,7 +569,7 @@ export type HermesSkillDocument = {
   relativePath: string;
   content: string;
   /** True for skills loaded from an external dir (e.g. ~/.agents/skills).
-   *  June can read but not write them, so the editor is read-only. */
+   *  Company OS can read but not write them, so the editor is read-only. */
   readOnly?: boolean;
 };
 
@@ -774,7 +774,7 @@ export async function juneOpenVerifyPage() {
   return invoke<void>("june_open_verify_page");
 }
 
-/** Opens the June community in the default browser. Routed through Rust for
+/** Opens the Company OS community in the default browser. Routed through Rust for
  * the same target="_blank" reliability reason as the verify page. */
 export async function juneOpenCommunityPage() {
   return invoke<void>("june_open_community_page");
@@ -990,11 +990,11 @@ export async function suggestAgentSessionTitle(prompt: string, response?: string
 export type SubmitIssueReportRequest = {
   /** Which kind of report this is: "bug" | "feedback" | "feature". Drives the
    * team's triage. Direct dialog reports run no model turn, so there is
-   * nothing to charge; June API creates the team-facing diagnosis. */
+   * nothing to charge; Company OS API creates the team-facing diagnosis. */
   category?: string;
   /** The user's report as they typed it, before the investigation wrapper. */
   description: string;
-  /** June's diagnostic assessment from the report session, when available. */
+  /** Company OS's diagnostic assessment from the report session, when available. */
   agentDiagnosis?: string;
   attachmentNames: string[];
   /** Original local paths from the report picker or workspace paths created
@@ -1126,8 +1126,8 @@ export type JuneCharacterStatus = {
   path: string;
 };
 
-/** June's editable character (personality) text, backed by CHARACTER.md in
- * the June-managed agent home. */
+/** Company OS's editable character (personality) text, backed by CHARACTER.md in
+ * the Company OS-managed agent home. */
 export async function juneCharacter() {
   return invoke<JuneCharacterStatus>("june_character");
 }
@@ -1323,9 +1323,9 @@ export async function stopHermesBridge(mode?: "sandboxed" | "unrestricted") {
  * `hermes mcp login <server>`, opens the authorization URL in the OS browser,
  * and waits for the CLI to finish. It NEVER returns a token: only whether the
  * login succeeded, an already-redacted status message, and the (token-free)
- * authorization URL so June can offer a manual "open in browser" fallback.
+ * authorization URL so Company OS can offer a manual "open in browser" fallback.
  * `timedOut` is true when the wait elapsed before the CLI completed (the browser
- * sign-in is still the user's to finish; June never blocks on it). */
+ * sign-in is still the user's to finish; Company OS never blocks on it). */
 export type HermesMcpOauthLoginResult = {
   ok: boolean;
   /** A safe, already-redacted status message, or null when the CLI said nothing
@@ -1471,7 +1471,7 @@ export async function hermesSkillTapRemove(input: {
 }
 
 /** The read-only filesystem status of one configured external skill directory,
- * as reported by the June-side `hermes_inspect_external_dirs` command. Carries
+ * as reported by the Company OS-side `hermes_inspect_external_dirs` command. Carries
  * both the raw configured path and the resolved one. Mirrors the Rust
  * `ExternalDirStatus` (camelCase). */
 export type ExternalDirStatus = {
@@ -1486,7 +1486,7 @@ export type ExternalDirStatus = {
   exists: boolean;
   /** True when the resolved path exists and is a directory. */
   isDir: boolean;
-  /** True when June could list the directory. */
+  /** True when Company OS could list the directory. */
   readable: boolean;
   /** True/false when writability was safely detected, null when ambiguous. */
   writable: boolean | null;
@@ -1497,7 +1497,7 @@ export type ExternalDirStatus = {
 };
 
 /**
- * Inspects the configured external skill directories read-only through June's
+ * Inspects the configured external skill directories read-only through Company OS's
  * own (non-jailed) Rust process: expands `~`/`${VAR}`, stats each path, probes
  * readability/writability, and counts discovered skills. No mutation, no
  * file-content reads, no secrets returned. The CONFIG itself is written through
@@ -1510,7 +1510,7 @@ export async function hermesInspectExternalDirs(dirs: string[]) {
   });
 }
 
-/** A Hermes skill bundle as June reads/writes it. `slug` is the file stem and
+/** A Hermes skill bundle as Company OS reads/writes it. `slug` is the file stem and
  * the slash command; `skills` is the ordered member list; `instructions` is the
  * optional prompt text Hermes prepends at invocation. Mirrors the Rust
  * `HermesSkillBundle`. */
@@ -1564,9 +1564,9 @@ export async function hermesDeleteSkillBundle(input: {
 }) {
   return invoke<void>("hermes_delete_skill_bundle", { request: input });
 }
-/** Developer-only: resume a June session in Hermes' own raw TUI in a Terminal
+/** Developer-only: resume a Company OS session in Hermes' own raw TUI in a Terminal
  * window. `unrestricted` mirrors the session's mode so the debug session runs
- * under the same Seatbelt jail June used. macOS only; rejects elsewhere. */
+ * under the same Seatbelt jail Company OS used. macOS only; rejects elsewhere. */
 export async function openHermesTuiDebug(input: { sessionId: string; unrestricted: boolean }) {
   return invoke<void>("open_hermes_tui_debug", { request: input });
 }
@@ -1900,7 +1900,7 @@ export async function imagePromptMayBeExplicit(prompt: string): Promise<boolean>
   return response.mayBeExplicit;
 }
 
-// Generates an image from a prompt via the June API. `model` is optional; the
+// Generates an image from a prompt via the Company OS API. `model` is optional; the
 // backend falls back to the saved default image model when it is omitted.
 // `safeMode` pins the safe-mode value a retry must replay; omitted uses the
 // live saved setting.
@@ -2075,7 +2075,7 @@ export type ConnectorAccountStatus = "connected" | "reconnect_required";
 
 export type ConnectorProvider = "google" | "linear";
 
-/** One Linear team: the granularity June's Linear read/write access is
+/** One Linear team: the granularity Company OS's Linear read/write access is
  * scoped to. Returned both by the live team list and on the account once
  * selected. */
 export type LinearTeam = {
@@ -2103,7 +2103,7 @@ export type ConnectorAccount = {
   /** Linear workspace URL key (the org's linear.app subdomain segment);
    * null for Google rows. */
   workspaceUrlKey: string | null;
-  /** Linear teams June may read/write on this workspace. Empty for Google
+  /** Linear teams Company OS may read/write on this workspace. Empty for Google
    * rows, and for a fresh Linear connect before the user finishes team
    * selection. */
   selectedTeams: LinearTeam[];
@@ -2231,7 +2231,7 @@ export async function connectorsCancelConnect() {
   return invoke<void>("connectors_cancel_connect");
 }
 
-/** Removes a connected account. With `revoke`, also revokes June's grant with
+/** Removes a connected account. With `revoke`, also revokes Company OS's grant with
  * the provider before clearing the Keychain item. */
 export async function connectorsDisconnect(input: { accountId: string; revoke: boolean }) {
   return invoke<void>("connectors_disconnect", {
@@ -2256,7 +2256,7 @@ export async function connectorsLinearTeams(input: { accountId: string }) {
   });
 }
 
-/** Persists which Linear teams June may read/write on this workspace.
+/** Persists which Linear teams Company OS may read/write on this workspace.
  * Returns the updated account with `selectedTeams` set. The Rust side
  * rejects an empty team list, so a workspace mid-setup stays in the
  * "unfinished" state rather than recording zero teams on purpose. */

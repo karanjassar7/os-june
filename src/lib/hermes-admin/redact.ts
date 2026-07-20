@@ -1,6 +1,6 @@
 /**
  * Redaction for the Hermes admin client. Admin surfaces handle the most
- * secret-dense data in June: API keys, OAuth/bearer tokens, MCP `env` maps, and
+ * secret-dense data in Company OS: API keys, OAuth/bearer tokens, MCP `env` maps, and
  * MCP request `headers`. NOTHING here may ever reach a log line, an error
  * object, or a debug dump without first passing through this module.
  *

@@ -14,6 +14,8 @@
     "computer-use:prepare": "node scripts/prepare-cua-driver.mjs",
     "computer-use:self-test": "node scripts/computer-use-self-test.mjs",
     "computer-use:self-test:live": "node scripts/computer-use-self-test.mjs --live",
+    "branding:check": "node scripts/check-company-os-branding.mjs",
+    "branding:break-wire": "node scripts/check-company-os-branding.mjs --break-wire",
     "build": "tsc && vite build",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",

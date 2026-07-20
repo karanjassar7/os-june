@@ -74,7 +74,7 @@ type McpServersSectionProps = {
 };
 
 /**
- * June's native MCP servers page (specs 14 + 17). Lists the MCP servers Hermes
+ * Company OS's native MCP servers page (specs 14 + 17). Lists the MCP servers Hermes
  * has configured for the targeted profile and lets the user add stdio / HTTP
  * servers, test connections, enable/disable, delete, and — for OAuth servers —
  * sign in / re-authenticate through the browser, all through the typed
@@ -89,10 +89,10 @@ type McpServersSectionProps = {
 export function McpServersSection({ mode = "sandboxed" }: McpServersSectionProps) {
   const [bridge, setBridge] = useState<HermesBridgeStatus>();
   const [bridgeError, setBridgeError] = useState<string>();
-  // The native runtime restart. June owns the Hermes process, so applying MCP
+  // The native runtime restart. Company OS owns the Hermes process, so applying MCP
   // changes stops and respawns it through the bridge; Hermes' own HTTP restart
   // endpoint would kill the server answering the request and hand the new
-  // gateway a port/token June no longer knows. The fresh bridge status rebuilds
+  // gateway a port/token Company OS no longer knows. The fresh bridge status rebuilds
   // the engine, so the page reloads clean with the changes applied.
   const [restart, setRestart] = useState<{
     phase: "idle" | "running" | "failed";
@@ -668,7 +668,7 @@ function StatusIcon({ tone }: { tone: "ok" | "error" | "neutral" }) {
  * waiting state; when it finishes it shows the safe (redacted) result. A
  * `waiting` (timed-out) login keeps the row in the waiting state with a manual
  * "open sign-in page" fallback, because the browser step is the user's to
- * finish and June never blocks on it. Token values are never shown.
+ * finish and Company OS never blocks on it. Token values are never shown.
  */
 function OauthStatus({
   server,
@@ -908,7 +908,7 @@ function AddServerDialog({
               Server
             </h3>
             <p className="mcp-add-section-description">
-              Name this connection and choose how June reaches it.
+              Name this connection and choose how Company OS reaches it.
             </p>
           </div>
 
@@ -958,7 +958,7 @@ function AddServerDialog({
             <div className="mcp-add-section">
               <p className="mcp-add-note">
                 <IconShield size={13} ariaHidden />
-                Local servers run as subprocesses and inherit June and Hermes sandbox constraints.
+                Local servers run as subprocesses and inherit Company OS and Hermes sandbox constraints.
                 Enter only the program path here; put arguments in their own rows.
               </p>
               <fieldset className="mcp-add-field">
@@ -1281,7 +1281,7 @@ function PairEditor({
  * or an http(-oauth) server's URL. The write is scoped and non-destructive — the
  * save applies only the leaves that changed under `mcp_servers.<name>` (via
  * `planServerEdit`), so the server's secret env / headers, OAuth token, and tool
- * filters are all preserved. Secrets are never shown or edited here (June cannot
+ * filters are all preserved. Secrets are never shown or edited here (Company OS cannot
  * read them back), and the name / transport are fixed — changing either is a
  * delete-and-re-add. Changes apply after the gateway restarts, like every other
  * MCP mutation.
@@ -1536,7 +1536,7 @@ function EditServerDialog({
 
         {!canEdit ? (
           <p className="mcp-server-detail-note">
-            This server's connection target cannot be edited from June.
+            This server's connection target cannot be edited from Company OS.
           </p>
         ) : null}
 

@@ -1,5 +1,5 @@
 /**
- * The data hook behind June's setup import/export surface (spec 23). It does NOT
+ * The data hook behind Company OS's setup import/export surface (spec 23). It does NOT
  * own a second client or cache: it reuses the spec-14 servers engine (one
  * target, one client, one cache, one lifecycle) and reads every other admin
  * surface (skills, catalog, toolsets, profiles, gateway status) through that
@@ -18,7 +18,7 @@
  *   {@link applySnapshot}, restart the gateway through the SHARED lifecycle, and
  *   report partial failures.
  *
- * Secrets are never read out of June into the export and never imported from a
+ * Secrets are never read out of Company OS into the export and never imported from a
  * file. Copy is sentence case, no em/en-dashes.
  */
 

@@ -120,7 +120,7 @@ describe("agent note entry point pending request", () => {
 });
 
 describe("note header actions", () => {
-  it("calls the Ask June handler from the note toolbar", async () => {
+  it("calls the Ask Company OS handler from the note toolbar", async () => {
     const user = userEvent.setup();
     const onAskJune = vi.fn();
     render(
@@ -131,7 +131,7 @@ describe("note header actions", () => {
       }),
     );
 
-    await user.click(screen.getByRole("button", { name: "Ask June" }));
+    await user.click(screen.getByRole("button", { name: "Ask Company OS" }));
 
     expect(onAskJune).toHaveBeenCalledTimes(1);
   });
@@ -145,22 +145,22 @@ describe("note header actions", () => {
       }),
     );
 
-    // The button name stays clean ("Ask June"); the working state rides on a
+    // The button name stays clean ("Ask Company OS"); the working state rides on a
     // data attribute + a decorative dot, not the accessible name.
-    expect(screen.getByRole("button", { name: "Ask June" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Ask Company OS" })).toHaveAttribute(
       "data-working",
       "true",
     );
     expect(container.querySelector(".note-header-ask-dot")).not.toBeNull();
   });
 
-  it("copies a portable reference for June", async () => {
+  it("copies a portable reference for Company OS", async () => {
     const user = userEvent.setup();
     const writeText = installClipboard();
     render(createElement(NoteHeaderActions, { noteId: "note-1", noteTitle: "Launch plan" }));
 
     await user.click(screen.getByRole("button", { name: "Note actions" }));
-    await user.click(screen.getByRole("menuitem", { name: "Copy reference for June" }));
+    await user.click(screen.getByRole("menuitem", { name: "Copy reference for Company OS" }));
 
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(
@@ -193,7 +193,7 @@ describe("composer note reference trigger", () => {
 
     render(
       createElement(ComposerEditor, {
-        placeholder: "Message June",
+        placeholder: "Message Company OS",
         onChange: vi.fn(),
         onSubmit: vi.fn(),
         onReady: (readyEditor: Editor) => {
@@ -219,7 +219,7 @@ describe("composer note reference trigger", () => {
 
     render(
       createElement(ComposerEditor, {
-        placeholder: "Message June",
+        placeholder: "Message Company OS",
         onChange: vi.fn(),
         onSubmit: vi.fn(),
         onReady: (readyEditor: Editor) => {

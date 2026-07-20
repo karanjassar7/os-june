@@ -3707,7 +3707,7 @@ fn note_generation_failure_for_user(mut error: AppError) -> AppError {
         "Your recording was transcribed, but note generation is busy right now. Your transcript is saved."
             .to_string()
     } else {
-        "Your recording was transcribed, but June couldn't generate the note. Your transcript is saved."
+        "Your recording was transcribed, but Company OS couldn't generate the note. Your transcript is saved."
             .to_string()
     };
     error
@@ -5007,7 +5007,7 @@ mod tests {
 
     #[tokio::test]
     async fn transient_invalid_turn_response_retries_before_failing() {
-        // Every transient class June API can surface without a provider result
+        // Every transient class Company OS API can surface without a provider result
         // must recover on retry rather than fail the whole note: an
         // invalid/empty envelope and explicit transient request failures.
         let transient_errors = [
@@ -5155,7 +5155,7 @@ mod tests {
             "operation timed out"
         )));
         // `upstream_provider_failed` is not precise enough for desktop retry:
-        // June API uses the same envelope for transient 5xxs and deterministic
+        // Company OS API uses the same envelope for transient 5xxs and deterministic
         // provider 4xxs after taking a Hold.
         assert!(!is_retryable_transcription_error(&AppError::new(
             "june_request_failed",
@@ -5244,7 +5244,7 @@ mod tests {
         ));
         assert_eq!(
             failure.message,
-            "Your recording was transcribed, but June couldn't generate the note. Your transcript is saved."
+            "Your recording was transcribed, but Company OS couldn't generate the note. Your transcript is saved."
         );
 
         let balance_failure = note_generation_failure_for_user(AppError::new(
@@ -5892,14 +5892,14 @@ mod tests {
 
     #[test]
     fn durable_configuration_fingerprint_tracks_output_affecting_context() {
-        let base = note_transcription_configuration_fingerprint("Meeting", Some("- June"));
+        let base = note_transcription_configuration_fingerprint("Meeting", Some("- Company OS"));
         assert_eq!(
             base,
-            note_transcription_configuration_fingerprint("Meeting", Some("- June"))
+            note_transcription_configuration_fingerprint("Meeting", Some("- Company OS"))
         );
         assert_ne!(
             base,
-            note_transcription_configuration_fingerprint("Renamed meeting", Some("- June"))
+            note_transcription_configuration_fingerprint("Renamed meeting", Some("- Company OS"))
         );
         assert_ne!(
             base,

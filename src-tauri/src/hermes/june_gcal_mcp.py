@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""MCP server exposing June's read-only Google Calendar connector tools.
+"""MCP server exposing Company OS's read-only Google Calendar connector tools.
 
-The June app writes this script into the managed Hermes home and registers it
+The Company OS app writes this script into the managed Hermes home and registers it
 as the built-in `june_gcal` MCP server when at least one Google account is
-connected. The tools call the June app's local provider proxy (loopback only),
+connected. The tools call the Company OS app's local provider proxy (loopback only),
 which resolves the connected account's access token from the OS keychain and
 calls Google's Calendar REST API directly. The access token never leaves the
 Rust process, and OpenSoftware is never in the connector data path.
@@ -308,12 +308,12 @@ def call_proxy(
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", "replace")
     except urllib.error.URLError as exc:
-        raise RuntimeError(f"Could not reach the June connector proxy: {exc.reason}")
+        raise RuntimeError(f"Could not reach the Company OS connector proxy: {exc.reason}")
 
     try:
         envelope = json.loads(body) if body else {}
     except json.JSONDecodeError:
-        raise RuntimeError("The June connector proxy returned an unreadable response.")
+        raise RuntimeError("The Company OS connector proxy returned an unreadable response.")
 
     if envelope.get("success"):
         data_value = envelope.get("data")

@@ -19,7 +19,7 @@ type McpSecuritySectionProps = {
   mode?: HermesAdminMode;
 };
 
-/** The security labels June explains on this page, in display order, so a user
+/** The security labels Company OS explains on this page, in display order, so a user
  * sees what each badge on the MCP pages means. */
 const EXPLAINED_LABELS: readonly McpSecurityLabelCode[] = [
   "local-subprocess",
@@ -31,7 +31,7 @@ const EXPLAINED_LABELS: readonly McpSecurityLabelCode[] = [
 ];
 
 /**
- * June's MCP security page (spec 19). It owns the GLOBAL default MCP exposure
+ * Company OS's MCP security page (spec 19). It owns the GLOBAL default MCP exposure
  * policy (install disabled / enable with a safe allowlist / enable all), which
  * is the only mutating part of the feature, plus a reference legend that
  * explains the per-server security labels (local subprocess / remote server /

@@ -49,12 +49,12 @@ else
   apps=("$ROOT_DIR"/src-tauri/target/release/bundle/macos/*.app)
 fi
 if [[ "${#apps[@]}" -ne 1 ]]; then
-  echo "Expected exactly one signed June app bundle for target ${target:-native}, found ${#apps[@]}." >&2
+  echo "Expected exactly one signed Company OS app bundle for target ${target:-native}, found ${#apps[@]}." >&2
   exit 1
 fi
 
-helper="${apps[0]}/Contents/Resources/native/bin/June Computer Use Driver.app"
-host="${apps[0]}/Contents/MacOS/June"
+helper="${apps[0]}/Contents/Resources/native/bin/Company OS Computer Use Driver.app"
+host="${apps[0]}/Contents/MacOS/Company OS"
 args=(--bundle "$helper" --host "$host" --require-developer-id)
 if [[ "$live" == true ]]; then
   args+=(--live)

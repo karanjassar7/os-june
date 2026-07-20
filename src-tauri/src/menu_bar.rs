@@ -7,7 +7,7 @@ use tauri::{
 
 const TRAY_ID: &str = "agent-menu-bar";
 
-/// The June logo mark as a macOS template image (black glyph on transparent).
+/// The Company OS logo mark as a macOS template image (black glyph on transparent).
 /// The menu bar must show the same mark as the app icon, but the app icon itself
 /// can't be used
 /// directly: template rendering keeps only the alpha channel, so the icon's
@@ -169,7 +169,7 @@ where
 {
     let menu = Menu::new(manager)?;
 
-    let show_item = MenuItem::with_id(manager, MENU_SHOW_ID, "Open June", true, None::<&str>)?;
+    let show_item = MenuItem::with_id(manager, MENU_SHOW_ID, "Open Company OS", true, None::<&str>)?;
     let settings_item =
         MenuItem::with_id(manager, MENU_SETTINGS_ID, "Settings...", true, None::<&str>)?;
     let new_session_item = MenuItem::with_id(
@@ -234,7 +234,7 @@ where
     menu.append(&settings_item)?;
     menu.append(&PredefinedMenuItem::separator(manager)?)?;
 
-    let quit_item = MenuItem::with_id(manager, MENU_QUIT_ID, "Quit June", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(manager, MENU_QUIT_ID, "Quit Company OS", true, None::<&str>)?;
     menu.append(&quit_item)?;
 
     Ok(menu)
@@ -258,7 +258,7 @@ fn show_main_window(app: &AppHandle) {
 
 fn tray_tooltip(state: &AgentMenuBarState) -> String {
     let status = status_label(state);
-    format!("June - {status}")
+    format!("Company OS - {status}")
 }
 
 fn status_label(state: &AgentMenuBarState) -> String {

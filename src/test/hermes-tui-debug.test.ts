@@ -28,9 +28,9 @@ describe("buildHermesTuiResumeArgs — pure CLI argument construction", () => {
     ]);
   });
 
-  it("resumes by the exact June session id, never a title", () => {
+  it("resumes by the exact Company OS session id, never a title", () => {
     // The whole trace link depends on --resume taking the session ID so the
-    // raw TUI session and the June session are provably the same one.
+    // raw TUI session and the Company OS session are provably the same one.
     const args = buildHermesTuiResumeArgs({ sessionId: "abc-123-def" });
     const resumeIndex = args.indexOf("--resume");
     expect(args[resumeIndex + 1]).toBe("abc-123-def");
@@ -83,7 +83,7 @@ describe("resolveHermesTuiDebugLaunch — session/profile/mode mapping", () => {
     expect(launch.mode).toBe("sandboxed");
   });
 
-  it("carries a trace line tying the raw TUI session to the June session", () => {
+  it("carries a trace line tying the raw TUI session to the Company OS session", () => {
     const launch = resolveHermesTuiDebugLaunch({
       sessionId: "sess-9",
       unrestricted: true,
@@ -94,7 +94,7 @@ describe("resolveHermesTuiDebugLaunch — session/profile/mode mapping", () => {
 });
 
 describe("hermesTuiDebugTraceLine — the session->TUI trace mapping", () => {
-  it("names both the June session id and the mode", () => {
+  it("names both the Company OS session id and the mode", () => {
     const line = hermesTuiDebugTraceLine({
       sessionId: "june-sess-7",
       mode: "sandboxed",
@@ -117,7 +117,7 @@ describe("hermesTuiDebugAvailable — dev-only gating", () => {
 });
 
 describe("HERMES_TUI_DEBUG_WARNING — debug-tool, not primary UX", () => {
-  it("warns this is a developer fallback, not June's UI", () => {
+  it("warns this is a developer fallback, not Company OS's UI", () => {
     expect(HERMES_TUI_DEBUG_WARNING.toLowerCase()).toContain("debug");
   });
 

@@ -1,10 +1,10 @@
 // The dot spinner is a full square grid with a smooth brightness highlight that
-// climbs diagonally from the bottom-left. Dots on June's mark brighten to full;
-// field dots ripple faintly, so a plain matrix reads as June. One source of
+// climbs diagonally from the bottom-left. Dots on Company OS's mark brighten to full;
+// field dots ripple faintly, so a plain matrix reads as Company OS. One source of
 // truth keeps the React spinner (components/DotSpinner.tsx) and the plain-DOM
 // agent HUD (agent-hud.ts, which has no React tree) on the exact same grid.
 //
-// June's mark is the two stepped strokes of the squircle logo (see
+// Company OS's mark is the two stepped strokes of the squircle logo (see
 // src/assets/june-agents-mark.svg), each ascending low-left → high-right. At 3×3
 // the mark abstracts to one stepped stroke: the bottom-left corner, across the
 // middle row, up to the top-right corner (a `_/‾` step); at 5×5 it separates
@@ -23,7 +23,7 @@ export const JUNE_SPINNER_COLS: Record<JuneSpinnerSize, number> = {
   lg: 5,
 };
 
-// Row-major masks marking June's stroke(s) within the full grid. 1 = a mark dot
+// Row-major masks marking Company OS's stroke(s) within the full grid. 1 = a mark dot
 // (reveals at full brightness), 0 = a field dot (ripples faintly).
 // 3×3: one stepped stroke — bottom-left corner, across the middle row, up to the
 // top-right corner.
@@ -52,14 +52,14 @@ const JUNE_SPINNER_MARK: Record<JuneSpinnerSize, readonly number[]> = {
 
 export type JuneSpinnerCell = {
   // Sweep order: diagonal distance from the bottom-left corner, so the highlight
-  // climbs from bottom-left to top-right, tracing June's ascending stroke.
+  // climbs from bottom-left to top-right, tracing Company OS's ascending stroke.
   order: number;
-  // Whether the cell sits on June's mark and reveals bright.
+  // Whether the cell sits on Company OS's mark and reveals bright.
   mark: boolean;
 };
 
 // The full grid for a variant: every cell, in row-major order, with its sweep
-// order and whether it lands on June's mark.
+// order and whether it lands on Company OS's mark.
 export function juneSpinnerGrid(size: JuneSpinnerSize): JuneSpinnerCell[] {
   const cols = JUNE_SPINNER_COLS[size];
   return JUNE_SPINNER_MARK[size].map((lit, i) => {

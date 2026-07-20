@@ -72,7 +72,7 @@ export type SkillDetailState = {
   parts: SkillDocumentParts;
   /** The skill's grouped supporting files, derived from its inventory payload. */
   supportingFiles: SkillSupportingFiles;
-  /** Whether and how June may write this skill (ENFORCED, not cosmetic). */
+  /** Whether and how Company OS may write this skill (ENFORCED, not cosmetic). */
   policy: SkillEditPolicy;
   /** Validation of the current draft (errors block save; warnings do not). */
   validation: SkillContentValidation;

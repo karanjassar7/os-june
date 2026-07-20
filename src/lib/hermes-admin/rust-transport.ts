@@ -9,7 +9,7 @@
  * dashboard sends no CORS headers and 401s the preflight, so a webview `fetch`
  * to `target.baseUrl` always fails with a network error — the installed Skills
  * page (and every other admin surface) could never load. Every other Hermes
- * call in June already avoids this by going through Rust; the foundation
+ * call in Company OS already avoids this by going through Rust; the foundation
  * transport was the lone webview-fetch surface. This adapter closes that gap.
  *
  * The adapter ignores `baseUrl`/`token`: the Rust side resolves both from the

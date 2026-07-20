@@ -13,12 +13,12 @@
  * the slash-command preview. Kept separate from the data hook and the React
  * component so every rule is unit-testable with no network and no rendering.
  *
- * Copy is sentence case with no em/en-dashes, per June conventions.
+ * Copy is sentence case with no em/en-dashes, per Company OS conventions.
  */
 
 import type { HermesSkillInfo } from "./schemas";
 
-/** The on-disk shape June reads/writes for one bundle. Mirrors the bridge's
+/** The on-disk shape Company OS reads/writes for one bundle. Mirrors the bridge's
  * `SkillBundle` payload. `slug` is the file stem (and the slash command);
  * `skills` is the ordered list of member skill identifiers; `instructions` is
  * the optional extra prompt text Hermes prepends when the bundle is invoked. */

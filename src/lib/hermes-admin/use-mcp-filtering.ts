@@ -1,5 +1,5 @@
 /**
- * The data hook behind June's per-server MCP tool selection + filtering surface
+ * The data hook behind Company OS's per-server MCP tool selection + filtering surface
  * (spec 16). Like the diagnostics surface, it does NOT own a second load
  * lifecycle: it reuses the spec-14 {@link McpServersController} (one engine, one
  * client, one cache, one lifecycle) for the server list, the per-server test
@@ -8,7 +8,7 @@
  *
  * - the tool policy is written through `client.config.setValue` at the SCOPED
  *   dotted path `mcp_servers.<name>.tools`, so the jailed dashboard owns the
- *   `config.yaml` write (no June-side EPERM) and only that block is touched —
+ *   `config.yaml` write (no Company OS-side EPERM) and only that block is touched —
  *   every unrelated server field and unrelated config is preserved;
  * - on success the cache/lifecycle are advanced with the `mcp.setTools` mutation
  *   (gateway-restart timing), which raises the spec's exact notification
@@ -100,7 +100,7 @@ export function useMcpFilteringController(engine: McpServersEngine | null): McpF
         await engine.client.config.setValueAtSegments(toolsConfigPath(serverName), block);
         // The write is `config.set` on the wire, but the FILTER only takes
         // effect after a gateway restart (Hermes builds the tool inventory at
-        // gateway start), so June advances the cache/lifecycle with the
+        // gateway start), so Company OS advances the cache/lifecycle with the
         // gateway-restart `mcp.setTools` mutation, which raises the spec's exact
         // "Tool filter saved. Restart Hermes gateway..." notice and flips the
         // restart-required banner.
@@ -136,7 +136,7 @@ export function useMcpFilteringController(engine: McpServersEngine | null): McpF
         // env/headers, the tools policy) is preserved.
         await engine.client.config.applyWritesAtSegments(writes);
         // The edit lands in config.yaml now, but Hermes rebuilds the server
-        // connection + tool inventory at gateway start, so June advances the
+        // connection + tool inventory at gateway start, so Company OS advances the
         // cache/lifecycle with the gateway-restart `mcp.edit` mutation (which
         // raises the "Saved <name>. Restart..." notice and flips the banner),
         // then refreshes the list.

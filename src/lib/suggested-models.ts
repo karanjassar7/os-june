@@ -32,7 +32,7 @@ export function autoPillDesignation(costQuality: number | undefined): string | u
 /**
  * Curated picks for the model picker's "Suggested" tab — the handful of
  * models we actually recommend, weighed on benchmark performance, price,
- * tool use, and privacy (June's agent needs tool calling, and June's pitch
+ * tool use, and privacy (Company OS's agent needs tool calling, and Company OS's pitch
  * is zero-retention privacy, so every text pick here is a "private" catalog
  * model that supports tools).
  *
@@ -40,10 +40,10 @@ export function autoPillDesignation(costQuality: number | undefined): string | u
  * suggested rows stay concrete models so they double as the landing spots
  * when Auto is switched off (the first pick is the toggle-off fallback).
  *
- * Curation snapshot (June 2026), from the live Venice catalog plus public
+ * Curation snapshot (Company OS 2026), from the live Venice catalog plus public
  * benchmarks (SWE-bench agentic coding, Artificial Analysis intelligence
  * index):
- * - GLM 5.2: latest GLM flagship and June's default text model, with
+ * - GLM 5.2: latest GLM flagship and Company OS's default text model, with
  *   reasoning effort controls, tool use, 200K context, $1.75/$5.50 per 1M
  *   tokens.
  * - Kimi K2.6: leads the open-weights intelligence rankings, built for long
@@ -138,7 +138,7 @@ export const SUGGESTED_MODELS: Record<ProviderModelMode, SuggestedModel[]> = {
 export const DEFAULT_GENERATION_SUGGESTION_ID = SUGGESTED_MODELS.generation[0].id;
 
 /**
- * The model June switches to when the user attaches an image while a
+ * The model Company OS switches to when the user attaches an image while a
  * non-vision model is active. The switch must land on a model that can both
  * read images AND run tools — a vision model without function calling would
  * brick the agent the same way the model picker guards against — so we filter

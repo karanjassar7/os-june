@@ -20,7 +20,7 @@
  * already-parsed inputs so the priority ordering, the status derivation, and the
  * export redaction are unit-testable without rendering or a network.
  *
- * Copy is sentence case, no em/en-dashes, per June conventions. Code comments are
+ * Copy is sentence case, no em/en-dashes, per Company OS conventions. Code comments are
  * exempt from the dash rule.
  *
  * Cross-prompt note: the "high-risk MCP enabled" signal (spec 19) and the team
@@ -59,7 +59,7 @@ export type HealthTarget =
 // Status model
 // ---------------------------------------------------------------------------
 
-/** The overall readiness of June's integrations, in the spec's vocabulary. */
+/** The overall readiness of Company OS's integrations, in the spec's vocabulary. */
 export type HealthStatus =
   | "ready" // everything required is configured and applied
   | "needs-setup" // a required secret/config/model is missing
@@ -175,7 +175,7 @@ const CODE_ORDER: Readonly<Record<HealthIssueCode, number>> = Object.freeze({
 // Inputs
 // ---------------------------------------------------------------------------
 
-/** The selected generation model and whether it can call tools. June's agent
+/** The selected generation model and whether it can call tools. Company OS's agent
  * works entirely through tool calls, so a non-tool model is a hard blocker. */
 export type ModelHealthInput = {
   /** The selected model id, empty when none is chosen. */
@@ -183,7 +183,7 @@ export type ModelHealthInput = {
   /** Display name, when known (falls back to the id). */
   name?: string;
   /** True when the model supports tool calling. `undefined` when the catalog
-   * has not loaded yet, so June marks it unknown rather than guessing. */
+   * has not loaded yet, so Company OS marks it unknown rather than guessing. */
   supportsTools?: boolean;
 };
 
@@ -265,7 +265,7 @@ export type IntegrationsHealth = {
 /** Whether an enabled toolset has unmet prerequisites. Uses the explicit
  * `configured` flag when the wire reports it; otherwise falls back to any
  * requirement reported unsatisfied. A toolset with no signal is treated as
- * configured (June never invents a problem). */
+ * configured (Company OS never invents a problem). */
 function toolsetNeedsSetup(toolset: HermesToolsetInfo): boolean {
   if (!toolset.enabled) return false;
   if (toolset.configured === false) return true;
@@ -294,7 +294,7 @@ export function buildIntegrationsHealth(inputs: IntegrationsHealthInputs): Integ
         code: "model-no-tools",
         status: "needs-setup",
         tone: "error",
-        message: `The selected model (${modelLabel}) cannot use tools, so June's agent cannot do its work.`,
+        message: `The selected model (${modelLabel}) cannot use tools, so Company OS's agent cannot do its work.`,
         action: "Change to a tool-capable model.",
         target: "models",
       });

@@ -372,7 +372,7 @@ function MetaItem({
 }
 
 /** Supporting files grouped by references / templates / scripts / assets, with
- * scripts flagged because they run in June's sandbox/full-mode runtime. */
+ * scripts flagged because they run in Company OS's sandbox/full-mode runtime. */
 function SupportingFilesCard({ files }: { files: SkillSupportingFiles }) {
   if (!hasSupportingFiles(files)) {
     return (

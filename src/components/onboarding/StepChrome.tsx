@@ -6,7 +6,7 @@ import { BrandPrimaryButton } from "../ui/BrandPrimaryButton";
  * One onboarding screen = one welcome-card: a serif title, at most one muted
  * line, then whatever the step needs. Reuses the sign-in gate chrome so
  * first-run is literally the same surface the rest of the app greets users
- * with — not a separate tour. The June mark introduces the brand on the first
+ * with — not a separate tour. The Company OS mark introduces the brand on the first
  * screen only; after that the type carries it.
  */
 export function StepCard({
@@ -19,7 +19,7 @@ export function StepCard({
 }: {
   title: string;
   subtitle?: ReactNode;
-  /** Show the June mark above the title (the welcome screen). */
+  /** Show the Company OS mark above the title (the welcome screen). */
   mark?: boolean;
   /** Steps with a demo card or timeline get a little more room. */
   wide?: boolean;

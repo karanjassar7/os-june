@@ -655,7 +655,7 @@ pub fn capture_start_timeout_error() -> AppError {
 fn recording_already_active_error() -> AppError {
     AppError::new(
         "recording_already_active",
-        "A previous recording is still active. June attempted to save it locally; please try again.",
+        "A previous recording is still active. Company OS attempted to save it locally; please try again.",
     )
 }
 
@@ -691,7 +691,7 @@ fn cleanup_abandoned_capture(
 /// the mic callback writes silence in place of samples, so the user's voice
 /// never lands in the note but the mic track keeps growing in lockstep with
 /// system audio. Dictation owns this: the helper's listening window ducks the
-/// mic so dictating into June mid-meeting doesn't contaminate the meeting
+/// mic so dictating into Company OS mid-meeting doesn't contaminate the meeting
 /// note. Best-effort and idempotent — no active recording is a no-op, and the
 /// flag dies with the session, so a stop mid-dictation can't leak a duck.
 pub fn set_mic_ducked(ducked: bool) {

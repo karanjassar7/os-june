@@ -1,7 +1,7 @@
 /**
  * The shared admin-state cache and refresh lifecycle (spec 02). Skills, MCP,
  * Toolsets, gateway status, and background actions all change through many
- * paths (June UI, the upstream dashboard, slash/CLI commands, background
+ * paths (Company OS UI, the upstream dashboard, slash/CLI commands, background
  * installs, profile switches), so every admin page must invalidate and refresh
  * by the SAME rules or it will show stale enabled-states and wrong "applied"
  * claims.

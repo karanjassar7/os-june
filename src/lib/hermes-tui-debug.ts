@@ -1,9 +1,9 @@
 /**
- * Developer-only fallback that opens a June session in Hermes' own raw TUI, so
- * a developer can drive the exact same session id outside June's adapter and
- * see whether a bug lives in June's UI/adapter layer or in Hermes itself.
+ * Developer-only fallback that opens a Company OS session in Hermes' own raw TUI, so
+ * a developer can drive the exact same session id outside Company OS's adapter and
+ * see whether a bug lives in Company OS's UI/adapter layer or in Hermes itself.
  *
- * This is a DEBUG tool, never part of June's product UX. It is gated to dev
+ * This is a DEBUG tool, never part of Company OS's product UX. It is gated to dev
  * builds (`import.meta.env.DEV`) and hidden in production.
  *
  * The honest division of labour, mirroring the dashboard spawn in
@@ -11,16 +11,16 @@
  *
  * - This module owns the PURE, unit-testable decisions: the CLI arguments
  *   (`hermes --tui --resume <id>`), the session->mode mapping, the trace line
- *   that ties the raw TUI session back to the June session id, and the dev
+ *   that ties the raw TUI session back to the Company OS session id, and the dev
  *   gate. No process is spawned here.
  * - The Rust command `open_hermes_tui_debug` owns the environment-dependent
  *   half: it re-resolves the hermes binary, `HERMES_HOME`, and the Seatbelt
  *   write-jail for the session's mode, then launches the TUI in a terminal.
  *
- * Mode (sandboxed vs unrestricted) is deliberately NOT a CLI flag. June's
+ * Mode (sandboxed vs unrestricted) is deliberately NOT a CLI flag. Company OS's
  * per-session mode is enforced by wrapping the spawn in `sandbox-exec` on the
  * Rust side exactly like the dashboard — so the args stay mode-independent and
- * the same session always resumes under the same jail it ran under in June.
+ * the same session always resumes under the same jail it ran under in Company OS.
  */
 
 import { type HermesMode, hermesModeFor, hermesModeFromUnrestricted } from "./hermes-control-plane";
@@ -31,7 +31,7 @@ import { type HermesMode, hermesModeFor, hermesModeFromUnrestricted } from "./he
 export type HermesTuiInterface = "tui" | "repl";
 
 export type BuildHermesTuiResumeArgsInput = {
-  /** The June (== Hermes) session id to resume. */
+  /** The Company OS (== Hermes) session id to resume. */
   sessionId: string;
   /** Defaults to the modern TUI. */
   interface?: HermesTuiInterface;
@@ -56,15 +56,15 @@ export function buildHermesTuiResumeArgs(input: BuildHermesTuiResumeArgsInput): 
 
 /**
  * The session->TUI trace mapping, logged so a developer can correlate the raw
- * TUI session window with the June session it was launched from. Both halves
+ * TUI session window with the Company OS session it was launched from. Both halves
  * resume the same id, so this line is the proof they are the same session.
  */
 export function hermesTuiDebugTraceLine(input: { sessionId: string; mode: HermesMode }): string {
-  return `Hermes TUI debug: resuming June session ${input.sessionId} in raw TUI (${input.mode} mode). Same session id, same profile as June.`;
+  return `Hermes TUI debug: resuming Company OS session ${input.sessionId} in raw TUI (${input.mode} mode). Same session id, same profile as Company OS.`;
 }
 
 export type ResolveHermesTuiDebugLaunchInput = {
-  /** The June (== Hermes) session id to resume. */
+  /** The Company OS (== Hermes) session id to resume. */
   sessionId: string;
   /** Whether this session opted into Unrestricted mode. Absence (or unknown)
    * is treated as sandboxed, the safe default. */
@@ -75,7 +75,7 @@ export type ResolveHermesTuiDebugLaunchInput = {
 
 export type HermesTuiDebugLaunch = {
   sessionId: string;
-  /** The mode the raw TUI must run under to match the June session. */
+  /** The mode the raw TUI must run under to match the Company OS session. */
   mode: HermesMode;
   /** The bare `hermes` arg vector (mode applied at spawn, not here). */
   args: string[];
@@ -84,7 +84,7 @@ export type HermesTuiDebugLaunch = {
 };
 
 /**
- * Maps a June session onto a complete, honest TUI debug launch plan: the
+ * Maps a Company OS session onto a complete, honest TUI debug launch plan: the
  * resume args, the mode the spawn must enforce, and the trace line. Pure —
  * spawning is the Rust command's job. Resolves the mode the same way the rest
  * of the control plane does, so a sandboxed session can never be relaunched
@@ -118,6 +118,6 @@ export function hermesTuiDebugAvailable(): boolean {
 }
 
 /** Plain-language warning shown next to the action so no one mistakes the raw
- * TUI for June's product surface. No dashes (project copy rule). */
+ * TUI for Company OS's product surface. No dashes (project copy rule). */
 export const HERMES_TUI_DEBUG_WARNING =
-  "Developer debug tool. Opens this session in Hermes' raw terminal UI outside June. Not June's primary interface.";
+  "Developer debug tool. Opens this session in Hermes' raw terminal UI outside Company OS. Not Company OS's primary interface.";

@@ -10,12 +10,12 @@
  * The invariant it guards: a Hermes pin bump must move the matrix constant
  * (`compatibility/matrix.ts`), the pin note (`docs/hermes-upstream-v<version>.md`),
  * and the checklist (`docs/hermes-upgrade-checklist.md`) together. If any one
- * lags behind, June would claim support against a version it no longer pins.
+ * lags behind, Company OS would claim support against a version it no longer pins.
  * This check makes that drift fail loudly instead of shipping silently.
  */
 
 /** A `vX.Y.Z` Hermes pin string, e.g. `v2026.6.19`. The leading `v` is part of
- * the version June uses everywhere (matrix constant, pin-note filename). */
+ * the version Company OS uses everywhere (matrix constant, pin-note filename). */
 const HERMES_VERSION_RE = /^v\d+\.\d+\.\d+$/;
 
 /** One doc the check inspects: a repo-relative filename and its full contents.
@@ -60,7 +60,7 @@ export const HERMES_UPGRADE_CHECKLIST_FILE = "docs/hermes-upgrade-checklist.md" 
  */
 export const HERMES_UPGRADE_CHECK_FILES: readonly string[] = [HERMES_UPGRADE_CHECKLIST_FILE];
 
-/** The pin-note path June uses for a given version:
+/** The pin-note path Company OS uses for a given version:
  * `docs/hermes-upstream-v<version>.md`. The argument already carries its `v`
  * prefix (e.g. `v2026.6.19`), matching `PINNED_HERMES_VERSION`. */
 export function pinNoteFilenameFor(version: string): string {

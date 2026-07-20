@@ -1,10 +1,10 @@
 /**
- * The data hook behind June's agent-managed skill write review queue (admin
+ * The data hook behind Company OS's agent-managed skill write review queue (admin
  * surfaces spec 12). It owns two distinct data sources, kept honest together:
  *
  * - the PENDING WRITES themselves, read from the version-gated Rust command
  *   `hermes_pending_skill_writes` (the dashboard REST surface exposes no queue
- *   endpoint in v2026.6.19, so June reads the staged manifests directly through
+ *   endpoint in v2026.6.19, so Company OS reads the staged manifests directly through
  *   Rust); approve/reject route through `hermes_resolve_pending_skill_write`.
  * - the WRITE-APPROVAL GATE (`skills.write_approval`), read and written through
  *   the foundation {@link HermesAdminClient} `config` group, so the toggle hits

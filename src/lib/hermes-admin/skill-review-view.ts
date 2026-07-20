@@ -1,6 +1,6 @@
 /**
  * Pure, render-free view logic for the agent-managed skill write review queue
- * (admin surfaces spec 12): the shape of a staged write as June shows it, the
+ * (admin surfaces spec 12): the shape of a staged write as Company OS shows it, the
  * provenance / operation / gate labeling, the safety framing, and the
  * gate-toggle copy. Kept separate from the React component and the data hook so
  * "the diff is readable", "provenance is clear", and "the gate copy is honest"
@@ -8,7 +8,7 @@
  *
  * Nothing here talks to Hermes; it only reshapes already-parsed pending writes
  * the Rust `hermes_pending_skill_writes` command returns. Copy is sentence case,
- * no em/en-dashes, per June conventions.
+ * no em/en-dashes, per Company OS conventions.
  *
  * Version gating: the Rust reader is the source of truth for whether a manifest
  * was recognized (`readable`). This module never re-decides that; it only
@@ -112,7 +112,7 @@ const OP_META: Readonly<Record<PendingSkillWriteOp, OpMeta>> = Object.freeze({
   unknown: {
     op: "unknown",
     label: "Change",
-    effect: "June could not read what this change does.",
+    effect: "Company OS could not read what this change does.",
   },
 });
 
@@ -175,15 +175,15 @@ export function affectedFiles(write: PendingSkillWrite): string[] {
   return write.files.map((file) => file.relativePath);
 }
 
-/** True when any file in the write was redacted before reaching June, so the UI
+/** True when any file in the write was redacted before reaching Company OS, so the UI
  * can warn that the displayed diff hides secret-shaped lines. */
 export function hasRedactedContent(write: PendingSkillWrite): boolean {
   return write.files.some((file) => file.redacted === true);
 }
 
-/** Whether June can apply this write. False when:
+/** Whether Company OS can apply this write. False when:
  * - the manifest is unreadable / has no recognized op, or
- * - any file was redacted: June only holds the masked copy of that content, so
+ * - any file was redacted: Company OS only holds the masked copy of that content, so
  *   applying it would persist `[redacted]` and corrupt the skill. Both fail
  *   closed in Rust too; the UI disables Approve to match so it never offers an
  *   action that will error. A redacted write must be approved in Hermes. */
@@ -200,7 +200,7 @@ export const WRITE_APPROVAL_PATH = "skills.write_approval";
 
 /** The spec's gate explanation, shown next to the toggle. */
 export const WRITE_APPROVAL_ON_COPY =
-  "When approval is on, June can suggest skill improvements, but procedural memory changes do not land until you approve the diff.";
+  "When approval is on, Company OS can suggest skill improvements, but procedural memory changes do not land until you approve the diff.";
 
 /** The consequence of turning the gate OFF, so the user understands they are
  * removing the human-in-the-loop check. */

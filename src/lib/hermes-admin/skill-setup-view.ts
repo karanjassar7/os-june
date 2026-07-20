@@ -13,7 +13,7 @@
  * the shared redactor before display. Nothing here logs.
  *
  * Nothing talks to Hermes; it reshapes already-parsed data. Copy is sentence
- * case, no em/en-dashes, per June conventions.
+ * case, no em/en-dashes, per Company OS conventions.
  */
 
 import type {
@@ -205,7 +205,7 @@ export type ConfigValidation = { ok: true } | { ok: false; message: string };
 
 /** Validates a config value before a write. Required fields may not be blank;
  * a value that names a path (the key hints at a path/dir/file) must look like a
- * path, not empty. Kept deliberately light: Hermes is the source of truth, June
+ * path, not empty. Kept deliberately light: Hermes is the source of truth, Company OS
  * only catches the obvious mistakes early. */
 export function validateConfigValue(
   requirement: HermesSkillConfigRequirement,

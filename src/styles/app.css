@@ -2903,7 +2903,7 @@ input:focus-visible,
   opacity: 0;
 }
 
-/* Running rows trade the status word for the fixed-size June mark spinner.
+/* Running rows trade the status word for the fixed-size Company OS mark spinner.
  * It stays on the spinner's neutral default — a working row is ambient
  * activity, not a semantic accent. */
 .agent-tool-spinner {
@@ -3090,7 +3090,7 @@ input:focus-visible,
 }
 
 /* Generating state: a particle dot field inside a quiet card - the lattice,
- * the June Agents mark, the traveling sheen, and the pointer ripples are all
+ * the Company OS Agents mark, the traveling sheen, and the pointer ripples are all
  * drawn by GeneratedMediaDotField on a canvas; these rules supply the surface
  * and the per-theme ink the canvas reads (color + the alpha custom props).
  * The status lives in its own footer, so the sheen never crosses the text. */
@@ -3912,7 +3912,7 @@ input:focus-visible,
 }
 
 /* Near-full reads as a themed intensity shift, not an error: a nearly-full
-   context is a heads up (June can compact it), so --destructive would
+   context is a heads up (Company OS can compact it), so --destructive would
    overclaim. --warm-strong is the deepened brand tone, so the signal tracks
    the selected theme preset instead of flashing red. */
 .agent-usage-meter-track[data-level="critical"] .agent-usage-meter-segment[data-lit="true"] {
@@ -5260,7 +5260,7 @@ input:focus-visible,
   font-size: var(--fs-sm);
 }
 
-/* Feature 06: the steer input shown above the composer box while June works.
+/* Feature 06: the steer input shown above the composer box while Company OS works.
  * Centered on the same chat measure as the notice/box so it reads as part of
  * the composer column, and quiet enough not to compete with the Stop control
  * in the box below. */
@@ -7775,7 +7775,7 @@ input:focus-visible,
   color: var(--foreground);
 }
 
-/* Stop control — takes over the send slot while June is working on the open
+/* Stop control — takes over the send slot while Company OS is working on the open
  * session. The record button's warm hover recipe (cream surface, terracotta
  * glyph) rather than a solid fill: present but subtle, an interrupt offered
  * rather than an alarm. */
@@ -7852,7 +7852,7 @@ input:focus-visible,
   }
 }
 
-/* The steer-send needs no CSS of its own: while June works, stop and send
+/* The steer-send needs no CSS of its own: while Company OS works, stop and send
    TRADE the one corner slot on the draft state (typed = send, empty = stop),
    the same keyed scale-swap every send/stop trade uses. A two-button
    choreography (send sliding in beside stop) kept fighting the right-anchored
@@ -17537,7 +17537,7 @@ button.memory-project:hover {
   animation: sign-in-prompt-spin 0.9s linear infinite;
 }
 
-/* App-wide loading indicator: the dot spinner that draws June's mark. Its size
+/* App-wide loading indicator: the dot spinner that draws Company OS's mark. Its size
  * is fixed per variant (data-size sm/md/lg) in dot-spinner.css, not font-scaled;
  * the default color is the theme-aware --spinner-neutral token. */
 .spinner {
@@ -21804,7 +21804,7 @@ button.memory-project:hover {
   z-index: 1;
 }
 
-/* June brandmark, pinned to the top-left corner of the hero. Absolute so it
+/* Company OS brandmark, pinned to the top-left corner of the hero. Absolute so it
  * floats above the centered offer copy; white via currentColor against the
  * terracotta. Placed after the `> *` rule so this position wins. */
 .referral-hero-logo {
@@ -22033,7 +22033,7 @@ button.memory-project:hover {
    the connector approvals tray but in the opposite corner, so the two
    never collide; under the dialog layer. Visually a small cousin of the
    referral dialog above — the same terracotta hero recipe (gradient,
-   grain, June mark) — so the click-through feels continuous. */
+   grain, Company OS mark) — so the click-through feels continuous. */
 .referral-nudge {
   position: fixed;
   /* Window bottom-left, on the main-panel card's equal --sp-3 inset so the
@@ -22145,7 +22145,7 @@ button.memory-project:hover {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* The 3D glass June mark (the welcome surface's centerpiece) at gift scale,
+/* The 3D glass Company OS mark (the welcome surface's centerpiece) at gift scale,
    centered above the title. The square box reserves identical space for the
    canvas and its fallbacks, as .welcome-mark-glass does. */
 .referral-nudge-mark-glass {
@@ -22377,7 +22377,7 @@ button.memory-project:hover {
   cursor: default;
 }
 
-/* Bare June mark, no tile: faint at rest, warms to brand on hover. The fixed
+/* Bare Company OS mark, no tile: faint at rest, warms to brand on hover. The fixed
  * mark-sized box mirrors .update-status-mark, so swapping to the dot spinner
  * never reflows the copy; the spinner keeps its darker --spinner-neutral. */
 .update-relaunch-mark {
@@ -22461,7 +22461,7 @@ button.memory-project:hover {
   gap: var(--sp-3);
 }
 
-/* The fixed mark-sized box gives the busy dot spinner and settled June mark
+/* The fixed mark-sized box gives the busy dot spinner and settled Company OS mark
  * the same footprint, so swapping them never reflows the status text. The
  * static mark is muted; the spinner keeps its darker --spinner-neutral. */
 .update-status-mark {
@@ -22900,7 +22900,7 @@ button.memory-project:hover {
   height: 100%;
 }
 
-/* The 3D glass June mark on the welcome / sign-in surfaces. A fixed square box
+/* The 3D glass Company OS mark on the welcome / sign-in surfaces. A fixed square box
    reserves the same footprint whether the WebGL canvas or the flat fallback mark
    renders inside it, so degrading to the static mark never shifts layout. Kept
    small on purpose — a hero brand moment, not a takeover. */
@@ -23074,7 +23074,7 @@ button.memory-project:hover {
   width: min(100%, 360px);
 }
 
-/* Welcome step lays its four what-is-June points out as a 2x2 grid rather
+/* Welcome step lays its four what-is-Company OS points out as a 2x2 grid rather
  * than a tall single column, so the card needs a touch more width. Cells
  * top-align (align-items: start in .onboarding-points li) so uneven body
  * lengths sit cleanly rather than centering against each other. */
@@ -23332,7 +23332,7 @@ button.memory-project:hover {
   cursor: default;
 }
 
-/* Welcome screen's what-is-June rows: same 28px icon-chip anatomy as the
+/* Welcome screen's what-is-Company OS rows: same 28px icon-chip anatomy as the
  * permission rows, minus the connectors. */
 .onboarding-points {
   margin: var(--sp-2) 0 0;
@@ -23690,7 +23690,7 @@ button.memory-project:hover {
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
-/* Practice: a small slice of the real June chat surface. */
+/* Practice: a small slice of the real Company OS chat surface. */
 .onboarding-practice-card {
   position: relative;
   isolation: isolate;
@@ -23770,7 +23770,7 @@ button.memory-project:hover {
   animation: onboarding-fade var(--t-med) var(--ease-out);
 }
 
-/* June "typing": three dots breathing in sequence until the greeting lands. */
+/* Company OS "typing": three dots breathing in sequence until the greeting lands. */
 .onboarding-typing {
   display: inline-flex;
   align-items: center;
@@ -26312,7 +26312,7 @@ button.memory-project:hover {
 }
 
 /* Note chat panel -----------------------------------------------------
- * Ask June beside the open note: the same attach mechanics as the agent
+ * Ask Company OS beside the open note: the same attach mechanics as the agent
  * files panel — a sibling card fixed to the window's right edge, the main
  * card sliding left via the :has() margin — but holding a conversation
  * instead of a document (src/components/note-chat/). */
@@ -26413,7 +26413,7 @@ button.memory-project:hover {
 }
 
 /* The thread speaks the agent view's language at panel scale: user turns as
- * right-aligned muted bubbles, June in plain prose. */
+ * right-aligned muted bubbles, Company OS in plain prose. */
 .note-chat-turn-user {
   align-self: flex-end;
   max-width: 85%;

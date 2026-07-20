@@ -1,4 +1,4 @@
-// Per-preset WebGL palettes for the extruded-glass June mark on the sign-in /
+// Per-preset WebGL palettes for the extruded-glass Company OS mark on the sign-in /
 // welcome surfaces. three.js needs concrete colors at render time (it can't read
 // the CSS `--brand` var), so each brand id carries its own hand-tuned set of
 // glass colors here, keyed to BRAND_PRESETS in src/lib/brand.ts.

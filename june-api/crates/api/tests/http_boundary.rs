@@ -865,8 +865,8 @@ async fn integration_issue_report_delivers_attachments_to_the_sink() -> Result<(
         ..RecordingIssueReportSink::default()
     });
     let router = router(test_state_with_issue_sink(sink.clone(), test_attestation()));
-    // The legacy June-only cap was 10 MiB. Crossing it proves the video bytes
-    // now reach the authenticated June API boundary instead of being dropped
+    // The legacy Company OS-only cap was 10 MiB. Crossing it proves the video bytes
+    // now reach the authenticated Company OS API boundary instead of being dropped
     // by the desktop before submission.
     let recording_bytes = vec![0x5a; (10 * 1024 * 1024) + 1];
 
@@ -1425,7 +1425,7 @@ async fn integration_dictate_cleanup_returns_enveloped_response() -> Result<(), 
             "sessionId": "session-1",
             "utteranceId": "utterance-1",
             "text": "hello june",
-            "dictionaryContext": "June",
+            "dictionaryContext": "Company OS",
             "style": "standard",
             "model": "text-model"
         }),

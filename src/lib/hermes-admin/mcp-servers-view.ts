@@ -8,21 +8,21 @@
  *
  * Nothing here talks to Hermes; it only reshapes already-parsed servers and
  * validates a user-entered add-server form before it is sent. Copy is sentence
- * case, no em/en-dashes, per June conventions.
+ * case, no em/en-dashes, per Company OS conventions.
  *
  * Two hard rules this module owns:
  * - secrets (env values, header values, auth tokens) are NEVER surfaced; detail
  *   views may show secret field keys, but never their values;
  * - a stdio command/args or an HTTP URL the user types is validated for shape
  *   and screened for shell/path-injection metacharacters BEFORE it is sent, so
- *   June never hands Hermes an argument that could break out of the intended
+ *   Company OS never hands Hermes an argument that could break out of the intended
  *   command (the spec's "prevent path/shell injection").
  */
 
 import type { HermesAddMcpServerPayload } from "./client";
 import type { HermesMcpAuthStatus, HermesMcpServerInfo, HermesMcpTransport } from "./schemas";
 
-/** June-owned MCP servers are implementation details. They are configured by
+/** Company OS-owned MCP servers are implementation details. They are configured by
  * the app at runtime and should not appear in user-managed MCP surfaces. */
 export const INTERNAL_MCP_SERVER_NAMES = [
   "june_context",
@@ -69,7 +69,7 @@ export type McpTransportMeta = {
   transport: HermesMcpTransport;
   /** Short pill label, sentence case. */
   label: string;
-  /** The risk class: a stdio server runs a LOCAL subprocess (inherits June's
+  /** The risk class: a stdio server runs a LOCAL subprocess (inherits Company OS's
    * sandbox/full-mode constraints); http(-oauth) is a REMOTE call. */
   risk: "local-subprocess" | "remote-http" | "unknown";
   /** Short risk label for a pill. */
@@ -84,7 +84,7 @@ const TRANSPORT_META: Readonly<Record<HermesMcpTransport, McpTransportMeta>> = O
     label: "Local (stdio)",
     risk: "local-subprocess",
     riskLabel: "Local subprocess",
-    blurb: "Runs as a local subprocess and inherits June and Hermes sandbox constraints.",
+    blurb: "Runs as a local subprocess and inherits Company OS and Hermes sandbox constraints.",
   },
   http: {
     transport: "http",
@@ -179,7 +179,7 @@ export function statusMeta(status: HermesMcpServerInfo["status"]): McpStatusMeta
 export type RedactedSecretField = {
   /** The non-secret key name (e.g. `GITHUB_TOKEN`, `Authorization`). */
   key: string;
-  /** Always the redaction placeholder; the real value is never read into June. */
+  /** Always the redaction placeholder; the real value is never read into Company OS. */
   display: string;
 };
 
@@ -296,7 +296,7 @@ const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 /** Shell metacharacters that have no place in a command, an argument, or an env
  * KEY. If a user pastes `rm -rf / ; curl evil`, the `;` (and friends) are caught
- * here before the payload is ever sent, so June cannot forward an argument that
+ * here before the payload is ever sent, so Company OS cannot forward an argument that
  * a careless server runner might re-interpret through a shell. */
 const SHELL_METACHARACTERS = /[;&|`$(){}<>\n\r\\]|\$\(|&&|\|\|/;
 
@@ -430,7 +430,7 @@ export function serverConfigPath(name: string, ...fields: string[]): string[] {
  * leaves that changed, so everything else under `mcp_servers.<name>` — including
  * secret env-refs and the tool policy — is preserved by the read-modify-write.
  * Changing a secret is still a delete-and-re-add (the listing never returns
- * secret values, so June cannot round-trip them).
+ * secret values, so Company OS cannot round-trip them).
  */
 export type McpServerEdit = {
   /** stdio: the command (a single program name or absolute path). */

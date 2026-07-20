@@ -106,7 +106,7 @@ impl VideoProvider for VeniceVideoProvider {
             aspect_ratio: request.aspect_ratio.as_deref(),
             audio: request.audio,
         };
-        // The quote is June's own pricing basis, so it always runs against the
+        // The quote is Company OS's own pricing basis, so it always runs against the
         // configured Venice key (no user credentials).
         let send = self
             .http
@@ -202,7 +202,7 @@ impl VideoProvider for VeniceVideoProvider {
     async fn retrieve(&self, model: &str, queue_id: &str) -> Result<VideoRetrieved, DomainError> {
         let url = format!("{}/video/retrieve", self.base_url);
         let body = VeniceVideoRetrieveBody { model, queue_id };
-        // Retrieve runs against the configured Venice key: June queued the job.
+        // Retrieve runs against the configured Venice key: Company OS queued the job.
         let send = self
             .http
             .post(&url)
@@ -309,7 +309,7 @@ fn video_too_large() -> DomainError {
 
 /// Builds a privacy-safe diagnostic from a Venice error body for logging.
 ///
-/// June API runs in a TEE and must not write prompt-adjacent content to its
+/// Company OS API runs in a TEE and must not write prompt-adjacent content to its
 /// logs. A video queue request carries `prompt`/`negative_prompt`, and a
 /// rejected response — a content-policy 422 especially — can echo or describe
 /// them, so the raw body is never logged. Instead we parse Venice's error JSON
@@ -409,7 +409,7 @@ fn retrieved_from_json(
 /// translates. Policy/consent/region/too-large are deterministic 4xx surfaced
 /// as reasoned `InvalidInput`; a 503 (at-capacity) is retryable and surfaced as
 /// `MeteringProvider` (the only variant whose API mapping is a retryable 503 -
-/// June has no dedicated upstream-capacity status).
+/// Company OS has no dedicated upstream-capacity status).
 fn venice_video_error(status: StatusCode, rejected_reason: &str) -> DomainError {
     match status {
         StatusCode::BAD_REQUEST => DomainError::InvalidInput {

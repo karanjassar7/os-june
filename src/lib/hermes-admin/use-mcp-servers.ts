@@ -1,5 +1,5 @@
 /**
- * The data hook behind June's native MCP servers page (spec 14). It owns the
+ * The data hook behind Company OS's native MCP servers page (spec 14). It owns the
  * load / add / test / enable / remove lifecycle for one {@link HermesAdminTarget},
  * driving the SAME foundation primitives every admin surface shares:
  *

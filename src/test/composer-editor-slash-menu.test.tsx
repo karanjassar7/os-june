@@ -37,7 +37,7 @@ describe("composer slash menu", () => {
       const composer = (availableSkills: HermesSkillInfo[] | null) => (
         <div className="agent-composer-box">
           <ComposerEditor
-            placeholder="Message June"
+            placeholder="Message Company OS"
             skills={availableSkills}
             onChange={vi.fn()}
             onSubmit={vi.fn()}
@@ -46,7 +46,7 @@ describe("composer slash menu", () => {
       );
       const view = render(composer(null));
 
-      await user.type(await screen.findByRole("textbox", { name: "Message June" }), "/");
+      await user.type(await screen.findByRole("textbox", { name: "Message Company OS" }), "/");
       const host = await waitFor(() => {
         const element = document.querySelector<HTMLElement>(".agent-category-menu-host");
         expect(element).toBeTruthy();
@@ -77,7 +77,7 @@ describe("composer slash menu", () => {
     render(
       <>
         <ComposerEditor
-          placeholder="Message June"
+          placeholder="Message Company OS"
           skills={skills}
           onChange={vi.fn()}
           onSubmit={vi.fn()}
@@ -87,7 +87,7 @@ describe("composer slash menu", () => {
     );
 
     const textbox = await screen.findByRole("textbox", {
-      name: "Message June",
+      name: "Message Company OS",
     });
     await user.type(textbox, "/");
     await waitFor(() => expect(document.querySelector(".agent-category-menu-host")).toBeTruthy());

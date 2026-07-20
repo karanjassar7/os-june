@@ -22,7 +22,7 @@
 
 import type { HermesSkillInfo, HermesSkillSource } from "./schemas";
 
-/** The hard cap on a SKILL.md June will save, mirroring the Rust bridge's
+/** The hard cap on a SKILL.md Company OS will save, mirroring the Rust bridge's
  * `HERMES_SKILL_MAX_BYTES` (512 KiB). Validation rejects an edit past this so a
  * paste of a huge blob never reaches the wire (and never silently truncates).
  * Measured in UTF-8 bytes, not characters, to match the server's byte check. */
@@ -120,13 +120,13 @@ function unquote(value: string): string {
 // Edit policy / provenance
 // ---------------------------------------------------------------------------
 
-/** Whether and how June may write a skill, with the honest user-facing reason.
+/** Whether and how Company OS may write a skill, with the honest user-facing reason.
  * `editable` is the ENFORCED gate (the editor refuses to save when false), not a
  * styling hint. `warning`, when present, is shown before the user starts
  * editing a writable-but-risky skill (bundled / hub) so the consequence is
  * known up front. */
 export type SkillEditPolicy = {
-  /** True only when June can safely write this skill's source. */
+  /** True only when Company OS can safely write this skill's source. */
   editable: boolean;
   /** Why it is read-only, when it is. Sentence case, no dashes. */
   readOnlyReason?: string;
@@ -135,13 +135,13 @@ export type SkillEditPolicy = {
    * local/custom skill with no special risk. */
   warning?: string;
   /** True when editing requires an explicit extra confirmation that the user
-   * accepts the source may be shared with other tools (external dirs that June
+   * accepts the source may be shared with other tools (external dirs that Company OS
    * has been granted write access to). Defaults false. */
   requiresSharedSourceAck: boolean;
 };
 
 /** The per-source editing risk copy, kept in one place so the warnings match
- * the spec's wording and June's no-dashes / sentence-case rules. */
+ * the spec's wording and Company OS's no-dashes / sentence-case rules. */
 type SourceRisk = { editable: boolean; warning?: string; readOnly?: string };
 const SOURCE_RISK: Readonly<Record<string, SourceRisk>> = Object.freeze({
   local: { editable: true },
@@ -159,7 +159,7 @@ const SOURCE_RISK: Readonly<Record<string, SourceRisk>> = Object.freeze({
   external: {
     editable: false,
     readOnly:
-      "This skill loads from an external directory. It may be shared with other tools, so June treats it as read-only.",
+      "This skill loads from an external directory. It may be shared with other tools, so Company OS treats it as read-only.",
   },
 });
 
@@ -170,7 +170,7 @@ const SOURCE_RISK: Readonly<Record<string, SourceRisk>> = Object.freeze({
 
 /** Decides the edit policy for a skill. The `readOnly` flag from the inventory
  * (or the document fetch) is authoritative: when Hermes/the bridge says a skill
- * cannot be written, June never offers to save it, regardless of source. When
+ * cannot be written, Company OS never offers to save it, regardless of source. When
  * the skill is writable, the source decides the risk warning. */
 export function skillEditPolicy(input: {
   source: HermesSkillSource;
@@ -181,7 +181,7 @@ export function skillEditPolicy(input: {
   if (input.readOnly || !risk.editable) {
     return {
       editable: false,
-      readOnlyReason: risk.readOnly ?? "This skill is read-only in June and cannot be edited here.",
+      readOnlyReason: risk.readOnly ?? "This skill is read-only in Company OS and cannot be edited here.",
       requiresSharedSourceAck: false,
     };
   }

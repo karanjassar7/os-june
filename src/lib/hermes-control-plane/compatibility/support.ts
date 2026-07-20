@@ -1,6 +1,6 @@
 /**
  * Query helpers over the {@link hermesCompatibilityMatrix}. These are the only
- * entry points feature code should use to ask "can June rely on X against the
+ * entry points feature code should use to ask "can Company OS rely on X against the
  * pinned Hermes?" — they keep the honest semantics in one place.
  */
 
@@ -38,7 +38,7 @@ export function getFeatureStatus(
 }
 
 /**
- * True ONLY when June genuinely supports `feature` against the given Hermes
+ * True ONLY when Company OS genuinely supports `feature` against the given Hermes
  * version — i.e. its status is exactly `"supported"`. Everything else
  * (`partial`, `planned`, `unsupported`, `unknown`, an unrecognized key, or a
  * non-pinned version) returns false. This is intentionally fail-closed: callers

@@ -677,7 +677,7 @@ describe("AppSettings", () => {
     expect(screen.getByText(/Anonymous counts of feature usage/)).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Choose whether June shares anonymous usage statistics with OpenSoftware. Off by default.",
+        "Choose whether Company OS shares anonymous usage statistics with OpenSoftware. Off by default.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("How usage statistics work")).not.toBeInTheDocument();
@@ -1921,7 +1921,7 @@ describe("AppSettings", () => {
     );
 
     expect(
-      screen.getByText("Requests use your local June API. No OpenSoftware account is used."),
+      screen.getByText("Requests use your local Company OS API. No OpenSoftware account is used."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Billing" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
@@ -2768,7 +2768,7 @@ describe("AppSettings", () => {
     const notice = await screen.findByRole("alert", { name: "Dictation unavailable" });
     expect(within(notice).getByText("Dictation stopped and is restarting.")).toBeInTheDocument();
     // Without a staged update there is no relaunch action.
-    expect(screen.queryByRole("button", { name: "Relaunch June" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Relaunch Company OS" })).not.toBeInTheDocument();
 
     // The helper re-arming the hotkey clears the notice.
     act(() => {
@@ -2793,7 +2793,7 @@ describe("AppSettings", () => {
       type: "helper_unavailable",
       payload: {
         reason: "exhausted",
-        message: "Dictation stopped and could not restart. Relaunch June to restore it.",
+        message: "Dictation stopped and could not restart. Relaunch Company OS to restore it.",
       },
     });
 
@@ -2815,7 +2815,7 @@ describe("AppSettings", () => {
     const notice = await screen.findByRole("alert", { name: "Dictation unavailable" });
     expect(
       within(notice).getByText(
-        "Dictation stopped and could not restart. Relaunch June to restore it.",
+        "Dictation stopped and could not restart. Relaunch Company OS to restore it.",
       ),
     ).toBeInTheDocument();
   });
@@ -2856,7 +2856,7 @@ describe("AppSettings", () => {
       within(notice).getByText("Dictation is paused until you relaunch to finish updating."),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Relaunch June" }));
+    await user.click(screen.getByRole("button", { name: "Relaunch Company OS" }));
     expect(onRelaunch).toHaveBeenCalledTimes(1);
   });
 
@@ -3099,7 +3099,7 @@ describe("AppSettings", () => {
     const higherQuality = within(preference).getByRole("button", { name: "Higher quality" });
     expect(balanced).toHaveAttribute("aria-pressed", "true");
     expect(
-      screen.getByText("Choose how June balances model quality and usage cost."),
+      screen.getByText("Choose how Company OS balances model quality and usage cost."),
     ).toBeVisible();
 
     fireEvent.click(lowerCost);
@@ -3765,7 +3765,7 @@ describe("AppSettings", () => {
     await user.type(await screen.findByLabelText("Venice API key"), "vc_test_key");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    // The save lands, but Auto would keep billing June credits, so the
+    // The save lands, but Auto would keep billing Company OS credits, so the
     // explicit choice dialog appears with the leading suggested Venice model.
     expect(await screen.findByText("Auto does not use your Venice API key")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Use GLM 5.2" }));
@@ -3919,7 +3919,7 @@ describe("AppSettings", () => {
 
     expect(
       await screen.findByText(
-        "Auto is billed to June credits and does not use your Venice API key.",
+        "Auto is billed to Company OS credits and does not use your Venice API key.",
       ),
     ).toBeInTheDocument();
   });
@@ -4056,7 +4056,7 @@ describe("AppSettings", () => {
   });
 
   it("hides text models that cannot use tools", async () => {
-    // June's agent works through tool calls — a tool-less model (Venice's
+    // Company OS's agent works through tool calls — a tool-less model (Venice's
     // E2EE models) bricks it, so the picker leaves it out entirely.
     const user = userEvent.setup();
     render(
@@ -4249,7 +4249,7 @@ describe("AppSettings", () => {
     expect(mocks.juneOpenVerifyPage).toHaveBeenCalledOnce();
   });
 
-  it("opens the June community page from About through Rust", async () => {
+  it("opens the Company OS community page from About through Rust", async () => {
     render(
       <AppSettings
         account={signedInAccount}
@@ -4434,7 +4434,7 @@ describe("AppSettings", () => {
     expect(localStorage.getItem(AGENT_SOUNDS_ENABLED_KEY)).toBe("true");
   });
 
-  it("edits June's character from Agent settings", async () => {
+  it("edits Company OS's character from Agent settings", async () => {
     const user = userEvent.setup();
     render(
       <AppSettings
@@ -4450,7 +4450,7 @@ describe("AppSettings", () => {
     );
 
     await user.click(screen.getByRole("tab", { name: "Agent" }));
-    const editor = await screen.findByRole("textbox", { name: "June's character" });
+    const editor = await screen.findByRole("textbox", { name: "Company OS's character" });
     await waitFor(() => expect(editor).toHaveValue("You are helpful, knowledgeable, and direct."));
 
     // Save stays locked until the text actually changes.
@@ -4502,7 +4502,7 @@ describe("AppSettings", () => {
       name: "Agent CLI access details",
     });
     infoAffordance.focus();
-    expect(await screen.findByText(/runs outside June's sandbox/)).toBeInTheDocument();
+    expect(await screen.findByText(/runs outside Company OS's sandbox/)).toBeInTheDocument();
 
     await waitFor(() => expect(cliSwitch).toBeEnabled());
     expect(cliSwitch).toHaveAttribute("aria-checked", "false");

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""MCP server exposing June's mutating Linear connector actions.
+"""MCP server exposing Company OS's mutating Linear connector actions.
 
-The June app writes this script into the managed Hermes home and registers it
+The Company OS app writes this script into the managed Hermes home and registers it
 as the built-in `june_linear_actions` MCP server when a Linear workspace is
-connected with at least one selected team. The tools call the June app's
+connected with at least one selected team. The tools call the Company OS app's
 local provider proxy (loopback only), which enforces the routine's trust mode
 (read-only routines never see this server; approval routines and chat calls
 park every mutation for the user's confirmation) before resolving the
@@ -443,7 +443,7 @@ def call_proxy(
         # have applied. Surface do-not-retry wording so the model never
         # replays a possibly-committed write with a fresh id.
         raise RuntimeError(
-            "June could not confirm whether Linear applied this change "
+            "Company OS could not confirm whether Linear applied this change "
             f"(the connection dropped: {exc.reason}). Do not retry "
             "automatically; ask the user to check Linear first."
         )
@@ -451,7 +451,7 @@ def call_proxy(
     try:
         envelope = json.loads(body) if body else {}
     except json.JSONDecodeError:
-        raise RuntimeError("The June connector proxy returned an unreadable response.")
+        raise RuntimeError("The Company OS connector proxy returned an unreadable response.")
 
     if envelope.get("success"):
         data_value = envelope.get("data")

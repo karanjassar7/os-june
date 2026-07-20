@@ -5,13 +5,13 @@ import { KeycapShortcut } from "../../shortcuts/KeycapShortcut";
 import { useShortcutCapture } from "../../shortcuts/use-shortcut-capture";
 import { StepActions, StepCard } from "../StepChrome";
 
-// June "types" for a beat before its greeting lands — the small theater that
+// Company OS "types" for a beat before its greeting lands — the small theater that
 // makes the demo read as a live session rather than a printed screenshot.
 const TYPING_MS = 1100;
 
 /**
- * First contact with June, and the dictation rep in one: a session card where
- * June greets the user and asks for work, and the reply box is a real
+ * First contact with Company OS, and the dictation rep in one: a session card where
+ * Company OS greets the user and asks for work, and the reply box is a real
  * textarea — the dictation pipeline types into whichever field has focus, so
  * answering by voice exercises the real hotkey, mic, and paste path end to
  * end. Success is simply "words arrived".
@@ -45,7 +45,7 @@ export function DictationPracticeStep({
   }, []);
 
   return (
-    <StepCard title="Talk to June" subtitle="Say what you want done." wide>
+    <StepCard title="Talk to Company OS" subtitle="Say what you want done." wide>
       <div className="onboarding-practice-stack">
         <div className="onboarding-shortcut-row">
           <span className="onboarding-shortcut-label">
@@ -71,11 +71,11 @@ export function DictationPracticeStep({
               <JuneMark />
             </div>
             <div className="onboarding-practice-message">
-              <span className="onboarding-practice-sender">June</span>
+              <span className="onboarding-practice-sender">Company OS</span>
               {greeted ? (
                 <span className="onboarding-practice-text">What should we work on first?</span>
               ) : (
-                <span className="onboarding-typing" aria-label="June is typing">
+                <span className="onboarding-typing" aria-label="Company OS is typing">
                   <span />
                   <span />
                   <span />
@@ -88,7 +88,7 @@ export function DictationPracticeStep({
               className="onboarding-practice-input"
               rows={2}
               value={value}
-              placeholder="Tell June what to do..."
+              placeholder="Tell Company OS what to do..."
               onChange={(event) => setValue(event.target.value)}
             />
             <div className="onboarding-practice-toolbar">
@@ -110,7 +110,7 @@ export function DictationPracticeStep({
       </div>
       {capture.error ? <p className="welcome-status">{capture.error}</p> : null}
       <StepActions
-        continueLabel="Start using June"
+        continueLabel="Start using Company OS"
         onContinue={onContinue}
         continueDisabled={!succeeded}
         onSkip={onContinue}

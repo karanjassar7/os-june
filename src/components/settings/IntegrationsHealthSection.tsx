@@ -32,7 +32,7 @@ type IntegrationsHealthSectionProps = {
 };
 
 /**
- * June's Unified Integrations Health dashboard (admin surfaces spec 22). It
+ * Company OS's Unified Integrations Health dashboard (admin surfaces spec 22). It
  * aggregates readiness across the selected model, the gateway lifecycle,
  * installed skills + their setup, toolsets, MCP servers + diagnostics, pending
  * skill writes, secret counts, and external skill directories into one overall
@@ -74,7 +74,7 @@ export function IntegrationsHealthView({
         Integrations health
       </h2>
       <p className="settings-group-description">
-        See whether June's agent is ready to work across your model, skills, toolsets, MCP servers,
+        See whether Company OS's agent is ready to work across your model, skills, toolsets, MCP servers,
         and gateway.{" "}
         <ModeNote
           mode={health.mode === "unrestricted" ? "unrestricted" : mode}

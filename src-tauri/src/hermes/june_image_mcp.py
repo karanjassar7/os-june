@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""MCP server exposing June image generation (and editing) tools.
+"""MCP server exposing Company OS image generation (and editing) tools.
 
-The June app writes this script into the managed Hermes home and registers it as
-the built-in `june_image` MCP server. Its tools call the June app's local
+The Company OS app writes this script into the managed Hermes home and registers it as
+the built-in `june_image` MCP server. Its tools call the Company OS app's local
 provider proxy (loopback only), which adds the user's access token and forwards
-to the June API's `/v1/image/generate` and `/v1/image/edit` endpoints. Those run
-on Venice through June API's metered image service, so the agent never talks to a
+to the Company OS API's `/v1/image/generate` and `/v1/image/edit` endpoints. Those run
+on Venice through Company OS API's metered image service, so the agent never talks to a
 third party directly, the access token never leaves the Rust process, and every
 generation/edit is billed to the signed-in user automatically.
 
@@ -108,7 +108,7 @@ TOOLS: list[dict[str, Any]] = [
                 "source_filename": {
                     "type": "string",
                     "description": (
-                        "The edit-safe filename returned by a prior June image "
+                        "The edit-safe filename returned by a prior Company OS image "
                         "tool call, or the plain filename of an image the user "
                         "attached to the conversation. Never a full path."
                     ),
@@ -314,7 +314,7 @@ def generate_image(
     image_base64 = str(envelope.get("imageBase64") or "")
     mime_type = str(envelope.get("mimeType") or "image/png")
     if not image_base64:
-        raise RuntimeError("June returned an empty image.")
+        raise RuntimeError("Company OS returned an empty image.")
     storage_filename = proxy_storage_filename(envelope)
     source_filename = proxy_source_filename(envelope)
     write_image(images_dir, storage_filename, image_base64, mime_type)
@@ -354,7 +354,7 @@ def edit_image(
     image_base64 = str(envelope.get("imageBase64") or "")
     mime_type = str(envelope.get("mimeType") or "image/png")
     if not image_base64:
-        raise RuntimeError("June returned an empty edited image.")
+        raise RuntimeError("Company OS returned an empty edited image.")
     storage_filename = proxy_storage_filename(envelope)
     next_source_filename = proxy_source_filename(envelope)
     write_image(images_dir, storage_filename, image_base64, mime_type)
@@ -370,14 +370,14 @@ def edit_image(
 def proxy_storage_filename(envelope: dict[str, Any]) -> str:
     filename = str(envelope.get("storageFilename") or "").strip()
     if not filename:
-        raise RuntimeError("June returned an image without a storage filename.")
+        raise RuntimeError("Company OS returned an image without a storage filename.")
     return filename
 
 
 def proxy_source_filename(envelope: dict[str, Any]) -> str:
     filename = str(envelope.get("sourceFilename") or "").strip()
     if not filename:
-        raise RuntimeError("June returned an image without an edit-safe filename.")
+        raise RuntimeError("Company OS returned an image without an edit-safe filename.")
     return filename
 
 
@@ -389,7 +389,7 @@ def write_image(
     try:
         data = base64.b64decode(image_base64)
     except Exception:
-        raise RuntimeError("June returned an image it could not decode.")
+        raise RuntimeError("Company OS returned an image it could not decode.")
     with open(os.path.join(images_dir, safe_name), "wb") as handle:
         handle.write(data)
     return safe_name
@@ -398,11 +398,11 @@ def write_image(
 def storage_safe_filename(filename: str, mime_type: str) -> str:
     safe_name = os.path.basename(filename.strip())
     if not safe_name or safe_name != filename.strip() or os.path.isabs(filename):
-        raise RuntimeError("June returned an unsafe storage filename.")
+        raise RuntimeError("Company OS returned an unsafe storage filename.")
     extension = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else ""
     expected_extension = EXTENSION_BY_MIME.get(mime_type.strip().lower(), "png")
     if extension != expected_extension:
-        raise RuntimeError("June returned a storage filename that does not match the image type.")
+        raise RuntimeError("Company OS returned a storage filename that does not match the image type.")
     return safe_name
 
 
@@ -447,17 +447,17 @@ def call_proxy(
                 time.sleep(retry_delay_seconds)
                 continue
             raise RuntimeError(
-                f"Could not reach the June image proxy: {transport_error_reason(exc)}"
+                f"Could not reach the Company OS image proxy: {transport_error_reason(exc)}"
             )
 
     try:
         envelope = json.loads(body) if body else {}
     except json.JSONDecodeError:
-        # A body that is not JSON never came from June's envelope; it is an
+        # A body that is not JSON never came from Company OS's envelope; it is an
         # intermediary artifact (e.g. an ingress error page), so the status is
         # the only clue worth surfacing.
         raise RuntimeError(
-            f"The June image proxy returned an unreadable response (HTTP {status})."
+            f"The Company OS image proxy returned an unreadable response (HTTP {status})."
         )
 
     if envelope.get("success"):
@@ -789,9 +789,9 @@ def smoke_test_proxy_retryable_http_reuses_request_id() -> None:
 
 
 def smoke_test_proxy_unreadable_response_reports_status() -> None:
-    # The exact production failure: an ingress in front of June API rejects the
-    # request before it reaches June (e.g. 413 for an oversized edit body) and
-    # answers with an HTML error page instead of a June JSON envelope.
+    # The exact production failure: an ingress in front of Company OS API rejects the
+    # request before it reaches Company OS (e.g. 413 for an oversized edit body) and
+    # answers with an HTML error page instead of a Company OS JSON envelope.
     nginx_413_page = (
         b"<html>\r\n<head><title>413 Request Entity Too Large</title></head>\r\n"
         b"<body>\r\n<center><h1>413 Request Entity Too Large</h1></center>\r\n"

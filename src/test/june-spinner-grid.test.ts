@@ -5,7 +5,7 @@ import appCss from "../styles/app.css?raw";
 import spinnerCss from "../styles/dot-spinner.css?raw";
 import tokensCss from "../styles/tokens.css?raw";
 
-describe("June spinner grid", () => {
+describe("Company OS spinner grid", () => {
   it("uses full 3×3 grids for sm and md, and a full 5×5 grid for lg", () => {
     expect(JUNE_SPINNER_COLS.sm).toBe(3);
     expect(JUNE_SPINNER_COLS.md).toBe(3);

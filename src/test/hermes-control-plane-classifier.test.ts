@@ -184,7 +184,7 @@ describe("classifyHermesEvent — reasoning", () => {
 
   // Regression: whole-block reasoning models emit `reasoning.available` with
   // the full text; it used to land as `unsupported` and raise the scary
-  // "event June does not support yet" banner mid-answer.
+  // "event Company OS does not support yet" banner mid-answer.
   it("maps thinking.available and reasoning.available to full reasoning", () => {
     for (const name of ["thinking.available", "reasoning.available"]) {
       const result = classifyHermesEvent(event(name, { text: "the whole thought" }));
@@ -307,7 +307,7 @@ describe("classifyHermesEvent — tools", () => {
 
   it("preserves a video MEDIA result without forwarding unrelated tool text", () => {
     const mediaText =
-      "MEDIA:/Users/alex/Library/Application Support/June/videos/generated-video-ab12.mp4";
+      "MEDIA:/Users/alex/Library/Application Support/Company OS/videos/generated-video-ab12.mp4";
     const result = classifyHermesEvent(
       event("tool.complete", {
         tool_call_id: "video1",

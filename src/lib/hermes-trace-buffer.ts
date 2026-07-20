@@ -2,7 +2,7 @@
  * Bounded, per-session trace of the live Hermes wire — the data source behind
  * feature 15's dev/debug trace panel and its issue-report export.
  *
- * Unlike `hermes-unsupported-events.ts` (which keeps only the events June can't
+ * Unlike `hermes-unsupported-events.ts` (which keeps only the events Company OS can't
  * model yet, aggregated by type), this buffer is a *chronological* record of
  * everything that crossed the gateway for a session: each inbound frame paired
  * with the {@link JuneHermesEvent} it classified to, each outbound method call,

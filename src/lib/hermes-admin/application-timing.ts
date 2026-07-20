@@ -1,6 +1,6 @@
 /**
  * "When does this change actually take effect?" — the single most important
- * thing June must communicate about an admin mutation, and the source of a whole
+ * thing Company OS must communicate about an admin mutation, and the source of a whole
  * class of perceived bugs when it is wrong (specs 02 and 21). A huge fraction of
  * confusion comes from changing a setting and expecting the LIVE agent to know
  * instantly when Hermes only applies it to the next session or after a gateway
@@ -11,7 +11,7 @@
  * "applies next session / gateway restart required" language is identical across
  * Skills and MCP, per the spec's "all lifecycle copy is consistent" criterion.
  *
- * Copy follows June conventions: sentence case, no em/en-dashes.
+ * Copy follows Company OS conventions: sentence case, no em/en-dashes.
  */
 
 /** When a mutation takes effect.
@@ -20,7 +20,7 @@
  * - `gateway-restart`: requires a Hermes gateway restart before it applies. */
 export type ApplicationTiming = "immediate" | "next-session" | "gateway-restart";
 
-/** The admin mutations whose timing June states explicitly. */
+/** The admin mutations whose timing Company OS states explicitly. */
 export type AdminMutation =
   | "skill.toggle"
   | "skill.editContent"

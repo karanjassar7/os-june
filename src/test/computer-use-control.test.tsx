@@ -68,7 +68,7 @@ afterEach(() => {
 });
 
 describe("ComputerUseControl", () => {
-  it("enables the June grant without prompting for macOS access", async () => {
+  it("enables the Company OS grant without prompting for macOS access", async () => {
     render(<ComputerUseControl onOpenModels={vi.fn()} onOpenBilling={vi.fn()} />);
     const toggle = await screen.findByRole("switch", { name: "Enable Computer use" });
 
@@ -98,10 +98,10 @@ describe("ComputerUseControl", () => {
     );
     render(<ComputerUseControl onOpenModels={vi.fn()} onOpenBilling={vi.fn()} />);
 
-    expect(await screen.findByText("Add June to macOS")).toBeInTheDocument();
+    expect(await screen.findByText("Add Company OS to macOS")).toBeInTheDocument();
     expect(
       screen.getByRole("button", {
-        name: "Drag June Computer Use Driver to the open System Settings list",
+        name: "Drag Company OS Computer Use Driver to the open System Settings list",
       }),
     ).toBeInTheDocument();
     expect(screen.getByText(/No Finder browsing needed/)).toBeInTheDocument();
@@ -155,7 +155,7 @@ describe("ComputerUseControl", () => {
         grantEnabled: false,
         driverAvailable: false,
         state: "rollout_disabled",
-        error: "Computer use is temporarily unavailable for this June or macOS version.",
+        error: "Computer use is temporarily unavailable for this Company OS or macOS version.",
       }),
     );
     render(<ComputerUseControl onOpenModels={vi.fn()} onOpenBilling={vi.fn()} />);
@@ -163,7 +163,7 @@ describe("ComputerUseControl", () => {
     expect(await screen.findByRole("switch", { name: "Enable Computer use" })).toBeDisabled();
     expect(screen.getAllByText("Temporarily unavailable")).toHaveLength(2);
     expect(
-      screen.getAllByText(/temporarily unavailable for this June or macOS version/),
+      screen.getAllByText(/temporarily unavailable for this Company OS or macOS version/),
     ).toHaveLength(1);
     expect(screen.queryByText("Bundled driver unavailable")).not.toBeInTheDocument();
   });

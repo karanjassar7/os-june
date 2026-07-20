@@ -29,7 +29,7 @@
  * the user is not misled. When a future Hermes adds the field, the add payload
  * is the place to wire it.
  *
- * Copy is sentence case, no em/en-dashes, per June conventions.
+ * Copy is sentence case, no em/en-dashes, per Company OS conventions.
  */
 
 import type { HermesAddMcpServerPayload, HermesAdminClient } from "./client";

@@ -69,7 +69,7 @@ describe("FundingNotice", () => {
     renderFundingNotice();
 
     expect(
-      screen.getByText("Your starter credits are used up. Upgrade to keep using June."),
+      screen.getByText("Your starter credits are used up. Upgrade to keep using Company OS."),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Upgrade to Pro" }));
@@ -100,7 +100,7 @@ describe("FundingNotice", () => {
     });
 
     expect(
-      screen.getByText("Your payment needs attention. Update billing to keep using June."),
+      screen.getByText("Your payment needs attention. Update billing to keep using Company OS."),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Manage billing" }));
@@ -131,7 +131,7 @@ describe("FundingNotice", () => {
     });
 
     expect(
-      screen.getByText("Your credit balance is below zero. Top up to keep using June."),
+      screen.getByText("Your credit balance is below zero. Top up to keep using Company OS."),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Top up credits" }));

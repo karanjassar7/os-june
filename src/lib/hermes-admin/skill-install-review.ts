@@ -3,7 +3,7 @@
  * Given a {@link HermesHubSkillResult} (and the install-time scan Hermes attaches
  * to it or to its install response), this decides:
  *
- * - the install verdict June acts on (trusted / caution / dangerous / unknown),
+ * - the install verdict Company OS acts on (trusted / caution / dangerous / unknown),
  *   combining the hub trust level, the direct-URL signal, and Hermes' scan;
  * - whether an install must route through the security review at all;
  * - whether a `force` override is even offered (a dangerous verdict NEVER is);
@@ -15,7 +15,7 @@
  *
  * Kept separate from the React dialog and the data hook so the trust model is
  * unit-testable without rendering. Copy is sentence case, no em/en-dashes, per
- * June conventions. This module NEVER talks to the network and NEVER decides to
+ * Company OS conventions. This module NEVER talks to the network and NEVER decides to
  * send `force` on its own; it only describes what the UI should require.
  */
 
@@ -74,7 +74,7 @@ const VERDICT_META: Readonly<Record<HermesSkillScanVerdict, VerdictMeta>> = Obje
     verdict: "dangerous",
     label: "Blocked",
     tone: "danger",
-    headline: "Hermes blocked this skill. It cannot be installed from June.",
+    headline: "Hermes blocked this skill. It cannot be installed from Company OS.",
     gate: "blocked",
   },
   unknown: {
@@ -92,7 +92,7 @@ export function verdictMeta(verdict: HermesSkillScanVerdict): VerdictMeta {
 }
 
 /**
- * Derives the verdict June acts on for a result, combining Hermes' scan (the
+ * Derives the verdict Company OS acts on for a result, combining Hermes' scan (the
  * authority when present) with the hub trust level and the direct-URL signal.
  *
  * Precedence:
@@ -123,7 +123,7 @@ export function requiresInstallReview(result: HermesHubSkillResult): boolean {
 
 /**
  * Whether a `force` override may be offered for this result. A `dangerous`
- * verdict is NEVER overridable from June, regardless of what the scan reports.
+ * verdict is NEVER overridable from Company OS, regardless of what the scan reports.
  * For other gated verdicts, an override is offered (Hermes can still refuse it
  * server-side); when the scan explicitly reports `overridable: false` we honor
  * that and do not offer one.

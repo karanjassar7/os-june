@@ -1,12 +1,12 @@
 /**
- * The data hook behind June's global MCP exposure-policy setting (spec 19). It
+ * The data hook behind Company OS's global MCP exposure-policy setting (spec 19). It
  * owns the read / set / refresh lifecycle of the single `mcp.exposure_policy`
  * config value for one {@link HermesAdminTarget}, driving the shared admin
  * foundation primitives:
  *
  * - {@link HermesAdminClient} `config.get()` to read the configured policy and
  *   `config.set()` to write the chosen one through Hermes' REST surface (so the
- *   jailed dashboard owns the config.yaml write — no June-side EPERM);
+ *   jailed dashboard owns the config.yaml write — no Company OS-side EPERM);
  * - {@link AdminStateCache} for the durable "applies next session" notification
  *   and the `configTree` invalidation bus;
  * - {@link GatewayLifecycle} for the honest apply-timing banner (a config write

@@ -21,7 +21,7 @@ function agreeingDocs(version: string): HermesUpgradeCheckDoc[] {
   return [
     {
       filename: pinNoteFilenameFor(version),
-      contents: `# Hermes upstream ${version}\n\nNew June pin: \`${version}\`\n`,
+      contents: `# Hermes upstream ${version}\n\nNew Company OS pin: \`${version}\`\n`,
     },
     {
       filename: CHECKLIST,
@@ -74,7 +74,7 @@ describe("checkHermesVersionAgreement — drift detection", () => {
       docs: [
         {
           filename: pinNoteFilenameFor(PIN), // old note still present
-          contents: `# Hermes upstream ${PIN}\n\nNew June pin: \`${PIN}\`\n`,
+          contents: `# Hermes upstream ${PIN}\n\nNew Company OS pin: \`${PIN}\`\n`,
         },
         {
           filename: CHECKLIST,
@@ -106,7 +106,7 @@ describe("checkHermesVersionAgreement — drift detection", () => {
       docs: [
         {
           filename: pinNoteFilenameFor(PIN),
-          contents: "# Hermes upstream vX.Y.Z\n\nNew June pin: `vX.Y.Z`\n",
+          contents: "# Hermes upstream vX.Y.Z\n\nNew Company OS pin: `vX.Y.Z`\n",
         },
         {
           filename: CHECKLIST,

@@ -1,6 +1,6 @@
 /**
  * Pure helpers + copy for the Team skill taps manager (admin surfaces spec 13).
- * A tap is a GitHub repository of reusable SKILL.md directories. June validates
+ * A tap is a GitHub repository of reusable SKILL.md directories. Company OS validates
  * the `owner/repo` and optional path BEFORE they ever reach the Rust bridge (which
  * validates them again as defense in depth), maps a tap to a trust badge, and
  * builds the upstream identifier the existing Skills Hub search/install flow uses
@@ -13,12 +13,12 @@ import type { HermesSkillTapDto } from "../tauri";
 /** The default path Hermes reads a tap's skills from when no override is set. */
 export const DEFAULT_TAP_PATH = "skills/";
 
-/** The org-friendly explainer the spec asks June to surface verbatim. Kept here
+/** The org-friendly explainer the spec asks Company OS to surface verbatim. Kept here
  * so the copy lives next to the validators it describes. */
 export const TAP_EXPLAINER =
   "A tap is a GitHub repository of reusable SKILL.md directories. Use taps for team runbooks, deployment procedures, and shared workflows.";
 
-/** A tap's trust badge. June marks a tap trusted ONLY when Hermes says so;
+/** A tap's trust badge. Company OS marks a tap trusted ONLY when Hermes says so;
  * everything else is community (review before installing). */
 export type TapTrustMeta = {
   level: "trusted" | "community";
@@ -121,7 +121,7 @@ export function tapPathLabel(tap: HermesSkillTapDto): string {
 /**
  * The Skills Hub `source` filter that scopes a search to one tap. The hub search
  * endpoint takes a `source` string; a tap's skills come from its GitHub repo, so
- * June scopes by the `owner/repo` identifier. The exact upstream source token is
+ * Company OS scopes by the `owner/repo` identifier. The exact upstream source token is
  * not pinned in the v2026.6.19 contract, so this returns the repo verbatim and
  * the controller also filters the returned set locally by identifier prefix as a
  * safety net (see `use-skill-taps`).
@@ -150,13 +150,13 @@ export function sortTaps(taps: HermesSkillTapDto[]): HermesSkillTapDto[] {
   return [...taps].sort((a, b) => a.repo.localeCompare(b.repo));
 }
 
-/** The env var name June configures for private taps / higher GitHub rate
+/** The env var name Company OS configures for private taps / higher GitHub rate
  * limits. Used to wire the secret-setup UI and to recognise a rate-limit /
  * auth error as a token problem. */
 export const TAP_GITHUB_TOKEN_ENV = "GITHUB_TOKEN";
 
 /** True when a tap CLI error message looks like a GitHub rate-limit or auth
- * failure, so June can steer the user to the GITHUB_TOKEN setup. Case-insensitive
+ * failure, so Company OS can steer the user to the GITHUB_TOKEN setup. Case-insensitive
  * substring match over the safe (already-redacted) message. */
 export function looksLikeGithubAuthError(message: string | null): boolean {
   if (!message) return false;

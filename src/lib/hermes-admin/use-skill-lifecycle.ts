@@ -1,5 +1,5 @@
 /**
- * The data hook + framework-free controller behind June's skill lifecycle
+ * The data hook + framework-free controller behind Company OS's skill lifecycle
  * actions (spec 08): check for updates, update one, update all eligible, audit
  * one, uninstall hub/official, delete local, and reset/restore a bundled skill.
  * It extends the SAME foundation primitives every admin surface shares — the
@@ -408,7 +408,7 @@ export class SkillLifecycleController {
     if (!isSafeSkillName(skill.name)) {
       this.setAction(skill.name, rowAction, {
         phase: "failed",
-        error: "This skill's name cannot be reset safely from June. Reset it in Hermes.",
+        error: "This skill's name cannot be reset safely from Company OS. Reset it in Hermes.",
       });
       return;
     }

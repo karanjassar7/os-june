@@ -1,5 +1,5 @@
 /**
- * The OAuth login controller behind June's MCP servers page (spec 17). It owns
+ * The OAuth login controller behind Company OS's MCP servers page (spec 17). It owns
  * the per-server sign-in lifecycle for OAuth-authenticated HTTP MCP servers,
  * layered on TOP of the MCP servers engine (spec 14) so it shares the SAME
  * foundation primitives:
@@ -132,7 +132,7 @@ export class McpOauthController {
     if (this.logins.get(server)?.phase === "signing-in") return;
     this.setLogin(server, { phase: "signing-in" });
 
-    // Present as June on the provider's consent screen: the runtime registers
+    // Present as Company OS on the provider's consent screen: the runtime registers
     // its OAuth client with `oauth.client_name` from the server's config
     // (default "Hermes Agent"), and a re-login re-registers, so writing the
     // name BEFORE the flow is enough. A user-set custom name is never
@@ -189,8 +189,8 @@ export class McpOauthController {
     if (this.logins.delete(server)) this.recompute();
   }
 
-  /** Writes `mcp_servers.<server>.oauth.client_name = "June"` when no client
-   * name is configured, so the provider's consent screen says June, not the
+  /** Writes `mcp_servers.<server>.oauth.client_name = "Company OS"` when no client
+   * name is configured, so the provider's consent screen says Company OS, not the
    * runtime's default. Read-check first so a custom name survives; silent on
    * any failure (cosmetic, and the sign-in must not be blocked by it). The
    * write goes through the scoped config path, so nothing else on the server
@@ -215,7 +215,7 @@ export class McpOauthController {
       if (typeof existing === "string" && existing.trim().length > 0) return;
       await this.engine.client.config.setValueAtSegments(
         ["mcp_servers", server, "oauth", "client_name"],
-        "June",
+        "Company OS",
       );
     } catch {
       // Cosmetic only: a failed read/write must never block the sign-in.

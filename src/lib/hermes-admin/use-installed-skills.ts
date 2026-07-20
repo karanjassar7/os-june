@@ -1,5 +1,5 @@
 /**
- * The data hook behind June's native installed Skills page (spec 03). It owns
+ * The data hook behind Company OS's native installed Skills page (spec 03). It owns
  * the load / toggle / refresh lifecycle for one {@link HermesAdminTarget},
  * driving the SAME foundation primitives every admin surface shares:
  *
@@ -59,7 +59,7 @@ export type InstalledSkillsState = {
   /** The skills as last loaded, with optimistic toggle state applied. Empty
    * array while loading or unavailable. */
   skills: HermesSkillInfo[];
-  /** The target's mode, so the page can show June's sandbox/full-mode context. */
+  /** The target's mode, so the page can show Company OS's sandbox/full-mode context. */
   mode?: HermesAdminMode;
   /** The profile this page is bound to, surfaced for explicit targeting. */
   profile?: string;
@@ -208,9 +208,9 @@ export class InstalledSkillsController {
   async toggle(name: string, enabled: boolean): Promise<void> {
     const current = this.skills.find((skill) => skill.name === name);
     if (!current) return;
-    // External skills are read-only in June; never attempt a write.
+    // External skills are read-only in Company OS; never attempt a write.
     if (current.readOnly) {
-      this.error = "This skill loads from an external directory and is read-only in June.";
+      this.error = "This skill loads from an external directory and is read-only in Company OS.";
       this.recompute();
       return;
     }

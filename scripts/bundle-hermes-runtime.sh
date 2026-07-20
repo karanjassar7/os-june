@@ -7,7 +7,7 @@
 #
 # Layout produced under .tauri-hermes/hermes/ (repo root):
 #   bin/hermes        architecture-selecting Hermes launcher
-#   bin/python3       architecture-selecting Python launcher used by June MCPs
+#   bin/python3       architecture-selecting Python launcher used by Company OS MCPs
 #   python/arm64/     arm64 standalone CPython
 #   python/x86_64/    x86_64 standalone CPython
 #   site-packages/arm64/ and site-packages/x86_64/
@@ -131,7 +131,7 @@ run_self_test() {
     run_for_arch "$arch" "$selftest/hermes/bin/python3" \
       "$root/scripts/hermes-approval-patch-smoke.py" \
       "$selftest/hermes/hermes-agent" \
-      || die "self-test failed: $arch June Hermes compatibility protocol"
+      || die "self-test failed: $arch Company OS Hermes compatibility protocol"
     HERMES_PLUGIN_ROOT="$selftest/hermes/hermes-agent/plugins" \
       run_for_arch "$arch" "$selftest/hermes/bin/python3" \
       -c "import os, sys; sys.path.insert(0, os.environ['HERMES_PLUGIN_ROOT']); from cron import jobs; assert '/hermes-agent/cron/jobs.py' in jobs.__file__.replace('\\\\', '/'), jobs.__file__" \
@@ -141,7 +141,7 @@ run_self_test() {
 
   /usr/bin/python3 "$root/src-tauri/src/hermes/apply_june_patches.py" \
     "$selftest/hermes/hermes-agent" --verify \
-    || die "self-test failed: June Hermes patch checksums do not match"
+    || die "self-test failed: Company OS Hermes patch checksums do not match"
   rm -rf "$selftest_root"
   trap - EXIT
 }
@@ -241,7 +241,7 @@ mv "$unpacked" "$out/hermes-agent"
 upstream_smoke="$work/hermes-agent-upstream-smoke"
 cp -R "$out/hermes-agent" "$upstream_smoke"
 
-# Apply June's sealed compatibility patch to the exact pinned sources. The
+# Apply Company OS's sealed compatibility patch to the exact pinned sources. The
 # patcher verifies each upstream and post-patch file hash and fails on drift.
 /usr/bin/python3 "$root/src-tauri/src/hermes/apply_june_patches.py" "$out/hermes-agent"
 /usr/bin/python3 "$root/scripts/hermes-approval-patch-smoke.py" \
@@ -292,7 +292,7 @@ fi
 # node_modules full of .bin symlinks — which the no-symlinks gate below
 # rejects. None of it is needed at runtime: the dashboard serves the
 # prebuilt web_dist, and the Node TUI is an interactive-terminal surface
-# June never launches.
+# Company OS never launches.
 rm -rf "$out/hermes-agent/node_modules" \
   "$out/hermes-agent/web/node_modules" \
   "$out/hermes-agent/ui-tui/node_modules"
@@ -407,13 +407,13 @@ machine="$(/usr/bin/uname -m)"
 case "$machine" in
   arm64|x86_64) ;;
   *)
-    printf 'June bundled Hermes does not support architecture: %s\n' "$machine" >&2
+    printf 'Company OS bundled Hermes does not support architecture: %s\n' "$machine" >&2
     exit 1
     ;;
 esac
 python="$here/python/$machine/current/bin/python3.11"
 if [ ! -x "$python" ]; then
-  printf 'June bundled Hermes is missing its %s Python runtime.\n' "$machine" >&2
+  printf 'Company OS bundled Hermes is missing its %s Python runtime.\n' "$machine" >&2
   exit 1
 fi
 exec "$python" "$@"
@@ -428,13 +428,13 @@ machine="$(/usr/bin/uname -m)"
 case "$machine" in
   arm64|x86_64) ;;
   *)
-    printf 'June bundled Hermes does not support architecture: %s\n' "$machine" >&2
+    printf 'Company OS bundled Hermes does not support architecture: %s\n' "$machine" >&2
     exit 1
     ;;
 esac
 python="$here/python/$machine/current/bin/python3.11"
 if [ ! -x "$python" ]; then
-  printf 'June bundled Hermes is missing its %s Python runtime.\n' "$machine" >&2
+  printf 'Company OS bundled Hermes is missing its %s Python runtime.\n' "$machine" >&2
   exit 1
 fi
 exec "$python" -m hermes_cli.main "$@"

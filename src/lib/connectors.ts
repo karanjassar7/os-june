@@ -6,7 +6,7 @@
  *
  * Kept separate from the React components and the Tauri bindings (mirroring
  * the hermes-admin/*-view.ts split) so all of it is unit-testable without a
- * Tauri runtime. Copy is sentence case, no em/en dashes, per June rules.
+ * Tauri runtime. Copy is sentence case, no em/en dashes, per Company OS rules.
  */
 
 import { IconBolt } from "central-icons/IconBolt";
@@ -199,8 +199,8 @@ const STATUS_LABELS: Readonly<
 const CONNECTED_BLURB = "This account is ready. Tokens stay in your Mac's Keychain.";
 
 const RECONNECT_BLURB: Readonly<Record<ConnectorProvider, string>> = Object.freeze({
-  google: "Google needs you to sign in again before June can use this account.",
-  linear: "Linear needs you to sign in again before June can use this workspace.",
+  google: "Google needs you to sign in again before Company OS can use this account.",
+  linear: "Linear needs you to sign in again before Company OS can use this workspace.",
 });
 
 export function accountStatusMeta(

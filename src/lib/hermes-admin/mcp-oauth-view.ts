@@ -18,7 +18,7 @@
  *   reach the UI, so a server that prints `Bearer <token>` or a `?token=` in its
  *   output can never leak it onto the screen.
  *
- * Copy is sentence case, no em/en-dashes, per June conventions.
+ * Copy is sentence case, no em/en-dashes, per Company OS conventions.
  */
 
 import { redactBodyPreview, redactUrl } from "./redact";
@@ -70,12 +70,12 @@ export function usesOauth(server: HermesMcpServerInfo): boolean {
 // OAuth status classification
 // ---------------------------------------------------------------------------
 
-/** The OAuth sign-in state June surfaces per server, covering every case the
+/** The OAuth sign-in state Company OS surfaces per server, covering every case the
  * spec calls out:
  * - `connected`: a usable token is present;
  * - `needs-sign-in`: no token yet (never authenticated);
  * - `expired`: a token existed but refresh failed / it lapsed, re-auth needed;
- * - `signing-in`: a browser authorization is in flight (June handed it off);
+ * - `signing-in`: a browser authorization is in flight (Company OS handed it off);
  * - `needs-client-credentials`: the provider does not support dynamic client
  *   registration, so it needs a pre-registered client id / secret before a
  *   sign-in can even start;
@@ -131,7 +131,7 @@ const STATE_META: Readonly<Record<McpOauthStatus, McpOauthStatusMeta>> = Object.
   "signing-in": {
     state: "signing-in",
     label: "Waiting for browser",
-    blurb: "Finish the sign-in in your browser. June is waiting for it to complete.",
+    blurb: "Finish the sign-in in your browser. Company OS is waiting for it to complete.",
     tone: "neutral",
     action: "none",
   },
@@ -198,7 +198,7 @@ export function oauthStateFor(server: HermesMcpServerInfo, signingIn = false): M
 /** The non-secret client-credential KEY names a server's config carries, for the
  * "client details" form. We read whether a client id / secret is CONFIGURED, and
  * the client id is a non-secret identifier we may show; the client SECRET is
- * never read into June (write-only), so this records presence only. */
+ * never read into Company OS (write-only), so this records presence only. */
 export type McpOauthClientConfig = {
   /** True when the provider requires a pre-registered client (no dynamic
    * registration), so a client id (and usually secret) must be supplied. */
@@ -270,7 +270,7 @@ export function safeOauthMessage(message: string | undefined): string | undefine
 }
 
 /** True for a syntactically valid http(s) authorization URL. The login bridge
- * extracts the auth URL and opens it in the OS browser; June also surfaces it so
+ * extracts the auth URL and opens it in the OS browser; Company OS also surfaces it so
  * the user can open it manually if the browser did not launch. The URL itself is
  * not a secret, but it is run through {@link redactUrl} before display so a
  * provider that puts a `token=` on the query cannot leak it. */

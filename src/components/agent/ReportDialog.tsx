@@ -249,7 +249,7 @@ export function ReportDialog({
       {sent ? (
         <>
           <p className="report-dialog-sent" role="status">
-            Your report was sent to the June team. Thank you for helping improve June.
+            Your report was sent to the Company OS team. Thank you for helping improve Company OS.
           </p>
           {skippedAttachmentNames.length ? (
             <p className="report-dialog-error" role="alert">

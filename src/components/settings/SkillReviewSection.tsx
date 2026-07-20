@@ -34,7 +34,7 @@ type SkillReviewSectionProps = {
 };
 
 /**
- * June's native agent-managed skill write review queue (admin surfaces spec 12).
+ * Company OS's native agent-managed skill write review queue (admin surfaces spec 12).
  * Surfaces the skill changes the agent proposes (writes / edits / deletes) so
  * the user can read the diff, see where each change came from, and approve or
  * reject it before it lands in procedural memory. Also exposes the
@@ -77,7 +77,7 @@ export function SkillReviewView({
         Pending skill changes
       </h2>
       <p className="settings-group-description">
-        Review the skill changes the agent proposes before they land. This is how June learns new
+        Review the skill changes the agent proposes before they land. This is how Company OS learns new
         procedures while keeping you in control.{" "}
         <ModeNote mode={state.mode ?? mode} profile={state.profile} show={!isUnavailable} />
       </p>
@@ -322,7 +322,7 @@ function WriteRow({
         {!approvable && !redacted ? (
           <p className="skill-review-unreadable">
             <IconWarningSign size={13} ariaHidden />
-            June could not fully read this change, so it cannot be approved here. Reject it, or
+            Company OS could not fully read this change, so it cannot be approved here. Reject it, or
             review it in Hermes.
           </p>
         ) : null}

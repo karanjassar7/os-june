@@ -28,11 +28,11 @@ type ExternalDirsSectionProps = {
 };
 
 /**
- * June's native External skill directories manager (spec 10). Lists the
+ * Company OS's native External skill directories manager (spec 10). Lists the
  * directories configured under `skills.external_dirs` for the targeted profile
  * and, for each, shows the raw + resolved path, exists/readable/writable status,
  * the discovered-skill count, whether a local skill shadows its skills, and the
- * standing fact that June treats external-directory skills as read-only. Lets a
+ * standing fact that Company OS treats external-directory skills as read-only. Lets a
  * user add/remove directories through a safe REST config write (the jailed
  * Hermes dashboard owns the config.yaml write).
  *
@@ -79,7 +79,7 @@ export function ExternalDirsView({
         title="External skill directories"
         blurb={
           <>
-            Shared folders Hermes scans for skills alongside your installed skills. June never edits
+            Shared folders Hermes scans for skills alongside your installed skills. Company OS never edits
             external skills; they are read only. Changes apply to new sessions.{" "}
             <ModeNote mode={state.mode ?? mode} profile={state.profile} show={!isUnavailable} />
           </>
@@ -239,7 +239,7 @@ function LifecycleBanner({ state }: { state: ExternalDirsState }) {
 }
 
 /** One directory row: raw + resolved paths, presence/writability/skill-count
- * status, shadowing explanation, the read-only-in-June note, and a remove
+ * status, shadowing explanation, the read-only-in-Company OS note, and a remove
  * action. */
 /** The last path segment, for the row's primary label; the full raw path stays
  * in the muted secondary slot and the expanded view. */

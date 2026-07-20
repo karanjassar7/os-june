@@ -3,7 +3,7 @@ import { JUNE_SPINNER_COLS, type JuneSpinnerSize, juneSpinnerGrid } from "../lib
 
 // The dot spinner, drawn rather than typeset: a full square grid of perfect
 // circles with a smooth highlight that climbs diagonally from the bottom-left.
-// June's stepped mark reveals bright as the crest traces it; field dots ripple
+// Company OS's stepped mark reveals bright as the crest traces it; field dots ripple
 // faintly. The grid and sweep order live in lib/june-spinner-grid, while the
 // bounded motion lives in styles/dot-spinner.css and rests as the mark under
 // prefers-reduced-motion. Each variant is a fixed-size, integer-px square rather

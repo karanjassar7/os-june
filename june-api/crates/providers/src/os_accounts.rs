@@ -9,7 +9,7 @@ use std::time::Duration;
 
 const ERR_INSUFFICIENT_CREDITS: i64 = 4301;
 // OS Accounts returns this when an idempotency key was already settled under
-// another action token. June API is stateless, so a client retry reacquires
+// another action token. Company OS API is stateless, so a client retry reacquires
 // a fresh token for the same logical operation. Treat that as an idempotent
 // replay so an already-charged operation returns its result instead of 502ing.
 const ERR_IDEMPOTENCY_KEY_COLLISION: i64 = 4001;
@@ -20,7 +20,7 @@ const CHARGE_RETRY_BACKOFF: Duration = Duration::from_millis(250);
 // The image hold TTL reserves `IMAGE_SETTLEMENT_TIMEOUT_MARGIN_SECS` for the
 // charge path after generation. If the worst-case charge budget (every retry
 // spending the full HTTP timeout plus backoff) outgrew that margin, a
-// max-length generation would settle against an expired hold: June pays the
+// max-length generation would settle against an expired hold: Company OS pays the
 // upstream and the user sees `metering_provider_failed`.
 const _: () = assert!(
     (CHARGE_RETRY_ATTEMPTS as u64) * crate::http::DEFAULT_TIMEOUT_SECS

@@ -387,7 +387,7 @@ pub fn run() {
             Ok(())
         })
         .build(context)
-        .expect("failed to build June")
+        .expect("failed to build Company OS")
         .run(|app, event| match event {
             tauri::RunEvent::Exit => {
                 dictation::stop_helper(app);

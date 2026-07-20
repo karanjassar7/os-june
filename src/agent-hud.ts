@@ -581,6 +581,10 @@ function rowSummary(entry: HudEntry) {
   if (
     normalizedSummary === normalizeText(entry.title) ||
     normalizedSummary === normalizeText(statusLabel(entry.status)) ||
+    normalizedSummary === "company os is working" ||
+    normalizedSummary === "starting company os" ||
+    normalizedSummary === "company os finished" ||
+    // BRANDING_LEGACY_COMPAT: sessions persisted by pre-rebrand builds.
     normalizedSummary === "june is working" ||
     normalizedSummary === "starting june" ||
     normalizedSummary === "june finished"
@@ -895,7 +899,7 @@ function appendStatusIcon(parent: HTMLElement, status: HudSessionStatus) {
   }
 }
 
-// The app-wide dot spinner that draws June's mark (see components/DotSpinner.tsx
+// The app-wide dot spinner that draws Company OS's mark (see components/DotSpinner.tsx
 // and lib/june-spinner-grid); this page has no React tree, so the same markup is
 // built by hand against the shared dot-spinner.css. Uses the sm (3×3) variant,
 // matching every inline usage.

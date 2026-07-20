@@ -45,7 +45,7 @@ type McpCatalogSectionProps = {
 };
 
 /**
- * June's native MCP catalog browser (spec 15). Lists the Nous-approved MCP
+ * Company OS's native MCP catalog browser (spec 15). Lists the Nous-approved MCP
  * catalog for the targeted profile, inspects an entry, and installs it (which
  * adds an MCP server to the inventory) through the typed `hermes-admin` client,
  * the shared cache (so a successful install refreshes the MCP servers page), and
@@ -531,7 +531,7 @@ function InspectDrawer({
 
           {local ? (
             <p className="skills-hub-drawer-note">
-              <IconShield size={13} ariaHidden /> This runs a local subprocess and inherits June and
+              <IconShield size={13} ariaHidden /> This runs a local subprocess and inherits Company OS and
               Hermes sandbox constraints.
             </p>
           ) : null}
@@ -553,7 +553,7 @@ function InspectDrawer({
 
           {needsAuthHandoff(entry) ? (
             <p className="skills-hub-drawer-note">
-              After install you sign in to finish connecting. June opens that flow in your browser.
+              After install you sign in to finish connecting. Company OS opens that flow in your browser.
             </p>
           ) : null}
 

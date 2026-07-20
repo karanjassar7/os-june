@@ -31,7 +31,7 @@ type McpDiagnosticsSectionProps = {
 };
 
 /**
- * June's native MCP diagnostics page (spec 18). It explains, per server and for
+ * Company OS's native MCP diagnostics page (spec 18). It explains, per server and for
  * the whole install, exactly why MCP-backed tools are or are not available to
  * the agent: enabled state, auth/token status, last test result, discovered
  * server-native tools (test-time discovery), the derived registered tool names,
@@ -251,7 +251,7 @@ function ExportButton({ state }: { state: McpDiagnosticsState }) {
 }
 
 /** The missing-tool reason-chain lookup. The user types a tool name (registered
- * `mcp_<server>_<tool>` or native) and June explains its availability. */
+ * `mcp_<server>_<tool>` or native) and Company OS explains its availability. */
 function ReasonChain({ state }: { state: McpDiagnosticsState }) {
   const reason = state.toolReason;
   return (
@@ -437,7 +437,7 @@ function IssueIcon({ tone }: { tone: "error" | "attention" | "neutral" }) {
 }
 
 /** Sentence-case rendering of resource/prompt availability, with unknown when
- * upstream is silent (June never guesses). */
+ * upstream is silent (Company OS never guesses). */
 function formatUtilities(resources: boolean | undefined, prompts: boolean | undefined): string {
   const resourceLabel =
     resources === undefined

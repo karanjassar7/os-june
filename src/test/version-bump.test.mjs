@@ -7,7 +7,7 @@ import {
 } from "../../scripts/bump-version.mjs";
 
 const files = {
-  tauriConf: '{\n  "productName": "June",\n  "version": "0.1.0"\n}\n',
+  tauriConf: '{\n  "productName": "Company OS",\n  "version": "0.1.0"\n}\n',
   cargoToml: '[package]\nname = "os-june"\nversion = "0.1.0"\n',
   packageJson: '{\n  "name": "os-june",\n  "version": "0.1.0"\n}\n',
 };

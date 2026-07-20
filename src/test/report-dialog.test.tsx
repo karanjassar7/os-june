@@ -136,7 +136,7 @@ describe("ReportDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Send report" }));
 
-    expect(await screen.findByText(/Your report was sent to the June team/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your report was sent to the Company OS team/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Description" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -213,7 +213,7 @@ describe("ReportDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Send report" }));
 
-    expect(await screen.findByText(/Your report was sent to the June team/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your report was sent to the Company OS team/)).toBeInTheDocument();
     expect(
       screen.getByText(
         /These files could not be attached to the report in Open Software and were sent by name only: huge.mov/,

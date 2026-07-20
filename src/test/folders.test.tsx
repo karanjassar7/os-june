@@ -78,7 +78,7 @@ describe("folders UI", () => {
       />,
     );
 
-    expect(screen.getByRole("img", { name: "June" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Company OS" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Meeting notes" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Folders" })).toBeNull();
     expect(screen.getByRole("button", { name: "Sessions" })).toBeInTheDocument();

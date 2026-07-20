@@ -3,7 +3,7 @@
  * surface (spec 16): the tool POLICY draft model (include/allowlist vs
  * exclude/blocklist, resource/prompt utility toggles, optional
  * supports_parallel_tool_calls, optional timeout/connect_timeout), the
- * include-over-exclude PRECEDENCE explanation, the "server exposes / June will
+ * include-over-exclude PRECEDENCE explanation, the "server exposes / Company OS will
  * expose / blocked-destructive" COMPARE counts, and the scoped config BLOCK the
  * write persists at `mcp_servers.<name>.tools`.
  *
@@ -26,7 +26,7 @@
  *   preserve every unrelated server field and unrelated config; the dotted path
  *   here is the one source of truth for that scope.
  *
- * Copy is sentence case, no em/en-dashes, per June conventions.
+ * Copy is sentence case, no em/en-dashes, per Company OS conventions.
  */
 
 import {
@@ -68,7 +68,7 @@ export type ToolFilterMode = "allowlist" | "blocklist" | "none";
 
 /** A tri-state utility toggle. `default` leaves the key unset so Hermes applies
  * its own default (and only registers the utility tools when the server reports
- * the capability); `on`/`off` force it. Kept tri-state so June never invents an
+ * the capability); `on`/`off` force it. Kept tri-state so Company OS never invents an
  * `on`/`off` where upstream is silent. */
 export type UtilityToggle = "default" | "on" | "off";
 
@@ -311,7 +311,7 @@ export function precedenceNote(draft: ToolPolicyDraft): PrecedenceNote {
 // Discovered tools (test-time) + compare counts.
 // ---------------------------------------------------------------------------
 
-/** The tools June knows a server exposes, with where they came from. Test-time
+/** The tools Company OS knows a server exposes, with where they came from. Test-time
  * discovery (a `/test` probe) is preferred over the stored list; either way the
  * source is labelled so the UI can say "from the last test". */
 export type DiscoveredTools = {
@@ -349,7 +349,7 @@ export type ToolPreview = {
   destructive: boolean;
 };
 
-/** The "Server exposes / June will expose / Blocked/destructive" comparison for
+/** The "Server exposes / Company OS will expose / Blocked/destructive" comparison for
  * a draft, plus the per-tool preview rows the selection list renders. */
 export type ToolComparison = {
   /** Total tools the server exposes (discovered). */
@@ -361,7 +361,7 @@ export type ToolComparison = {
   /** Tools whose names look destructive, among ALL exposed tools. */
   destructiveTotal: number;
   /** Destructive-looking tools that the draft BLOCKS (filtered out). The spec's
-   * "Blocked/destructive: K" counts the destructive tools June keeps away from
+   * "Blocked/destructive: K" counts the destructive tools Company OS keeps away from
    * the agent. */
   destructiveBlocked: number;
   /** Destructive-looking tools that the draft would still EXPOSE, so the UI can
@@ -430,7 +430,7 @@ export function compareToolPolicy(
 // Allowlist recommendation.
 // ---------------------------------------------------------------------------
 
-/** True when June should nudge the user toward an allowlist for this draft: the
+/** True when Company OS should nudge the user toward an allowlist for this draft: the
  * server exposes destructive-looking tools and the current draft is not already
  * an allowlist (deny-by-default is the safer posture for sensitive servers). */
 export function shouldRecommendAllowlist(comparison: ToolComparison): boolean {

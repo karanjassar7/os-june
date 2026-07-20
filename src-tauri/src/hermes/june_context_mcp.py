@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""MCP server exposing June notes, dictation context, and the June memory store.
+"""MCP server exposing Company OS notes, dictation context, and the Company OS memory store.
 
-The June app writes this script into the managed Hermes home and registers it
+The Company OS app writes this script into the managed Hermes home and registers it
 as the built-in `june_context` MCP server. Notes and dictation stay read-only;
-memory writes go through the June app's loopback provider proxy. The server
+memory writes go through the Company OS app's loopback provider proxy. The server
 intentionally depends only on the Python standard library so it can run inside
 the Hermes runtime venv without extra packaging.
 """
@@ -146,9 +146,9 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "search_meeting_notes",
         "description": (
-            "Search June meeting notes and saved note transcripts. Use this "
+            "Search Company OS meeting notes and saved note transcripts. Use this "
             "when the user asks about prior meetings, calls, recordings, notes, "
-            "or decisions captured by June."
+            "or decisions captured by Company OS."
         ),
         "inputSchema": {
             "type": "object",
@@ -169,7 +169,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "search_dictation_history",
         "description": (
-            "Search June dictation history. Use this when the user asks about "
+            "Search Company OS dictation history. Use this when the user asks about "
             "recent dictated text, pasted dictation, or hands-free writing."
         ),
         "inputSchema": {
@@ -191,7 +191,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_meeting_note",
         "description": (
-            "Fetch one June meeting note in full by its id. Use this when a "
+            "Fetch one Company OS meeting note in full by its id. Use this when a "
             "message references a specific note (for example an `@note:<id>` "
             "reference) or when a search result's snippet is not enough. Set "
             "include_transcript only when the note content alone cannot answer."
@@ -217,8 +217,8 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "save_memory",
         "description": (
-            "Save a durable fact, preference, or decision in June's memory "
-            "store. Pass the project id from the June project context when "
+            "Save a durable fact, preference, or decision in Company OS's memory "
+            "store. Pass the project id from the Company OS project context when "
             "the memory belongs to that project; otherwise omit it."
         ),
         "inputSchema": {
@@ -233,7 +233,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "list_memories",
         "description": (
-            "Recall durable facts, preferences, and decisions from June's "
+            "Recall durable facts, preferences, and decisions from Company OS's "
             "memory store. Pass the current project id to include that "
             "project's memories; global memories are included by default. "
             "Results are newest-first and paginated; use next_offset to "
@@ -258,7 +258,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "forget_memory",
         "description": (
             "Permanently forget one memory by id. Use this when the user asks "
-            "June to forget something previously saved."
+            "Company OS to forget something previously saved."
         ),
         "inputSchema": {
             "type": "object",
@@ -433,7 +433,7 @@ def search_meeting_notes(db_path: Path, arguments: dict[str, Any]) -> dict[str, 
     limit = bounded_limit(arguments.get("limit"))
 
     if not db_path.exists():
-        return {"query": query, "items": [], "message": "June notes database does not exist yet."}
+        return {"query": query, "items": [], "message": "Company OS notes database does not exist yet."}
 
     where = ""
     params: list[Any] = []
@@ -511,7 +511,7 @@ def get_meeting_note(db_path: Path, arguments: dict[str, Any]) -> dict[str, Any]
         return {
             "noteId": note_id,
             "found": False,
-            "message": "June notes database does not exist yet.",
+            "message": "Company OS notes database does not exist yet.",
         }
 
     sql = f"""
@@ -574,7 +574,7 @@ def search_dictation_history(db_path: Path, arguments: dict[str, Any]) -> dict[s
         return {
             "query": query,
             "items": [],
-            "message": "June notes database does not exist yet.",
+            "message": "Company OS notes database does not exist yet.",
         }
 
     # Honor the same 7-day retention window the app enforces when listing

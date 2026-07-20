@@ -3,7 +3,7 @@
 //! This is the ONLY place Google APIs are called: the provider proxy and the
 //! trigger daemon call these functions with an access token resolved through
 //! `connectors::google_access_token`. Calls go straight from the device to
-//! Google; June API is never in the connector data path.
+//! Google; Company OS API is never in the connector data path.
 //!
 //! Responses are parsed into compact summary structs (unknown fields
 //! tolerated) so agent context stays small. On a 401 this module returns the
@@ -1554,8 +1554,8 @@ mod tests {
                 }}
               ]
             }}"#,
-            b64url("<p>Hello <b>June</b></p>"),
-            b64url("Hello June, plain body."),
+            b64url("<p>Hello <b>Company OS</b></p>"),
+            b64url("Hello Company OS, plain body."),
             b64url("attached")
         );
         let wire: ThreadWire = serde_json::from_str(&fixture).expect("parse thread");
@@ -1564,7 +1564,7 @@ mod tests {
         assert_eq!(detail.messages.len(), 1);
         assert_eq!(
             detail.messages[0].body_text.as_deref(),
-            Some("Hello June, plain body.")
+            Some("Hello Company OS, plain body.")
         );
         assert!(!detail.messages[0].unread);
     }
@@ -1586,13 +1586,13 @@ mod tests {
                 }}
               ]
             }}"#,
-            b64url("<div>Hello&nbsp;<b>June</b> &amp; team</div>")
+            b64url("<div>Hello&nbsp;<b>Company OS</b> &amp; team</div>")
         );
         let wire: ThreadWire = serde_json::from_str(&fixture).expect("parse thread");
         let detail = thread_detail_from_wire(wire, true);
         assert_eq!(
             detail.messages[0].body_text.as_deref(),
-            Some("Hello June & team")
+            Some("Hello Company OS & team")
         );
     }
 

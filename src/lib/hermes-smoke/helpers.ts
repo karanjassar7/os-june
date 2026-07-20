@@ -1,7 +1,7 @@
 /**
  * Pure, dependency-free helpers for the release-gate Hermes smoke test
  * (`scripts/hermes-smoke.ts`). They are extracted from the launch/connect path
- * so the wire details June relies on can be unit-tested in `src/test/` without a
+ * so the wire details Company OS relies on can be unit-tested in `src/test/` without a
  * live runtime, keeping `pnpm test` green and the smoke script thin.
  *
  * Every helper here mirrors a concrete piece of `src-tauri/src/hermes_bridge.rs`
@@ -23,7 +23,7 @@ export const HERMES_TOKEN_LENGTH = 43;
 const TOKEN_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
 /**
- * A 43-character alphanumeric token, matching `random_token()`. June sets it on
+ * A 43-character alphanumeric token, matching `random_token()`. Company OS sets it on
  * `HERMES_DASHBOARD_SESSION_TOKEN` and carries it in the ws-url query and the
  * `Authorization: Bearer` readiness header, so the smoke test must mint one the
  * same shape. Uses `crypto.getRandomValues` when present (browsers / Node 19+)
@@ -48,7 +48,7 @@ export function generateSessionToken(length = HERMES_TOKEN_LENGTH): string {
 }
 
 /**
- * The JSON-RPC WebSocket URL June connects to. Mirrors the `ws_url` built in
+ * The JSON-RPC WebSocket URL Company OS connects to. Mirrors the `ws_url` built in
  * `start_hermes_bridge_inner`: `ws://{host}:{port}/api/ws?token={encoded}`,
  * where the token is percent-encoded (Rust `urlencoding::encode`).
  */

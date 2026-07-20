@@ -1,6 +1,6 @@
 /**
  * Hermes admin — the typed, profile/mode-aware REST client and state lifecycle
- * every June-native admin surface imports. It is the admin analogue of
+ * every Company OS-native admin surface imports. It is the admin analogue of
  * `../hermes-control-plane` (which owns the live JSON-RPC event/command stream);
  * this module owns the dashboard REST surface: Skills, Toolsets, Skills Hub, MCP
  * servers, MCP catalog, gateway lifecycle, env writes, background action status,

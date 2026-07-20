@@ -48,7 +48,7 @@ function applyStatus(status: RecordingStatusDto) {
     pill.dataset.state = paused ? "paused" : "recording";
     pill.setAttribute(
       "aria-label",
-      paused ? "Paused. Click to open June" : "Recording. Click to open June",
+      paused ? "Paused. Click to open Company OS" : "Recording. Click to open Company OS",
     );
   }
 
@@ -110,7 +110,7 @@ function reopenJune() {
 }
 
 // One surface, two gestures: a press that moves past a small threshold drags
-// the window; a press that stays put is a click → reopen June. Handlers live
+// the window; a press that stays put is a click → reopen Company OS. Handlers live
 // on the document, not the pill: the native quarter-turn rotates pixels but
 // not DOM hit-testing, so when the pill stands vertical a click on it lands in
 // the DOM's gutter. The window is barely bigger than the pill, so document-

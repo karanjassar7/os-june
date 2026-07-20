@@ -76,7 +76,7 @@ export function StyleguideApp() {
       <header className="sg-topbar">
         <h1 className="sg-topbar-title">
           <JuneMark />
-          <span>June</span>
+          <span>Company OS</span>
           <span className="sg-topbar-title-divider" aria-hidden>
             |
           </span>

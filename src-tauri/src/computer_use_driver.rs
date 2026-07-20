@@ -1,8 +1,8 @@
 //! Authenticated, narrow Computer use helper.
 //!
 //! This binary links the pinned upstream macOS implementation, but it does
-//! not expose upstream's CLI or complete MCP registry. June starts it over a
-//! private local socket and authenticates both June's peer process and a fresh
+//! not expose upstream's CLI or complete MCP registry. Company OS starts it over a
+//! private local socket and authenticates both Company OS's peer process and a fresh
 //! in-memory capability. LaunchServices owns the helper process so macOS TCC
 //! grants belong to this bundle, while direct launches still provide no
 //! desktop-control surface.
@@ -88,9 +88,9 @@ async fn main() {
         [mode] if mode == "mcp" && parent_is_june() => serve_stdio().await,
         [mode] if mode == "mcp-daemon" => serve_daemon().await,
         [mode] if mode == "mcp" => Err(anyhow::anyhow!(
-            "the helper must be launched directly by June"
+            "the helper must be launched directly by Company OS"
         )),
-        _ => Err(anyhow::anyhow!("This helper is private to June.")),
+        _ => Err(anyhow::anyhow!("This helper is private to Company OS.")),
     };
     if let Err(error) = result {
         eprintln!("Computer use helper stopped: {error}");
@@ -113,9 +113,9 @@ async fn serve_stdio() -> anyhow::Result<()> {
 async fn serve_daemon() -> anyhow::Result<()> {
     let socket_path = std::env::var("JUNE_COMPUTER_USE_SOCKET")
         .map(PathBuf::from)
-        .map_err(|_| anyhow::anyhow!("the private June socket is missing"))?;
+        .map_err(|_| anyhow::anyhow!("the private Company OS socket is missing"))?;
     if !socket_path.is_absolute() {
-        anyhow::bail!("the private June socket must be absolute");
+        anyhow::bail!("the private Company OS socket must be absolute");
     }
     let listener = UnixListener::bind(&socket_path)?;
     #[cfg(unix)]
@@ -126,13 +126,13 @@ async fn serve_daemon() -> anyhow::Result<()> {
     request_startup_permission();
     let (stream, _) = tokio::time::timeout(std::time::Duration::from_secs(15), listener.accept())
         .await
-        .map_err(|_| anyhow::anyhow!("June did not connect to the private helper"))??;
+        .map_err(|_| anyhow::anyhow!("Company OS did not connect to the private helper"))??;
     let peer_pid = stream
         .peer_cred()?
         .pid()
-        .ok_or_else(|| anyhow::anyhow!("the private June peer has no process identity"))?;
+        .ok_or_else(|| anyhow::anyhow!("the private Company OS peer has no process identity"))?;
     if !process_is_june(peer_pid) {
-        anyhow::bail!("the private helper accepts only June");
+        anyhow::bail!("the private helper accepts only Company OS");
     }
     let (reader, writer) = stream.into_split();
     let result = serve(reader, writer).await;
@@ -234,31 +234,31 @@ where
                     authenticated = true;
                     let mut result = initialize_result();
                     result["serverInfo"] = json!({
-                        "name": "June Computer Use Driver",
+                        "name": "Company OS Computer Use Driver",
                         "version": UPSTREAM_VERSION,
                     });
                     result["instructions"] = Value::String(
-                        "Private June helper. Desktop actions require June's Rust policy broker."
+                        "Private Company OS helper. Desktop actions require Company OS's Rust policy broker."
                             .to_string(),
                     );
                     Response::ok(id, result)
                 } else {
-                    let response = Response::error(id, -32001, "June capability required.");
+                    let response = Response::error(id, -32001, "Company OS capability required.");
                     write_response(&mut stdout, response).await?;
                     break;
                 }
             }
-            _ if !authenticated => Response::error(id, -32001, "June capability required."),
+            _ if !authenticated => Response::error(id, -32001, "Company OS capability required."),
             "tools/list" => Response::ok(id, allowed_tool_list(&registry, &allowed)),
             "tools/call" => match request.tool_call() {
                 Err(error) => Response::error(id, -32602, format!("Invalid params: {error}")),
                 Ok(call) if !allowed.contains(call.name.as_str()) => {
-                    Response::error(id, -32601, "That driver tool is not available to June.")
+                    Response::error(id, -32601, "That driver tool is not available to Company OS.")
                 }
                 Ok(call) if !arguments_are_narrow(&call.name, &call.args) => Response::error(
                     id,
                     -32602,
-                    "The driver request contains fields outside June's contract.",
+                    "The driver request contains fields outside Company OS's contract.",
                 ),
                 Ok(call) if call.name == "check_permissions" => {
                     Response::ok(id, permission_result())
@@ -297,7 +297,7 @@ fn process_is_june(pid: libc::pid_t) -> bool {
         return false;
     };
 
-    // Packaged build: the helper is nested under the signed outer June.app.
+    // Packaged build: the helper is nested under the signed outer Company OS.app.
     // Require its direct parent to be that exact outer bundle executable.
     let app_ancestors: Vec<PathBuf> = helper_path
         .ancestors()
@@ -310,18 +310,25 @@ fn process_is_june(pid: libc::pid_t) -> bool {
     if let (Some(helper_app), Some(outer_app)) = (app_ancestors.first(), app_ancestors.get(1)) {
         return same_file(
             &process_path,
-            &outer_app.join("Contents").join("MacOS").join("June"),
+            &packaged_host_executable_path(outer_app),
         ) && packaged_signatures_match(outer_app, helper_app);
     }
 
     // Development builds are not nested yet. Accept only the Cargo binary or
-    // the byte-identical `June` launcher materialized by the Tauri dev runner,
+    // the byte-identical `Company OS` launcher materialized by the Tauri dev runner,
     // both inside this checkout's Cargo target tree.
     cfg!(debug_assertions)
         && development_process_path_is_june(
             &process_path,
             &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target"),
         )
+}
+
+#[cfg(target_os = "macos")]
+fn packaged_host_executable_path(outer_app: &std::path::Path) -> PathBuf {
+    // BRANDING_LEGACY_COMPAT: Tauri's CFBundleExecutable remains the stable
+    // `os-june` binary name while the product and display name are Company OS.
+    outer_app.join("Contents").join("MacOS").join("os-june")
 }
 
 #[cfg(target_os = "macos")]
@@ -354,7 +361,7 @@ fn development_process_path_is_june(
 
 #[cfg(target_os = "macos")]
 fn development_launcher_name_is_allowed(name: &std::ffi::OsStr) -> bool {
-    if name == "June" {
+    if name == "Company OS" {
         return true;
     }
     let Some(name) = name.to_str() else {
@@ -369,7 +376,7 @@ fn development_launcher_name_is_allowed(name: &std::ffi::OsStr) -> bool {
     let Some(issue_number) = issue.strip_prefix("JUN-") else {
         return false;
     };
-    product == "June"
+    product == "Company OS"
         && !issue_number.is_empty()
         && issue_number.bytes().all(|byte| byte.is_ascii_digit())
         && matches!(harness, "Codex" | "Claude")
@@ -536,7 +543,7 @@ fn launch_app_tool_definition() -> Value {
 fn join_current_stage_tool_definition() -> Value {
     json!({
         "name": "join_current_stage",
-        "description": "Raise one authorized app window inside June's current Stage Manager group without following it to another Space.",
+        "description": "Raise one authorized app window inside Company OS's current Stage Manager group without following it to another Space.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -771,25 +778,33 @@ mod tests {
             target,
         ));
         assert!(!development_process_path_is_june(
-            std::path::Path::new("/tmp/target/debug/June"),
+            std::path::Path::new("/tmp/target/debug/Company OS"),
             target,
         ));
 
         assert!(development_launcher_name_is_allowed(std::ffi::OsStr::new(
-            "June"
+            "Company OS"
         )));
         assert!(development_launcher_name_is_allowed(std::ffi::OsStr::new(
-            "June JUN-278 Codex"
+            "Company OS JUN-278 Codex"
         )));
         assert!(development_launcher_name_is_allowed(std::ffi::OsStr::new(
-            "June JUN-00278 Claude"
+            "Company OS JUN-00278 Claude"
         )));
         assert!(!development_launcher_name_is_allowed(std::ffi::OsStr::new(
-            "June JUN-278 Unknown"
+            "Company OS JUN-278 Unknown"
         )));
         assert!(!development_launcher_name_is_allowed(std::ffi::OsStr::new(
-            "June JUN-two Codex"
+            "Company OS JUN-two Codex"
         )));
+    }
+
+    #[test]
+    fn packaged_peer_uses_the_retained_compatibility_executable_name() {
+        assert_eq!(
+            packaged_host_executable_path(std::path::Path::new("/Applications/Company OS.app")),
+            std::path::Path::new("/Applications/Company OS.app/Contents/MacOS/os-june")
+        );
     }
 
     #[test]
@@ -800,12 +815,12 @@ mod tests {
         std::fs::create_dir_all(&profile).expect("debug profile");
         let cargo_binary = profile.join("os-june");
         std::fs::write(&cargo_binary, b"june development binary").expect("cargo binary");
-        let launcher = profile.join("June JUN-278 Codex");
+        let launcher = profile.join("Company OS JUN-278 Codex");
         std::fs::hard_link(&cargo_binary, &launcher).expect("Tauri launcher");
 
         assert!(development_process_path_is_june(&launcher, &target));
 
-        let copied_lookalike = profile.join("June JUN-279 Codex");
+        let copied_lookalike = profile.join("Company OS JUN-279 Codex");
         std::fs::copy(&cargo_binary, &copied_lookalike).expect("copied lookalike");
         assert!(!development_process_path_is_june(
             &copied_lookalike,

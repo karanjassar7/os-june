@@ -26,7 +26,7 @@ import { Switch } from "../ui/Switch";
  * discovery, labelled), lets the user choose an allowlist or blocklist (with
  * INCLUDE-WINS precedence made explicit), toggle the resource / prompt utility
  * tools, set parallel-tool-calls and timeouts, and previews the effect with the
- * "Server exposes / June will expose / Blocked/destructive" compare counts.
+ * "Server exposes / Company OS will expose / Blocked/destructive" compare counts.
  *
  * Destructive-looking tools are highlighted for review (reusing spec 19's
  * detector). Saving writes ONLY the scoped `mcp_servers.<name>.tools` block, so
@@ -312,7 +312,7 @@ function McpToolsForm({
   );
 }
 
-/** The "Server exposes / June will expose / Blocked/destructive" compare. */
+/** The "Server exposes / Company OS will expose / Blocked/destructive" compare. */
 function CompareCounts({ comparison }: { comparison: ReturnType<typeof compareToolPolicy> }) {
   return (
     <dl className="mcp-tools-compare" aria-label="Tool exposure summary">
@@ -321,7 +321,7 @@ function CompareCounts({ comparison }: { comparison: ReturnType<typeof compareTo
         <dd>{comparison.exposed} tools</dd>
       </div>
       <div className="mcp-tools-compare-item" data-tone="ok">
-        <dt>June will expose to agent</dt>
+        <dt>Company OS will expose to agent</dt>
         <dd>{comparison.willExpose} tools</dd>
       </div>
       <div

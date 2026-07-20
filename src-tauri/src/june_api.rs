@@ -1,4 +1,4 @@
-//! June API client. The Tauri side calls the backend for metered remote
+//! Company OS API client. The Tauri side calls the backend for metered remote
 //! actions. When the user explicitly selects a local model, text generation
 //! uses their own OpenAI-compatible endpoint directly (bring your own
 //! inference; any http/https host, optional bearer api key).
@@ -31,7 +31,7 @@ const DEFAULT_SHARE_BASE_URL: &str = "https://june.link";
 // word loss) and the formal style sometimes skips contraction expansion. No
 // other catalog model beats it: everything smarter benchmarked 2-20x slower.
 const DEFAULT_DICTATION_CLEANUP_MODEL: &str = "nvidia-nemotron-3-nano-30b-a3b";
-// Mirrors June API's authoritative 600-second request deadline.
+// Mirrors Company OS API's authoritative 600-second request deadline.
 const HTTP_TIMEOUT: Duration = Duration::from_secs(600);
 // Adds 300 seconds of client-only grace around that server deadline for a
 // large request-body transfer and the terminal SSE event. This is not a
@@ -40,13 +40,13 @@ const ISSUE_REPORT_MULTIPART_TIMEOUT: Duration = Duration::from_secs(900);
 const AGENT_HTTP_TIMEOUT: Duration = Duration::from_secs(600);
 const AGENT_PROXY_MAX_MESSAGES: usize = 64;
 const AGENT_PROXY_MAX_INSTRUCTION_MESSAGES: usize = 4;
-// Mirrors the public June API validation cap. Hermes may request a larger
+// Mirrors the public Company OS API validation cap. Hermes may request a larger
 // per-call output budget than the backend accepts, which otherwise trips a
 // validation error that it misclassifies as prompt context overflow.
 const AGENT_PROXY_MAX_OUTPUT_TOKENS: u64 = 32_768;
 /// Internal Hermes model id used to carry a per-run Auto preference through
-/// session-scoped `config.set`. June's on-device provider proxy rewrites it
-/// before forwarding, so June API never sees this implementation detail.
+/// session-scoped `config.set`. Company OS's on-device provider proxy rewrites it
+/// before forwarding, so Company OS API never sees this implementation detail.
 const AGENT_RUN_AUTO_MODEL_PREFIX: &str = "__june_auto_generation__:";
 /// Internal Hermes model id that preserves an explicitly remote selection
 /// even when a configured local endpoint exposes the same raw model id.
@@ -56,7 +56,7 @@ const AGENT_RUN_REMOTE_MODEL_PREFIX: &str = "__june_remote_generation__:";
 const LOCAL_GENERATION_OPTION_ID_PREFIX: &str = "__june_local_generation__:";
 const AGENT_TITLE_MAX_CHARS: usize = 48;
 const VENICE_API_KEY_HEADER: &str = "x-venice-api-key";
-// Every June API request carries the real shipped app version so the server
+// Every Company OS API request carries the real shipped app version so the server
 // can segment logs and metrics by client version and, if ever needed, gate
 // releases that predate a wire change. Older stable builds keep calling the
 // production API long after main moves on; this header is how the server
@@ -71,7 +71,7 @@ const INVALID_JUNE_RESPONSE_MESSAGE: &str = "The processing service returned an 
 const IMAGE_REQUEST_MAX_ATTEMPTS: usize = 3;
 const IMAGE_REQUEST_RETRY_DELAY: Duration = Duration::from_millis(250);
 // Keep equal to june-config DEFAULT_VIDEO_MAX_RESPONSE_BYTES. The desktop
-// cannot read june-config, and the VPS download_url path bypasses June API.
+// cannot read june-config, and the VPS download_url path bypasses Company OS API.
 const JUNE_VIDEO_MAX_RESPONSE_BYTES: u64 = 100 * 1024 * 1024;
 // Mirrors june-api::validation::MAX_ID_CHARS. Internal operation IDs may carry
 // durable span and fingerprint detail that is useful locally but too large for
@@ -510,7 +510,7 @@ pub async fn share_delete(share_id: &str) -> Result<(), AppError> {
     delete_expect_success(&format!("/v1/shares/{share_id}")).await
 }
 
-/// One generated image from the June API `/v1/image/generate` endpoint. The
+/// One generated image from the Company OS API `/v1/image/generate` endpoint. The
 /// bytes arrive base64-encoded so the frontend can wrap them in a data URL for
 /// the existing inline image display path.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -625,9 +625,9 @@ enum VideoStatusApiDto {
     },
 }
 
-/// Forwards a prompt to June API image generation with the user's access token.
+/// Forwards a prompt to Company OS API image generation with the user's access token.
 /// `safe_mode` carries the on-device setting (blur adult content); `None` leaves
-/// it unset so June API applies its own default.
+/// it unset so Company OS API applies its own default.
 pub async fn generate_image(
     prompt: String,
     model: String,
@@ -648,8 +648,8 @@ pub async fn generate_image(
     .await
 }
 
-/// Edits an existing image through June API. The edit model is optional; when it
-/// is absent June API uses its default image-edit model, matching the MCP tool.
+/// Edits an existing image through Company OS API. The edit model is optional; when it
+/// is absent Company OS API uses its default image-edit model, matching the MCP tool.
 pub async fn edit_image(
     image: String,
     prompt: String,
@@ -762,7 +762,7 @@ async fn video_status_from_response(
             let url = download_url.ok_or_else(|| {
                 AppError::new(
                     "video_download_missing",
-                    "June returned a completed video without downloadable media.",
+                    "Company OS returned a completed video without downloadable media.",
                 )
             })?;
             let bytes = download_video_bytes(&url).await?;
@@ -853,7 +853,7 @@ fn reject_oversized_video_bytes(size_bytes: u64) -> Result<(), AppError> {
 fn video_too_large_error() -> AppError {
     AppError::new(
         "video_too_large",
-        "The generated video is too large for June to retrieve.",
+        "The generated video is too large for Company OS to retrieve.",
     )
 }
 
@@ -1091,7 +1091,7 @@ fn inject_local_safety_context(object: &mut serde_json::Map<String, serde_json::
     );
 }
 
-/// A buffered June API response forwarded verbatim to the local web MCP.
+/// A buffered Company OS API response forwarded verbatim to the local web MCP.
 pub struct WebProxyResponse {
     pub status: u16,
     pub content_type: String,
@@ -1099,7 +1099,7 @@ pub struct WebProxyResponse {
 }
 
 /// Forwards a web tool request (`/v1/web/search` or `/v1/web/fetch`) to the
-/// June API with the user's access token, returning the raw response so the
+/// Company OS API with the user's access token, returning the raw response so the
 /// caller can pass the `ApiResponse` envelope straight through. The access
 /// token never leaves this process; the MCP only ever talks to the loopback
 /// proxy.
@@ -1127,7 +1127,7 @@ pub async fn forward_web_request(
 }
 
 /// Forwards an image tool request (`/v1/image/generate` or `/v1/image/edit`) to
-/// the June API with the user's access token, returning the raw response so the
+/// the Company OS API with the user's access token, returning the raw response so the
 /// loopback proxy can pass the metered envelope straight through to the local
 /// image MCP. Same token-injection guarantee as the web proxy path: the access
 /// token never leaves this process.
@@ -1138,8 +1138,8 @@ pub async fn forward_image_request(
     forward_web_request(path, body).await
 }
 
-/// Forwards a video tool request to June API with the user's token. Video is
-/// June-key-only in the first cut, so this path deliberately never forwards a
+/// Forwards a video tool request to Company OS API with the user's token. Video is
+/// Company OS-key-only in the first cut, so this path deliberately never forwards a
 /// locally configured Venice inference key.
 pub async fn forward_video_request(
     path: &str,
@@ -1256,7 +1256,7 @@ fn decode_tagged_model(model: &str, prefix: &str) -> Option<String> {
 }
 
 /// Resolve provider provenance before normalization removes internal tags.
-/// New June sessions are always tagged. The raw-id comparison remains only
+/// New Company OS sessions are always tagged. The raw-id comparison remains only
 /// for sessions created by older app versions, where provenance was not
 /// persisted and a configured local match is the safest compatibility choice.
 fn agent_generation_route(
@@ -1620,7 +1620,7 @@ pub async fn submit_issue_report(
     let body = first_response.text().await.map_err(network_error)?;
 
     if issue_report_needs_names_only_retry(status, &body) {
-        // Older June API deployments and a lower production ingress limit can
+        // Older Company OS API deployments and a lower production ingress limit can
         // reject a body containing files. Rebuild the form once without file
         // parts so the issue report is still delivered with attachment names.
         let mut omitted_names = request.attachment_names.clone();
@@ -1652,7 +1652,7 @@ fn issue_report_form(
         .text("description", request.description.trim().to_string())
         .text("appVersion", app_version.to_string())
         .text("platform", std::env::consts::OS)
-        // Keep-alive comments prevent ingress idle timeouts while June API
+        // Keep-alive comments prevent ingress idle timeouts while Company OS API
         // forwards platform-sized files to Open Software.
         .text("stream", "true");
     if let Some(category) = request
@@ -1741,8 +1741,8 @@ struct IssueAttachmentParts {
 ///
 /// Metadata is checked before a file is opened for streaming so an unreadable,
 /// empty, or over-budget file does not block the report or allocate its entire
-/// contents. The cumulative byte budget mirrors June API's single-request
-/// attachment allowance and prevents the desktop from building a form June API
+/// contents. The cumulative byte budget mirrors Company OS API's single-request
+/// attachment allowance and prevents the desktop from building a form Company OS API
 /// must reject. Every skipped file remains represented by its `attachmentName`.
 async fn issue_attachment_parts(paths: &[String]) -> Result<IssueAttachmentParts, AppError> {
     let mut parts = Vec::new();
@@ -1899,7 +1899,7 @@ pub fn verify_url() -> String {
 
 /// Origin that share links point at (`{origin}/s/{share_id}#…`). Production
 /// uses the short branded hostname; local and staging builds stay on their
-/// configured June API origin so they never depend on production.
+/// configured Company OS API origin so they never depend on production.
 pub fn share_base_url() -> String {
     share_base_url_for_api(&june_api_url())
 }
@@ -2129,8 +2129,8 @@ fn clean_agent_session_title(value: &str) -> Option<String> {
         "I need to ",
         "I'd like you to ",
         "I'd like to ",
-        "Ask June to ",
-        "Have June ",
+        "Ask Company OS to ",
+        "Have Company OS ",
     ];
     loop {
         let mut changed = false;
@@ -2312,7 +2312,7 @@ where
 
 /// Sends an authenticated DELETE and accepts any success envelope, with or
 /// without a `data` payload. Failure envelopes map through the same error
-/// handling as every other June API call.
+/// handling as every other Company OS API call.
 async fn delete_expect_success(path: &str) -> Result<(), AppError> {
     let response = authed_send(path, false, |client, url, token| {
         client.delete(url).bearer_auth(token)
@@ -2559,7 +2559,7 @@ where
             Err(error) => return Err(error),
         }
     }
-    Err(AppError::new("june_request_failed", "Couldn't reach June."))
+    Err(AppError::new("june_request_failed", "Couldn't reach Company OS."))
 }
 
 fn image_retryable_status(status: reqwest::StatusCode) -> bool {
@@ -2664,7 +2664,7 @@ where
     if envelope.success {
         return envelope
             .data
-            .ok_or_else(|| AppError::new("empty_response", "June returned no data."));
+            .ok_or_else(|| AppError::new("empty_response", "Company OS returned no data."));
     }
     if envelope.error_code == Some(ERR_TOKEN_EXPIRED) || status == reqwest::StatusCode::UNAUTHORIZED
     {
@@ -2679,7 +2679,7 @@ where
     if envelope.message.as_deref() == Some("venice_api_key_invalid") {
         return Err(AppError::new(
             "venice_api_key_invalid",
-            "June could not use your saved Venice API key. If June just updated, try again later. Otherwise, open Settings and replace the key.",
+            "Company OS could not use your saved Venice API key. If Company OS just updated, try again later. Otherwise, open Settings and replace the key.",
         ));
     }
     if envelope.message.as_deref() == Some("venice_api_key_model_unavailable") {
@@ -2699,7 +2699,7 @@ where
         "june_request_failed",
         envelope
             .message
-            .unwrap_or_else(|| "Couldn't reach June.".to_string()),
+            .unwrap_or_else(|| "Couldn't reach Company OS.".to_string()),
     );
     if let Some(retry_after_ms) = retry_after_ms {
         error.details = Some(serde_json::json!({ "retryAfterMs": retry_after_ms }));
@@ -2799,8 +2799,8 @@ fn app_version_headers() -> reqwest::header::HeaderMap {
 }
 
 /// For user-configured local/BYO inference endpoints. Same transport
-/// settings as the agent client, but without the June-only version header;
-/// that header is a June API contract, not something to send to whatever
+/// settings as the agent client, but without the Company OS-only version header;
+/// that header is a Company OS API contract, not something to send to whatever
 /// host the user pointed their local model at.
 fn local_http_client() -> &'static reqwest::Client {
     LOCAL_HTTP_CLIENT.get_or_init(|| {
@@ -2815,7 +2815,7 @@ fn local_http_client() -> &'static reqwest::Client {
     })
 }
 
-// June API requires a non-empty `title` on transcribe and generate calls
+// Company OS API requires a non-empty `title` on transcribe and generate calls
 // (server enforces with error_code 2001). Untitled-note recordings are a
 // valid product state — the generation step usually returns a
 // title_suggestion that replaces this placeholder — so we send a generic
@@ -3555,8 +3555,8 @@ data: \"data\":{\"content\":\"Joined\",\"titleSuggestion\":null,\"provider\":\"v
             None
         );
         assert_eq!(clean_agent_session_title("Would/you clarify"), None);
-        assert_eq!(clean_agent_session_title("Can June access the note"), None);
-        assert_eq!(clean_agent_session_title("Will June rename this"), None);
+        assert_eq!(clean_agent_session_title("Can Company OS access the note"), None);
+        assert_eq!(clean_agent_session_title("Will Company OS rename this"), None);
         assert_eq!(
             clean_agent_session_title("Which email service should I use"),
             None
@@ -3614,8 +3614,8 @@ data: \"data\":{\"content\":\"Joined\",\"titleSuggestion\":null,\"provider\":\"v
             Some("Open GarageBand")
         );
         assert_eq!(
-            clean_agent_session_title("How to deploy June").as_deref(),
-            Some("How to deploy June")
+            clean_agent_session_title("How to deploy Company OS").as_deref(),
+            Some("How to deploy Company OS")
         );
         assert_eq!(
             clean_agent_session_title("Surefire recovery plan").as_deref(),
@@ -4252,7 +4252,7 @@ data: \"data\":{\"content\":\"Joined\",\"titleSuggestion\":null,\"provider\":\"v
         file.set_len(len).expect("size sparse file");
     }
 
-    // JUN-238: a video larger than June's former 10 MiB limit must remain an
+    // JUN-238: a video larger than Company OS's former 10 MiB limit must remain an
     // issue-report attachment part without reading the whole file into memory.
     #[tokio::test]
     async fn issue_attachment_parts_streams_video_above_legacy_limit() {

@@ -378,7 +378,7 @@ function applyEvent(row: InternalRecord, event: JuneHermesEvent): void {
       // Steering is a local transcript marker, not evidence of new agent work.
       return;
     case "unsupported":
-      // An event June can't model must not silently change the reported phase.
+      // An event Company OS can't model must not silently change the reported phase.
       return;
   }
 }

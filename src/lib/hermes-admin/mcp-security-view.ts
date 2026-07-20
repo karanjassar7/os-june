@@ -1,6 +1,6 @@
 /**
  * Pure, render-free security + sandbox-boundary view logic for the MCP surfaces
- * (spec 19): the per-server security LABELS June surfaces (local subprocess /
+ * (spec 19): the per-server security LABELS Company OS surfaces (local subprocess /
  * remote server / OAuth / secret-backed / sandbox constrained / unrestricted
  * capable), the RISK CLASSIFICATION heuristic that flags high-risk servers
  * (filesystem, shell, browser, databases, cloud admin, destructive-named tools),
@@ -22,7 +22,7 @@
  *   secret-bearing config (never values), and tool NAMES. No secret value is
  *   ever read here.
  *
- * Copy is sentence case, no em/en-dashes, per June conventions.
+ * Copy is sentence case, no em/en-dashes, per Company OS conventions.
  */
 
 import { isLocalSubprocess, redactedEnv, redactedHeaders } from "./mcp-servers-view";
@@ -61,7 +61,7 @@ const LABEL_COPY: Readonly<Record<McpSecurityLabelCode, McpSecurityLabel>> = Obj
   "local-subprocess": {
     code: "local-subprocess",
     label: "Local subprocess",
-    blurb: "Runs on this Mac as a child process of the Hermes and June runtime.",
+    blurb: "Runs on this Mac as a child process of the Hermes and Company OS runtime.",
     tone: "caution",
   },
   "remote-server": {
@@ -120,7 +120,7 @@ export function securityLabelsFor(server: HermesMcpServerInfo): McpSecurityLabel
   if (usesOauthAuth(server)) codes.push("oauth");
   if (isSecretBacked(server)) codes.push("secret-backed");
   // The sandbox boundary applies to LOCAL subprocesses: those are the ones the
-  // Seatbelt write-jail constrains (a remote server runs off-machine, so June's
+  // Seatbelt write-jail constrains (a remote server runs off-machine, so Company OS's
   // sandbox does not bound its filesystem reach).
   if (local) {
     codes.push("sandbox-constrained");
@@ -188,7 +188,7 @@ function usesOauthAuth(server: HermesMcpServerInfo): boolean {
 }
 
 /** True when a server carries any configured env or header KEY (a value is set,
- * which June never reads — it only counts the key names). */
+ * which Company OS never reads — it only counts the key names). */
 export function isSecretBacked(server: HermesMcpServerInfo): boolean {
   return redactedEnv(server).length > 0 || redactedHeaders(server).length > 0;
 }
@@ -197,7 +197,7 @@ export function isSecretBacked(server: HermesMcpServerInfo): boolean {
 // Risk classification — heuristic, WARNING-only.
 // ---------------------------------------------------------------------------
 
-/** The risk tier June assigns a server/entry. `high` means a high-impact
+/** The risk tier Company OS assigns a server/entry. `high` means a high-impact
  * enable/install that warrants a confirmation; `elevated` is worth a note but
  * not a gate; `standard` is the baseline. This is ADVISORY: it never blocks. */
 export type McpRiskTier = "standard" | "elevated" | "high";
@@ -475,9 +475,9 @@ function riskHaystack(
 export const LOCAL_FILE_TOOLS_WARNING =
   "This MCP server runs local code and exposes file tools. In unrestricted sessions it may modify files your user account can modify.";
 
-/** The recommendation June makes for a high-risk server after its first
+/** The recommendation Company OS makes for a high-risk server after its first
  * successful test: switch to allowlist mode (the include filter), which the
- * tool selection surface owns (spec 16). Advisory copy only; June links there,
+ * tool selection surface owns (spec 16). Advisory copy only; Company OS links there,
  * it does not build the editor here. */
 export const ALLOWLIST_RECOMMENDATION =
   "This server is high risk. After you test it, allow only the specific tools you need rather than every tool it exposes.";
@@ -533,7 +533,7 @@ export function installConfirmationFor(entry: HermesMcpCatalogEntry): McpRiskCon
  * - `enable-with-allowlist`: enable a new server but recommend an allowlist of
  *   tools (the include filter, spec 16) so only chosen tools are exposed.
  * - `enable-all`: enable a new server with all of its tools. The least
- *   conservative option; June warns when it is selected.
+ *   conservative option; Company OS warns when it is selected.
  */
 export type McpExposurePolicy = "install-disabled" | "enable-with-allowlist" | "enable-all";
 
@@ -543,7 +543,7 @@ export const DEFAULT_MCP_EXPOSURE_POLICY: McpExposurePolicy = "install-disabled"
 
 /** The dotted config path the policy persists at in a profile's `config.yaml`.
  * Stored through the same `PUT /api/config` REST surface the jailed dashboard
- * owns (so there is no June-side EPERM), and read back from `GET /api/config`.
+ * owns (so there is no Company OS-side EPERM), and read back from `GET /api/config`.
  * The one source of truth for the read and the write. */
 export const MCP_EXPOSURE_POLICY_CONFIG_PATH = "mcp.exposure_policy";
 

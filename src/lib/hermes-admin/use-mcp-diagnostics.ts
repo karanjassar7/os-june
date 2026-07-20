@@ -1,5 +1,5 @@
 /**
- * The data hook behind June's MCP diagnostics surface (spec 18). It does NOT own
+ * The data hook behind Company OS's MCP diagnostics surface (spec 18). It does NOT own
  * a second load lifecycle: it reuses the spec-14 {@link McpServersController}
  * (one engine, one client, one cache, one lifecycle) for the server list and the
  * per-server test probes, and layers the diagnostics derivation on top:

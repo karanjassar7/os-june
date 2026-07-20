@@ -68,7 +68,7 @@ export function AccountSettings({ account, loading, onAccountChanged, onRefresh 
           {account.companyOs
             ? "This Mac uses a restricted, revocable Company OS token stored in Keychain."
             : account.localDev
-            ? "Local mode is active. June uses your local June API without OpenSoftware sign-in or billing."
+            ? "Local mode is active. Company OS uses your local Company OS API without OpenSoftware sign-in or billing."
             : "Sign in with OpenSoftware to use your shared identity and balance across the network."}
         </p>
       </header>
@@ -220,7 +220,7 @@ export function AccountSettingsSection({ account, loading, onAccountChanged }: P
                       ? "Connect this Mac to your Company OS organization."
                       : "Company OS is not configured for this build."
                   : account.localDev
-                  ? "Requests use your local June API. No OpenSoftware account is used."
+                  ? "Requests use your local Company OS API. No OpenSoftware account is used."
                   : account.signedIn
                     ? (account.user?.email ?? `@${account.user?.handle ?? "account"}`)
                     : account.configured
@@ -763,7 +763,7 @@ function usagePercentFromBalance(
   return 0;
 }
 
-/** "Ends June 24" from an accounts-API timestamp, or undefined when the
+/** "Ends Company OS 24" from an accounts-API timestamp, or undefined when the
  * date is missing or unparseable so callers can fall back to plain copy. */
 function describeEnd(verb: string, timestamp?: string) {
   if (!timestamp) return undefined;

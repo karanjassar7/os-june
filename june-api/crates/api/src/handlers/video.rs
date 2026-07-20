@@ -44,7 +44,7 @@ pub struct VideoGenerateRequest {
 
 /// An image-to-video (animate) request. `image` is the source frame as raw
 /// base64 (no `data:` prefix), like `/v1/image/edit`. `model` is optional —
-/// omitted requests use June API's default animate model.
+/// omitted requests use Company OS API's default animate model.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoAnimateRequest {
@@ -102,7 +102,7 @@ pub enum VideoStatusResponse {
 /// Text-to-video: authorize a hold, quote, queue the Venice job, and return a
 /// `jobId`. The client polls `GET /v1/video/status/:jobId`; the charge settles
 /// once on the completing poll (see `VideoService`). An unpriced model is
-/// rejected `model_not_priced`. Video is always June-metered in the first cut.
+/// rejected `model_not_priced`. Video is always Company OS-metered in the first cut.
 pub(crate) async fn generate(
     State(state): State<ApiState>,
     headers: HeaderMap,

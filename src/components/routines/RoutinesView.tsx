@@ -91,7 +91,7 @@ async function creditApprovalRuns(runs: HermesSessionInfo[], reported: Set<strin
 
 type RoutinesViewProps = {
   /** The chat-first creation path: hands off a composed agent prompt and the
-   * app opens a new June session with it, so the agent does the cron-job
+   * app opens a new Company OS session with it, so the agent does the cron-job
    * setup (naming, scheduling) from a plain description. */
   onCreateRoutine: (prompt: string) => void;
   /** Opens a past run (a cron-sourced Hermes session) in the agent view. */
@@ -359,7 +359,7 @@ export function RoutinesView({
             await removeRoutine(created.job_id);
           } catch (cleanupError) {
             throw new Error(
-              `${describeRoutineError(setupError)} June also could not remove the partially created routine: ${describeRoutineError(cleanupError)}`,
+              `${describeRoutineError(setupError)} Company OS also could not remove the partially created routine: ${describeRoutineError(cleanupError)}`,
             );
           }
           throw setupError;
@@ -463,7 +463,7 @@ export function RoutinesView({
 
   // The describe bar is the chat composer, anchored to the bottom of the
   // panel like the agent session pages — always there, so describing a
-  // routine to June never needs a button first.
+  // routine to Company OS never needs a button first.
   const describeBar = (
     <DescribeBar
       draft={describeDraft}
@@ -482,7 +482,7 @@ export function RoutinesView({
         onClose={() => setPendingDelete(null)}
         onConfirm={confirmDelete}
         title={`Delete “${pendingDelete?.name ?? ""}”?`}
-        description="June will stop running this routine. This can’t be undone."
+        description="Company OS will stop running this routine. This can’t be undone."
         confirmLabel="Delete"
         destructive
       />
@@ -539,7 +539,7 @@ export function RoutinesView({
             Routines
             {routines.length > 0 ? <span className="folders-count">{routines.length}</span> : null}
           </h1>
-          <p className="folders-subtitle">Automations June runs for you on a schedule.</p>
+          <p className="folders-subtitle">Automations Company OS runs for you on a schedule.</p>
         </div>
         <button type="button" className="primary-action primary-solid" onClick={() => openCreate()}>
           <IconPlusMedium size={13} />
@@ -675,7 +675,7 @@ function TemplateGrid({ onPick }: { onPick: (template: RoutineTemplate) => void 
                 // The list rows spell the badge out; cards just flash the
                 // warm shield and let the tip carry the explanation.
                 <HoverTip
-                  tip="This starter needs full access: when it fires, June can run commands and change any file your account can. You confirm that before creating it."
+                  tip="This starter needs full access: when it fires, Company OS can run commands and change any file your account can. You confirm that before creating it."
                   className="routines-item-badge routines-item-badge-warm routines-badge-compact"
                   tabIndex={0}
                   aria-label="Unrestricted"
@@ -771,7 +771,7 @@ function RoutineRow({
             <span className="routines-item-name">{routine.name}</span>
             {routineUnrestricted(routine) ? (
               <HoverTip
-                tip="This routine runs with full access: when it fires, June can run commands and change any file your account can. Routines without this badge run sandboxed and cannot touch your files."
+                tip="This routine runs with full access: when it fires, Company OS can run commands and change any file your account can. Routines without this badge run sandboxed and cannot touch your files."
                 className="routines-item-badge routines-item-badge-warm"
                 tabIndex={0}
               >
@@ -888,7 +888,7 @@ function describeRoutineError(err: unknown) {
     const message = (err as { message?: unknown }).message;
     if (typeof message === "string" && message) return describeHermesError(err);
   }
-  return "Routines are unavailable. Is June's agent running?";
+  return "Routines are unavailable. Is Company OS's agent running?";
 }
 
 function RoutineErrorBanner({
@@ -930,14 +930,14 @@ const DEJUNE_MODE_OPTIONS = [
     unrestricted: true,
     icon: <IconShieldCrossed size={16} aria-hidden />,
     title: "Unrestricted",
-    description: "When it fires, June can change any file your account can.",
+    description: "When it fires, Company OS can change any file your account can.",
   },
 ] as const;
 
 /** The chat experience as the routines pages' bottom bar: the agent
  * composer's box, sandbox trigger, and send arrow (same classes, same
  * affordances), permanently anchored like on the agent session pages.
- * Submitting hands the description off to a real June session that sets the
+ * Submitting hands the description off to a real Company OS session that sets the
  * routine up. */
 function DescribeBar({
   draft,
@@ -984,7 +984,7 @@ function DescribeBar({
       <form
         ref={rootRef}
         className="routines-describe-composer"
-        aria-label="Describe a routine to June"
+        aria-label="Describe a routine to Company OS"
         onSubmit={(event) => {
           event.preventDefault();
           onSubmit();
@@ -994,7 +994,7 @@ function DescribeBar({
           <GrowingTextarea
             aria-label="Describe a routine"
             value={draft}
-            placeholder="Have June help you set up a routine"
+            placeholder="Have Company OS help you set up a routine"
             onChange={(event) => onDraftChange(event.currentTarget.value)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
@@ -1027,7 +1027,7 @@ function DescribeBar({
                 type="submit"
                 className="agent-composer-send"
                 disabled={!draft.trim() || Boolean(disabledReason)}
-                aria-label="Ask June to set it up"
+                aria-label="Ask Company OS to set it up"
                 title={disabledReason}
               >
                 <IconArrowUp size={16} />

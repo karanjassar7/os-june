@@ -34,7 +34,7 @@ fn main() {
 /// rust-analyzer runs. Packaging entry points run
 /// `scripts/prepare-cua-driver.mjs` first and replace this placeholder with the
 /// authenticated narrow helper built from the locked upstream source commit.
-/// A real bundle is re-signed here so its nested signature matches June's
+/// A real bundle is re-signed here so its nested signature matches Company OS's
 /// build identity.
 fn prepare_computer_use_driver() {
     if std::env::var("CARGO_CFG_TARGET_OS").ok().as_deref() != Some("macos") {
@@ -57,7 +57,7 @@ fn prepare_computer_use_driver() {
         .parent()
         .expect("src-tauri should have a repository parent")
         .join(".tauri-helper")
-        .join("June Computer Use Driver.app");
+        .join("Company OS Computer Use Driver.app");
     let executable = app_dir
         .join("Contents")
         .join("MacOS")
@@ -163,7 +163,7 @@ fn verify_computer_use_driver_source(
             .pointer("/juneBuild/sourceSha256")
             .and_then(serde_json::Value::as_str),
         Some(expected_source_hash.as_str()),
-        "computer use helper stamp does not match June's helper source"
+        "computer use helper stamp does not match Company OS's helper source"
     );
 }
 
@@ -239,7 +239,7 @@ fn computer_use_signature_matches(app_dir: &std::path::Path, identity: &str) -> 
 /// on-device install (`bundled_hermes_command` finds no launcher in it).
 ///
 /// A populated bundle carries PIN and PATCHSET stamps (the hermes-agent commit
-/// and June compatibility patch it was built from). The macOS bundle also
+/// and Company OS compatibility patch it was built from). The macOS bundle also
 /// carries an ARCHITECTURES stamp. When a required stamp no longer matches,
 /// the stale bundle is evicted and replaced with the placeholder rather than
 /// silently shipping outdated or host-only runtime code.
@@ -343,8 +343,8 @@ fn hermes_bridge_constant(manifest_dir: &std::path::Path, name: &str) -> String 
         .unwrap_or_default()
 }
 
-/// Remove pre-rename ("June") helper bundles from `.tauri-helper` so
-/// stale copies don't linger next to the renamed June bundles.
+/// Remove pre-rename ("Company OS") helper bundles from `.tauri-helper` so
+/// stale copies don't linger next to the renamed Company OS bundles.
 fn clean_legacy_helper_bundles() {
     if std::env::var("CARGO_CFG_TARGET_OS").ok().as_deref() != Some("macos") {
         return;
@@ -358,6 +358,7 @@ fn clean_legacy_helper_bundles() {
     else {
         return;
     };
+    // BRANDING_LEGACY_COMPAT: clean stale helper bundles emitted by June builds.
     for legacy in ["June.app", "June Dictation Helper.app"] {
         let _ = std::fs::remove_dir_all(helper_dir.join(legacy));
     }
@@ -385,7 +386,7 @@ fn build_system_audio_helper() {
         .parent()
         .expect("src-tauri should have a repository parent")
         .join(".tauri-helper");
-    let app_dir = helper_dir.join("June.app");
+    let app_dir = helper_dir.join("Company OS.app");
     let contents_dir = app_dir.join("Contents");
     let macos_dir = contents_dir.join("MacOS");
     std::fs::create_dir_all(&macos_dir).expect("system audio helper app dir should be created");
@@ -396,7 +397,6 @@ fn build_system_audio_helper() {
     if !executable_current {
         let built = build_universal_swift_executable(
             "system audio helper",
-            &manifest_dir,
             &source,
             &executable,
             &system_audio_min_macos_version,
@@ -424,7 +424,7 @@ fn build_system_audio_helper() {
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>June</string>
+  <string>Company OS</string>
   <key>CFBundleExecutable</key>
   <string>june-system-audio-recorder</string>
   <key>CFBundleIdentifier</key>
@@ -432,7 +432,7 @@ fn build_system_audio_helper() {
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>June</string>
+  <string>Company OS</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -444,7 +444,7 @@ fn build_system_audio_helper() {
   <key>LSUIElement</key>
   <true/>
   <key>NSAudioCaptureUsageDescription</key>
-  <string>June records system audio locally so generated notes can include meeting or media audio from your Mac.</string>
+  <string>Company OS records system audio locally so generated notes can include meeting or media audio from your Mac.</string>
 </dict>
 </plist>
 "#
@@ -637,7 +637,7 @@ fn build_dictation_helper() {
         .parent()
         .expect("src-tauri should have a repository parent")
         .join(".tauri-helper");
-    let app_dir = helper_dir.join("June Dictation Helper.app");
+    let app_dir = helper_dir.join("Company OS Dictation Helper.app");
     let contents_dir = app_dir.join("Contents");
     let macos_dir = contents_dir.join("MacOS");
     let resources_dir = contents_dir.join("Resources");
@@ -651,7 +651,6 @@ fn build_dictation_helper() {
     if !executable_current {
         let built = build_universal_swift_executable(
             "dictation helper",
-            &manifest_dir,
             &source,
             &executable,
             DICTATION_HELPER_MIN_MACOS_VERSION,
@@ -681,7 +680,7 @@ fn build_dictation_helper() {
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>June Dictation Helper</string>
+  <string>Company OS Dictation Helper</string>
   <key>CFBundleExecutable</key>
   <string>june-dictation-helper</string>
   <key>CFBundleIdentifier</key>
@@ -689,7 +688,7 @@ fn build_dictation_helper() {
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>June Dictation Helper</string>
+  <string>Company OS Dictation Helper</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -701,7 +700,7 @@ fn build_dictation_helper() {
   <key>LSMinimumSystemVersion</key>
   <string>{DICTATION_HELPER_MIN_MACOS_VERSION}</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>June needs microphone access to turn your speech into text.</string>
+  <string>Company OS needs microphone access to turn your speech into text.</string>
 </dict>
 </plist>
 "#
@@ -785,7 +784,6 @@ fn executable_has_arches(executable: &std::path::Path, required_arches: &[&str])
 
 fn build_universal_swift_executable(
     helper_name: &str,
-    manifest_dir: &std::path::Path,
     source: &std::path::Path,
     executable: &std::path::Path,
     macos_version: &str,
@@ -795,10 +793,14 @@ fn build_universal_swift_executable(
         println!("cargo:warning={helper_name} executable path has no file name");
         return false;
     };
-    let slice_dir = manifest_dir
-        .join("target")
-        .join("swift-helper-slices")
-        .join(format!("{executable_name}-{}", std::process::id()));
+    // Swift module-cache and slice writes can stall or fail when the checkout
+    // lives under a macOS File Provider (Dropbox/iCloud). Keep these disposable
+    // compiler intermediates on the local temporary volume; only the completed
+    // universal executable is installed into the production helper bundle.
+    let slice_dir = std::env::temp_dir().join(format!(
+        "company-os-swift-helper-{executable_name}-{}",
+        std::process::id()
+    ));
     if let Err(error) = std::fs::create_dir_all(&slice_dir) {
         println!("cargo:warning={helper_name} slice dir could not be created: {error}");
         return false;
@@ -808,7 +810,12 @@ fn build_universal_swift_executable(
     for swift_arch in ["arm64", "x86_64"] {
         let slice = slice_dir.join(format!("{executable_name}-{swift_arch}"));
         let mut command = std::process::Command::new("swiftc");
-        configure_swift_command(&mut command, manifest_dir, swift_arch, macos_version);
+        configure_swift_command(
+            &mut command,
+            &slice_dir.join("module-cache"),
+            swift_arch,
+            macos_version,
+        );
         for framework in frameworks {
             command.arg("-framework").arg(framework);
         }
@@ -880,14 +887,13 @@ fn sign_helper_app(manifest_dir: &std::path::Path, app_dir: &std::path::Path) {
 
 fn configure_swift_command(
     command: &mut std::process::Command,
-    manifest_dir: &std::path::Path,
+    module_cache: &std::path::Path,
     swift_arch: &str,
     macos_version: &str,
 ) {
     command
         .arg("-target")
         .arg(format!("{swift_arch}-apple-macosx{macos_version}"));
-    let module_cache = manifest_dir.join("target").join("swift-module-cache");
     std::fs::create_dir_all(&module_cache).expect("swift module cache dir should be created");
     command.arg("-module-cache-path").arg(module_cache);
 }

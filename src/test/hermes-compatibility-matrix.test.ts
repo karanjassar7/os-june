@@ -59,7 +59,7 @@ describe("hermes compatibility matrix — required keys", () => {
       "image.attach_bytes",
       "sudo.respond",
       "secret.respond",
-      // Baseline methods June already calls today (grep-confirmed in
+      // Baseline methods Company OS already calls today (grep-confirmed in
       // AgentWorkspace.tsx).
       "session.create",
       "prompt.submit",
@@ -112,7 +112,7 @@ describe("isHermesFeatureSupported — honest support gate", () => {
 
   it("does not report planned surfaces as supported", () => {
     // Every control-plane method has now shipped UI, so the honest-gate example
-    // is a product surface June has not built yet. automationBlueprints stays
+    // is a product surface Company OS has not built yet. automationBlueprints stays
     // planned → the gate must still report it false.
     expect(getFeatureStatus("automationBlueprints")).toBe("planned");
     expect(isHermesFeatureSupported("automationBlueprints")).toBe(false);

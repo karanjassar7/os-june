@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""MCP server exposing June video generation tools.
+"""MCP server exposing Company OS video generation tools.
 
-The June app writes this script into the managed Hermes home and registers it as
-the built-in `june_video` MCP server. Its tools call the June app's local
+The Company OS app writes this script into the managed Hermes home and registers it as
+the built-in `june_video` MCP server. Its tools call the Company OS app's local
 provider proxy (loopback only), which adds the user's access token and forwards
-to June API's async `/v1/video/*` endpoints. The MCP queues a job, polls status
+to Company OS API's async `/v1/video/*` endpoints. The MCP queues a job, polls status
 until the proxy reports a persisted video filename, then returns a `MEDIA:` path
 for the app to render. Video bytes are never returned inline.
 
@@ -82,7 +82,7 @@ TOOLS: list[dict[str, Any]] = [
                 "source_filename": {
                     "type": "string",
                     "description": (
-                        "The prior tool-issued image filename from a June image "
+                        "The prior tool-issued image filename from a Company OS image "
                         "tool result."
                     ),
                 },
@@ -334,23 +334,23 @@ def poll_video_job(
             raise RuntimeError(str(status.get("reason") or "Video generation failed."))
         if status.get("success") is False:
             raise RuntimeError(str(status.get("message") or "Video request failed."))
-        raise RuntimeError("June returned an unknown video status.")
+        raise RuntimeError("Company OS returned an unknown video status.")
 
 
 def proxy_job_id(envelope: dict[str, Any]) -> str:
     job_id = str(envelope.get("jobId") or "").strip()
     if not job_id:
-        raise RuntimeError("June returned a video job without a jobId.")
+        raise RuntimeError("Company OS returned a video job without a jobId.")
     return job_id
 
 
 def video_safe_filename(filename: str) -> str:
     safe_name = os.path.basename(filename.strip())
     if not safe_name or safe_name != filename.strip() or os.path.isabs(filename):
-        raise RuntimeError("June returned an unsafe video filename.")
+        raise RuntimeError("Company OS returned an unsafe video filename.")
     extension = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else ""
     if extension not in VIDEO_EXTENSIONS:
-        raise RuntimeError("June returned a video filename with an unsupported extension.")
+        raise RuntimeError("Company OS returned a video filename with an unsupported extension.")
     return safe_name
 
 
@@ -396,7 +396,7 @@ def call_proxy(
             if method == "GET":
                 raise RetryablePollError(transport_error_reason(exc))
             raise RuntimeError(
-                f"Could not reach the June video proxy: {transport_error_reason(exc)}"
+                f"Could not reach the Company OS video proxy: {transport_error_reason(exc)}"
             )
 
     try:
@@ -405,7 +405,7 @@ def call_proxy(
         if method == "GET" and status is not None and retryable_http_status(status):
             raise RetryablePollError(f"HTTP {status}")
         raise RuntimeError(
-            f"The June video proxy returned an unreadable response (HTTP {status})."
+            f"The Company OS video proxy returned an unreadable response (HTTP {status})."
         )
 
     if method == "GET" and status is not None and retryable_http_status(status):

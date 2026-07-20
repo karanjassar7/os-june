@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply June's deterministic compatibility patches to the pinned Hermes tree.
+"""Apply Company OS's deterministic compatibility patches to the pinned Hermes tree.
 
 The source archive is still verified against the upstream SHA-256 before this
 script runs. Each touched file must then match either its exact upstream hash or
@@ -36,7 +36,7 @@ PATCHED_SHA256: Dict[str, str] = {
 }
 
 # These policy files are not transformed, but their exact bytes are part of
-# the patch set's provenance contract. June relies on this pinned scheduler
+# the patch set's provenance contract. Company OS relies on this pinned scheduler
 # layering and final deny subtraction to make agent.disabled_toolsets win over
 # every stored per-job allowlist.
 POLICY_SHA256: Dict[str, str] = {
@@ -677,12 +677,12 @@ def patch_server(source: str) -> str:
             if state_lock is not None:
                 if int(current.get("reset_generation", 0)) == build_epoch:
                     current["agent_error"] = str(e)
-                    _emit("error", sid, {"message": f"June initialization failed: {e}"})
+                    _emit("error", sid, {"message": f"Company OS initialization failed: {e}"})
             else:
                 with current["history_lock"]:
                     if int(current.get("reset_generation", 0)) == build_epoch:
                         current["agent_error"] = str(e)
-                        _emit("error", sid, {"message": f"June initialization failed: {e}"})
+                        _emit("error", sid, {"message": f"Company OS initialization failed: {e}"})
         finally:
 ''',
         "Hermes build reset epoch error fence",
@@ -1031,7 +1031,7 @@ def _queue_attached_image(
                 sid,
                 {
                     "message": err.get("error", {}).get(
-                        "message", "June initialization failed"
+                        "message", "Company OS initialization failed"
                     )
                 },
             )
@@ -1294,7 +1294,7 @@ def _(rid, params: dict) -> dict:
 
     path = _hermes_home / "config.yaml"
     # This TUI JSON-RPC writer used to truncate config.yaml directly. Route it
-    # through June's shared lock and stale-snapshot Memory reconciliation too.
+    # through Company OS's shared lock and stale-snapshot Memory reconciliation too.
     atomic_yaml_write(path, cfg, default_flow_style=False, sort_keys=False)
     try:
         with path.open(encoding="utf-8") as saved:
@@ -1323,14 +1323,14 @@ def _(rid, params: dict) -> dict:
 def patch_agent_init(source: str) -> str:
     # Deliberately keep load_config inside the helper and uncached. Constructor
     # arguments can be stale or absent on future Hermes paths, and a long-lived
-    # gateway must observe June's latest direct config mutation after a Memory
+    # gateway must observe Company OS's latest direct config mutation after a Memory
     # toggle. One synchronous local read per agent construction is the accepted
     # cost of making config.yaml authoritative at this privacy boundary.
     source = replace_once(
         source,
         "\ndef init_agent(\n",
         "\ndef _june_resolve_memory_policy(disabled_toolsets):\n"
-        "    \"\"\"Merge June's global Memory deny into one agent lifecycle.\"\"\"\n"
+        "    \"\"\"Merge Company OS's global Memory deny into one agent lifecycle.\"\"\"\n"
         "    try:\n"
         "        from hermes_cli.config import load_config as _load_june_policy_config\n"
         "        _june_agent_config = (_load_june_policy_config().get(\"agent\") or {})\n"
@@ -1357,7 +1357,7 @@ def patch_agent_init(source: str) -> str:
         "    # Store toolset filtering options\n"
         "    agent.enabled_toolsets = enabled_toolsets\n"
         "    agent.disabled_toolsets = disabled_toolsets\n",
-        "    # June's global Memory deny is a runtime-wide privacy boundary, not\n"
+        "    # Company OS's global Memory deny is a runtime-wide privacy boundary, not\n"
         "    # only a tool-definition filter. Resolve it from config inside the\n"
         "    # central constructor so every CLI, TUI, gateway, cron, background,\n"
         "    # preview, messaging, and future AIAgent path inherits the policy.\n"
@@ -1381,7 +1381,7 @@ def patch_agent_init(source: str) -> str:
         "    agent._iters_since_skill = 0\n"
         "    # The same global deny also suppresses MEMORY.md / USER.md prompt\n"
         "    # injection and external provider prefetch/sync. Tool subtraction\n"
-        "    # alone cannot provide the privacy semantics of June's Memory switch.\n"
+        "    # alone cannot provide the privacy semantics of Company OS's Memory switch.\n"
         "    skip_memory = skip_memory or _june_memory_denied\n"
         "    if not skip_memory:\n",
         "agent init memory lifecycle deny",
@@ -1397,7 +1397,7 @@ def patch_utils(source: str) -> str:
     )
     replacement = r'''@contextmanager
 def _june_config_writer_lock(path: Path):
-    """Coordinate config.yaml replacement with the June desktop host."""
+    """Coordinate config.yaml replacement with the Company OS desktop host."""
     if path.name != "config.yaml":
         yield
         return
@@ -1533,7 +1533,7 @@ def atomic_yaml_write(
     sort_keys: bool = False,
     extra_content: str | None = None,
 ) -> None:
-    """Write YAML data atomically under June's shared config writer lock."""
+    """Write YAML data atomically under Company OS's shared config writer lock."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -1586,7 +1586,7 @@ def atomic_yaml_write(
     key_path: str,
     value: Any,
 ) -> None:
-    """Update one dotted YAML key atomically under June's writer lock."""
+    """Update one dotted YAML key atomically under Company OS's writer lock."""
     from ruamel.yaml import YAML
     from ruamel.yaml.comments import CommentedMap
 
@@ -1687,7 +1687,7 @@ PATCHERS: Dict[str, Callable[[str], str]] = {
 
 
 def verify_memory_deny_contract(root: Path) -> None:
-    """Pin the upstream precedence that makes June's global deny authoritative."""
+    """Pin the upstream precedence that makes Company OS's global deny authoritative."""
     required = {
         "cron/scheduler.py": (
             'user_disabled = agent_cfg.get("disabled_toolsets") or []',

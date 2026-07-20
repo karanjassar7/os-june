@@ -9,7 +9,7 @@
  *
  * Nothing here talks to Hermes; it only reshapes already-parsed catalog entries
  * and builds the install payload from a draft. Copy is sentence case, no
- * em/en-dashes, per June conventions.
+ * em/en-dashes, per Company OS conventions.
  *
  * The hard rule this module shares with the MCP servers view: a value the user
  * types into an env field is SECRET. It rides in the install request body (built
@@ -98,7 +98,7 @@ export function catalogAuthMeta(kind: HermesMcpCatalogAuthKind): McpCatalogAuthM
 // Install-status labels
 // ---------------------------------------------------------------------------
 
-/** The catalog status June surfaces per entry, distinct so the UI can tell
+/** The catalog status Company OS surfaces per entry, distinct so the UI can tell
  * "available to install" from "installed but disabled" from "installed and
  * enabled". */
 export type McpCatalogEntryStatus = "available" | "installed-disabled" | "enabled";
@@ -175,7 +175,7 @@ export function needsCredentials(entry: HermesMcpCatalogEntry): boolean {
 }
 
 /** True when an entry's install is followed by an OAuth / third-party auth flow
- * that June must hand off to (feature 17), rather than pretending install is
+ * that Company OS must hand off to (feature 17), rather than pretending install is
  * complete. */
 export function needsAuthHandoff(entry: HermesMcpCatalogEntry): boolean {
   return entry.auth === "oauth" || entry.auth === "third-party";

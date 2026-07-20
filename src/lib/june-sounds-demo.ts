@@ -16,7 +16,7 @@ type JuneSoundsDemoCommand =
   | "needsInput";
 
 const HELP = [
-  "June sound family:",
+  "Company OS sound family:",
   '  __juneSounds("all")         recording and agent cues in sequence',
   '  __juneSounds("recording")   start, pause, stop',
   '  __juneSounds("agent")       ready, needs input',

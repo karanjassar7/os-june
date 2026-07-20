@@ -62,6 +62,8 @@ rmSync(bundleDir, { recursive: true, force: true });
 const developerDir = existsSync("/Applications/Xcode.app/Contents/Developer")
   ? "/Applications/Xcode.app/Contents/Developer"
   : process.env.DEVELOPER_DIR;
+const macosSdkRoot = resolveMacosSdkRoot();
+const swiftCompatibilityLibraryDir = resolveSwiftCompatibilityLibraryDir(developerDir);
 const buildTargets = rustTargets.length > 0 ? rustTargets : [undefined];
 const builtExecutables = [];
 for (const rustTarget of buildTargets) {
@@ -71,6 +73,8 @@ for (const rustTarget of buildTargets) {
     path.join(rootDir, "src-tauri", "Cargo.toml"),
     "--bin",
     pin.executable,
+    "--features",
+    "computer-use-driver",
     "--locked",
   ];
   if (release) cargoArgs.push("--release");
@@ -81,6 +85,15 @@ for (const rustTarget of buildTargets) {
       ...process.env,
       MACOSX_DEPLOYMENT_TARGET: pin.minimumMacOSVersion,
       ...(developerDir ? { DEVELOPER_DIR: developerDir } : {}),
+      ...(macosSdkRoot ? { SDKROOT: macosSdkRoot } : {}),
+      ...(swiftCompatibilityLibraryDir
+        ? {
+            LIBRARY_PATH: prependSearchPath(
+              swiftCompatibilityLibraryDir,
+              process.env.LIBRARY_PATH,
+            ),
+          }
+        : {}),
     },
   });
   builtExecutables.push(
@@ -112,18 +125,18 @@ writeFileSync(
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
-  <key>CFBundleDisplayName</key><string>June Computer Use Driver</string>
+  <key>CFBundleDisplayName</key><string>Company OS Computer Use Driver</string>
   <key>CFBundleExecutable</key><string>${pin.executable}</string>
   <key>CFBundleIdentifier</key><string>${bundleIdentifier}</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>CFBundleName</key><string>June Computer Use Driver</string>
+  <key>CFBundleName</key><string>Company OS Computer Use Driver</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${pin.version}</string>
   <key>CFBundleVersion</key><string>${pin.version}</string>
   <key>LSMinimumSystemVersion</key><string>${pin.minimumMacOSVersion}</string>
   <key>LSUIElement</key><true/>
-  <key>NSAccessibilityUsageDescription</key><string>June uses Accessibility only to operate the app windows you ask it to control.</string>
-  <key>NSScreenCaptureUsageDescription</key><string>June captures only the app windows you ask it to operate so June can understand and complete your task.</string>
+  <key>NSAccessibilityUsageDescription</key><string>Company OS uses Accessibility only to operate the app windows you ask it to control.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>Company OS captures only the app windows you ask it to operate so Company OS can understand and complete your task.</string>
 </dict>
 </plist>
 `,
@@ -300,6 +313,47 @@ function parseArguments(values) {
     throw new Error(`Unknown Computer use helper preparation argument: ${argument}`);
   }
   return { release, target };
+}
+
+function resolveMacosSdkRoot() {
+  const result = spawnSync("/usr/bin/xcrun", ["--sdk", "macosx", "--show-sdk-path"], {
+    encoding: "utf8",
+  });
+  const sdkRoot = result.status === 0 ? result.stdout.trim() : "";
+  return sdkRoot && existsSync(sdkRoot) ? sdkRoot : undefined;
+}
+
+function resolveSwiftCompatibilityLibraryDir(developerDirectory) {
+  const candidates = [];
+  if (developerDirectory) {
+    candidates.push(
+      path.join(
+        developerDirectory,
+        "Toolchains",
+        "XcodeDefault.xctoolchain",
+        "usr",
+        "lib",
+        "swift",
+        "macosx",
+      ),
+    );
+  }
+  const swiftc = spawnSync("/usr/bin/xcrun", ["--find", "swiftc"], { encoding: "utf8" });
+  if (swiftc.status === 0 && swiftc.stdout.trim()) {
+    candidates.push(
+      path.resolve(path.dirname(swiftc.stdout.trim()), "..", "lib", "swift", "macosx"),
+    );
+  }
+  return candidates.find(
+    (candidate) =>
+      existsSync(path.join(candidate, "libswiftCompatibility56.a")) &&
+      existsSync(path.join(candidate, "libswiftCompatibilityConcurrency.a")),
+  );
+}
+
+function prependSearchPath(value, existing) {
+  const values = [value, ...(existing ? existing.split(path.delimiter) : [])].filter(Boolean);
+  return [...new Set(values)].join(path.delimiter);
 }
 
 function run(command, commandArgs, options = {}) {

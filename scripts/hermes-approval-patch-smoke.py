@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise June's patched Hermes compatibility contract without provider credentials."""
+"""Exercise Company OS's patched Hermes compatibility contract without provider credentials."""
 
 import argparse
 import ast
@@ -1075,7 +1075,7 @@ def verify_cross_process_config_writer(root: Path) -> None:
         assert disabled["agent"]["disabled_toolsets"] == ["browser", "memory"]
         assert disabled["user_value"] == "new"
 
-        # Simulate June enabling Memory while a Hermes writer still holds an
+        # Simulate Company OS enabling Memory while a Hermes writer still holds an
         # older in-memory snapshot containing the deny. The current file wins.
         config_path.write_text(
             json.dumps(
@@ -1205,7 +1205,7 @@ def verify_cross_process_config_writer(root: Path) -> None:
 
         # Execute the pinned Telegram gateway's real persistence method. It
         # takes a config snapshot before calling the central writer, so inject a
-        # June disable between those steps and prove the late policy survives
+        # Company OS disable between those steps and prove the late policy survives
         # while Telegram's unrelated thread id is still saved.
         config_path.write_text(
             json.dumps(
@@ -1217,7 +1217,7 @@ def verify_cross_process_config_writer(root: Path) -> None:
                                 "dm_topics": [
                                     {
                                         "chat_id": 42,
-                                        "topics": [{"name": "June"}],
+                                        "topics": [{"name": "Company OS"}],
                                     }
                                 ]
                             }
@@ -1276,7 +1276,7 @@ def verify_cross_process_config_writer(root: Path) -> None:
         try:
             writer = namespace["TelegramWriter"]()
             writer.name = "telegram"
-            writer._persist_dm_topic_thread_id(42, "June", 777)
+            writer._persist_dm_topic_thread_id(42, "Company OS", 777)
         finally:
             patched_utils.atomic_yaml_write = original_atomic_yaml_write
             if previous_utils is None:

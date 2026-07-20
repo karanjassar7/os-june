@@ -30,8 +30,8 @@ type ToolsetsSectionProps = {
 };
 
 /**
- * June's native Toolsets inventory and requirements page (spec 04). Explains
- * what June/Hermes can currently do and what setup is missing: every Hermes
+ * Company OS's native Toolsets inventory and requirements page (spec 04). Explains
+ * what Company OS/Hermes can currently do and what setup is missing: every Hermes
  * toolset, its active / inactive / missing-setup state, its included tools, its
  * unmet prerequisites, and whether it is allowed in the sandboxed or Full mode
  * runtime. It also explains why an installed skill is visible, hidden, or not
@@ -251,7 +251,7 @@ type ExplainedSkill = {
 };
 
 /** Pairs each skill that declares requirement metadata with its explanation,
- * dropping skills with `unknown` status so the section shows only skills June
+ * dropping skills with `unknown` status so the section shows only skills Company OS
  * can honestly speak about. */
 function skillsWithExplanations(
   skills: readonly HermesSkillInfo[],

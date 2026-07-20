@@ -14,7 +14,7 @@ export function PluginsView({
           Plugins
         </h3>
         <p className="settings-page-blurb">
-          Give June carefully scoped ways to work in other apps and services.
+          Give Company OS carefully scoped ways to work in other apps and services.
         </p>
       </header>
       <div className="plugins-grid">

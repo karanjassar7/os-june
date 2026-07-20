@@ -10,7 +10,7 @@
  * The guiding rule from the spec: DO NOT invent state. Where Hermes does not
  * report a requirement, an allowance, or an activation reason, this returns an
  * explicit `unknown` rather than guessing. Copy is sentence case, no
- * em/en-dashes, per June conventions.
+ * em/en-dashes, per Company OS conventions.
  */
 
 import type { HermesSkillInfo } from "./schemas";
@@ -30,7 +30,7 @@ import type {
  * - `missing-setup`: a prerequisite is unmet (an env var / binary), so the
  *   toolset cannot work until it is configured, regardless of enabled.
  * - `unknown`: Hermes reported neither an enabled flag we can trust nor any
- *   requirement metadata, so June will not assert a state. */
+ *   requirement metadata, so Company OS will not assert a state. */
 export type ToolsetStatus = "active" | "inactive" | "missing-setup" | "unknown";
 
 export type ToolsetStatusView = {
@@ -43,7 +43,7 @@ export type ToolsetStatusView = {
 
 /** Whether any reported requirement is explicitly unmet. A requirement with no
  * `satisfied` flag is treated as not-yet-known (it does not, by itself, mark the
- * toolset as missing setup) so June does not over-claim a broken state. */
+ * toolset as missing setup) so Company OS does not over-claim a broken state. */
 export function hasUnmetRequirement(toolset: HermesToolsetInfo): boolean {
   return (toolset.requirements ?? []).some((requirement) => requirement.satisfied === false);
 }
@@ -82,7 +82,7 @@ export type ToolsetModeView = {
   label: string;
   /** Longer tooltip / secondary line. */
   detail: string;
-  /** True when June could not determine the allowance (unknown, not guessed). */
+  /** True when Company OS could not determine the allowance (unknown, not guessed). */
   unknown: boolean;
 };
 
@@ -227,7 +227,7 @@ export type SkillExplanation = {
 };
 
 /** A toolset is "available" for the purpose of skill activation when it is
- * present, enabled, and has no unmet requirement. A toolset June has never heard
+ * present, enabled, and has no unmet requirement. A toolset Company OS has never heard
  * of is not available. */
 export function availableToolsetNames(toolsets: readonly HermesToolsetInfo[]): Set<string> {
   const names = new Set<string>();

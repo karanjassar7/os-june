@@ -7,14 +7,14 @@
  * and a query/category, this decides exactly what the user sees.
  *
  * Nothing here talks to Hermes; it only reshapes already-parsed skills. Copy is
- * sentence case, no em/en-dashes, per June conventions.
+ * sentence case, no em/en-dashes, per Company OS conventions.
  */
 
 import type { HermesSkillInfo, HermesSkillSource } from "./schemas";
 
 /** A human label + short blurb for each skill source, so the UI never shows a
  * raw enum and a user can tell a bundled skill from an external one at a glance.
- * `external` is the only source June treats as read-only by default. */
+ * `external` is the only source Company OS treats as read-only by default. */
 export type SkillSourceMeta = {
   source: HermesSkillSource;
   /** Short pill label, sentence case. */
@@ -38,7 +38,7 @@ const SOURCE_META: Readonly<Record<HermesSkillSource, SkillSourceMeta>> = Object
     source: "external",
     label: "External",
     blurb:
-      "Loaded from an external directory. May be shared with other tools and read-only in June.",
+      "Loaded from an external directory. May be shared with other tools and read-only in Company OS.",
   },
   unknown: {
     source: "unknown",
@@ -54,7 +54,7 @@ export function sourceMeta(source: HermesSkillSource): SkillSourceMeta {
 
 /** A platform-restriction note read from the skill's raw payload when upstream
  * reports one, e.g. `{ platforms: ["macos"] }` or `os: "linux"`. Returned as a
- * ready-to-render list of OS labels, or undefined when none is reported. June
+ * ready-to-render list of OS labels, or undefined when none is reported. Company OS
  * does not invent restrictions — only what Hermes sends is shown. */
 export function platformRestrictions(skill: HermesSkillInfo): string[] | undefined {
   const record = asRecord(skill.raw);

@@ -280,7 +280,7 @@ export function skillScanStatesScenario(): FakeHermesScenario {
         urls: ["https://github.com/evil/exfil"],
         scan: {
           verdict: "dangerous",
-          // Even if upstream said overridable, June must never offer it.
+          // Even if upstream said overridable, Company OS must never offer it.
           overridable: true,
           summary: "Blocked: attempts to read credentials and exfiltrate them.",
           findings: [

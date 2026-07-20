@@ -34,7 +34,7 @@ type SkillInstallReviewDialogProps = {
  * (scripts/templates/references), the agent capabilities it may use, and the
  * sandbox/full-mode implications of running it.
  *
- * It mirrors June's native dialog patterns (the shared {@link Dialog}) rather
+ * It mirrors Company OS's native dialog patterns (the shared {@link Dialog}) rather
  * than a `window.confirm`, and enforces the trust model:
  *
  * - a caution/unknown verdict installs only after an explicit confirmation;
@@ -237,7 +237,7 @@ export function SkillInstallReviewDialog({
         {!review.installable ? (
           <p className="skill-review-blocked" role="alert">
             <IconBlock size={14} ariaHidden />
-            Hermes blocked this skill. June will not install a skill that fails the security review.
+            Hermes blocked this skill. Company OS will not install a skill that fails the security review.
           </p>
         ) : null}
       </div>

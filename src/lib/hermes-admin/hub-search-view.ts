@@ -10,12 +10,12 @@
  * The user never has to understand Hermes' raw source identifiers. This module
  * maps each upstream source to a friendly label; the exact install identifier
  * stays available for the advanced/details surface. Copy is sentence case, no
- * em/en-dashes, per June conventions.
+ * em/en-dashes, per Company OS conventions.
  */
 
 import type { HermesHubSkillResult, HermesHubTrustLevel } from "./schemas";
 
-/** The friendly source groups June filters by. `official` are Hermes' optional
+/** The friendly source groups Company OS filters by. `official` are Hermes' optional
  * skills, `skills-sh` is the skills.sh registry, `well-known` a well-known skill
  * endpoint, `github` a GitHub path/tap, `url` a direct single-file SKILL.md, and
  * `other` anything upstream returns that does not map cleanly. */

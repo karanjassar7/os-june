@@ -194,14 +194,14 @@ describe("OnboardingFlow", () => {
 
   async function renderFlow(onComplete = vi.fn()) {
     render(<OnboardingFlow {...flowProps({ onComplete })} />);
-    await screen.findByRole("heading", { name: "Help improve June" });
+    await screen.findByRole("heading", { name: "Help improve Company OS" });
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", {
-      name: "What are you interested in using June for?",
+      name: "What are you interested in using Company OS for?",
     });
     await userEvent.click(screen.getByRole("button", { name: "Work" }));
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByRole("heading", { name: "Let June listen and type" });
+    await screen.findByRole("heading", { name: "Let Company OS listen and type" });
     return onComplete;
   }
 
@@ -254,10 +254,10 @@ describe("OnboardingFlow", () => {
     await user.click(screen.getByRole("button", { name: "Continue" }));
     // The next step is hands-on practice. Onboarding no longer opens billing
     // or asks for a card before the user tries the product.
-    const input = await screen.findByPlaceholderText(/Tell June what to do/i);
+    const input = await screen.findByPlaceholderText(/Tell Company OS what to do/i);
     await user.type(input, "hello there");
     await screen.findByRole("status", { name: "Dictation is working" });
-    await user.click(screen.getByRole("button", { name: "Start using June" }));
+    await user.click(screen.getByRole("button", { name: "Start using Company OS" }));
 
     expect(onComplete).toHaveBeenCalledOnce();
     expect(mocks.p3aRecord).toHaveBeenCalledWith("onboarding.completed");
@@ -269,7 +269,7 @@ describe("OnboardingFlow", () => {
   it("keeps anonymous usage statistics off by default", async () => {
     render(<OnboardingFlow {...flowProps()} />);
 
-    await screen.findByRole("heading", { name: "Help improve June" });
+    await screen.findByRole("heading", { name: "Help improve Company OS" });
     expect(screen.queryByText("See exactly what is shared")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Learn how it works" })).toHaveAttribute(
       "href",
@@ -283,7 +283,7 @@ describe("OnboardingFlow", () => {
 
     expect(mocks.setP3aEnabled).toHaveBeenCalledWith(false);
     await screen.findByRole("heading", {
-      name: "What are you interested in using June for?",
+      name: "What are you interested in using Company OS for?",
     });
   });
 
@@ -291,23 +291,23 @@ describe("OnboardingFlow", () => {
     const user = userEvent.setup();
     render(<OnboardingFlow {...flowProps()} />);
 
-    await screen.findByRole("heading", { name: "Help improve June" });
+    await screen.findByRole("heading", { name: "Help improve Company OS" });
     await user.click(screen.getByRole("switch", { name: "Share anonymous usage statistics" }));
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
     expect(mocks.setP3aEnabled).toHaveBeenCalledWith(true);
     await screen.findByRole("heading", {
-      name: "What are you interested in using June for?",
+      name: "What are you interested in using Company OS for?",
     });
   });
 
-  it("asks what the user wants to use June for", async () => {
+  it("asks what the user wants to use Company OS for", async () => {
     const user = userEvent.setup();
     setOnboardingResumeStep("usage-intent");
     render(<OnboardingFlow {...flowProps()} />);
 
     await screen.findByRole("heading", {
-      name: "What are you interested in using June for?",
+      name: "What are you interested in using Company OS for?",
     });
     const continueButton = screen.getByRole("button", { name: "Continue" });
     expect(continueButton).toBeDisabled();
@@ -321,7 +321,7 @@ describe("OnboardingFlow", () => {
     expect(onboardingUseCases()).toEqual(["work", "personal"]);
     expect(mocks.p3aRecord).toHaveBeenCalledWith("onboarding.use-case.work");
     expect(mocks.p3aRecord).toHaveBeenCalledWith("onboarding.use-case.personal");
-    await screen.findByRole("heading", { name: "Let June listen and type" });
+    await screen.findByRole("heading", { name: "Let Company OS listen and type" });
   });
 
   it("saves a custom onboarding use case locally", async () => {
@@ -330,7 +330,7 @@ describe("OnboardingFlow", () => {
     render(<OnboardingFlow {...flowProps()} />);
 
     await screen.findByRole("heading", {
-      name: "What are you interested in using June for?",
+      name: "What are you interested in using Company OS for?",
     });
     const continueButton = screen.getByRole("button", { name: "Continue" });
 
@@ -346,14 +346,14 @@ describe("OnboardingFlow", () => {
     expect(onboardingCustomUseCase()).toBe("family admin");
     expect(mocks.p3aRecord).toHaveBeenCalledWith("onboarding.use-case.other");
     expect(mocks.p3aRecord.mock.calls.flat()).not.toContain("family admin");
-    await screen.findByRole("heading", { name: "Let June listen and type" });
+    await screen.findByRole("heading", { name: "Let Company OS listen and type" });
   });
 
   async function walkToPractice(user: ReturnType<typeof userEvent.setup>) {
     grantPermissions();
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByPlaceholderText(/Tell June what to do/i);
+    await screen.findByPlaceholderText(/Tell Company OS what to do/i);
   }
 
   it("enables practice completion for a one-character reply", async () => {
@@ -362,11 +362,11 @@ describe("OnboardingFlow", () => {
     await walkToPractice(user);
 
     const startButton = screen.getByRole("button", {
-      name: "Start using June",
+      name: "Start using Company OS",
     });
     expect(startButton).toBeDisabled();
 
-    await user.type(screen.getByPlaceholderText(/Tell June what to do/i), "h");
+    await user.type(screen.getByPlaceholderText(/Tell Company OS what to do/i), "h");
 
     await screen.findByRole("status", { name: "Dictation is working" });
     expect(startButton).toBeEnabled();
@@ -398,7 +398,7 @@ describe("OnboardingFlow", () => {
     });
     setOnboardingResumeStep("dictation-practice");
     render(<OnboardingFlow {...flowProps()} />);
-    await screen.findByRole("heading", { name: "Talk to June" });
+    await screen.findByRole("heading", { name: "Talk to Company OS" });
 
     await waitFor(() =>
       expect(mocks.setDictationShortcut).toHaveBeenCalledWith(
@@ -434,7 +434,7 @@ describe("OnboardingFlow", () => {
     });
     setOnboardingResumeStep("dictation-practice");
     render(<OnboardingFlow {...flowProps()} />);
-    await screen.findByRole("heading", { name: "Talk to June" });
+    await screen.findByRole("heading", { name: "Talk to Company OS" });
 
     await waitFor(() => expect(screen.getAllByText("F5")).toHaveLength(2));
     expect(mocks.setDictationShortcut).not.toHaveBeenCalled();
@@ -523,14 +523,14 @@ describe("OnboardingFlow", () => {
     expect(mocks.osAccountsLogin).toHaveBeenCalledOnce();
     await waitFor(() => expect(onAccountChanged).toHaveBeenCalledWith(account));
     rerender(<OnboardingFlow {...flowProps({ account, onAccountChanged })} />);
-    await screen.findByRole("heading", { name: "Help improve June" });
+    await screen.findByRole("heading", { name: "Help improve Company OS" });
   });
 
-  it("does not advertise the upstream June community from the welcome step", async () => {
+  it("does not advertise the upstream Company OS community from the welcome step", async () => {
     render(<OnboardingFlow {...flowProps({ account: signedOutAccount })} />);
 
     await screen.findByRole("heading", { name: "Welcome to Company OS" });
-    expect(screen.queryByRole("button", { name: /June community/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Company OS community/i })).toBeNull();
     expect(mocks.juneOpenCommunityPage).not.toHaveBeenCalled();
   });
 
@@ -559,19 +559,19 @@ describe("OnboardingFlow", () => {
   it("does not ask unsubscribed users for a card during onboarding", async () => {
     const user = userEvent.setup();
     render(<OnboardingFlow {...flowProps({ account: unsubscribedAccount })} />);
-    await screen.findByRole("heading", { name: "Help improve June" });
+    await screen.findByRole("heading", { name: "Help improve Company OS" });
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", {
-      name: "What are you interested in using June for?",
+      name: "What are you interested in using Company OS for?",
     });
     await user.click(screen.getByRole("button", { name: "Work" }));
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByRole("heading", { name: "Let June listen and type" });
+    await screen.findByRole("heading", { name: "Let Company OS listen and type" });
 
     grantPermissions();
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByPlaceholderText(/Tell June what to do/i);
+    await screen.findByPlaceholderText(/Tell Company OS what to do/i);
 
     expect(screen.queryByRole("heading", { name: /free trial/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Start free trial/i })).toBeNull();
@@ -581,20 +581,20 @@ describe("OnboardingFlow", () => {
   it("resumes a half-finished run at the saved step", async () => {
     setOnboardingResumeStep("dictation-practice");
     render(<OnboardingFlow {...flowProps()} />);
-    await screen.findByRole("heading", { name: "Talk to June" });
+    await screen.findByRole("heading", { name: "Talk to Company OS" });
   });
 
   it("does not collect onboarding source metadata", async () => {
     const user = userEvent.setup();
     setOnboardingResumeStep("dictation-practice");
     render(<OnboardingFlow {...flowProps()} />);
-    await screen.findByRole("heading", { name: "Talk to June" });
+    await screen.findByRole("heading", { name: "Talk to Company OS" });
 
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(screen.queryByRole("option")).toBeNull();
 
-    await user.type(screen.getByPlaceholderText(/Tell June what to do/i), "hello there");
-    await user.click(screen.getByRole("button", { name: "Start using June" }));
+    await user.type(screen.getByPlaceholderText(/Tell Company OS what to do/i), "hello there");
+    await user.click(screen.getByRole("button", { name: "Start using Company OS" }));
   });
 
   it("resets only onboarding progress when replaying the wizard", () => {
@@ -700,7 +700,7 @@ describe("OnboardingFlow", () => {
       await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
       await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-      await screen.findByRole("heading", { name: "Talk to June" });
+      await screen.findByRole("heading", { name: "Talk to Company OS" });
     } finally {
       restoreNavigator();
     }
@@ -729,7 +729,7 @@ describe("OnboardingFlow", () => {
       grantPermissions();
 
       await screen.findByText(
-        "Turned off in System Settings. Flip the toggle and June will notice.",
+        "Turned off in System Settings. Flip the toggle and Company OS will notice.",
       );
       expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
 
@@ -774,7 +774,7 @@ describe("OnboardingFlow", () => {
       grantPermissions();
 
       expect(
-        screen.queryByText("Turned off in System Settings. Flip the toggle and June will notice."),
+        screen.queryByText("Turned off in System Settings. Flip the toggle and Company OS will notice."),
       ).not.toBeInTheDocument();
       await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
     } finally {
@@ -791,7 +791,7 @@ describe("OnboardingFlow", () => {
 
       // The grant exists, so there is nothing left to allow, but the source
       // does not work yet and the row must not claim otherwise.
-      await screen.findByText("Allowed. Restart June to finish turning it on.");
+      await screen.findByText("Allowed. Restart Company OS to finish turning it on.");
       expect(
         screen.queryByText("Hears your calls and meetings, only while you record."),
       ).not.toBeInTheDocument();

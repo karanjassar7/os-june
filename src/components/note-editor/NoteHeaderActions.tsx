@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { noteReferenceToken } from "../agent/composer/noteReference";
 import { toast } from "../ui/Toaster";
 
-/** The note's top-bar actions: Ask June (toggles the contextual chat panel),
+/** The note's top-bar actions: Ask Company OS (toggles the contextual chat panel),
  * share, and an overflow menu (copy reference, export, delete). Lives in the
  * note toolbar's actions slot so it sits in a consistent, predictable spot
  * across every note. */
@@ -45,11 +45,11 @@ export function NoteHeaderActions({
         className="note-header-ask"
         aria-expanded={askJuneOpen || undefined}
         data-working={askJuneWorking || undefined}
-        title={askJuneWorking ? "June is working on your question" : undefined}
+        title={askJuneWorking ? "Company OS is working on your question" : undefined}
         onClick={() => onAskJune?.()}
       >
         <IconBubble3 size={14} aria-hidden />
-        Ask June
+        Ask Company OS
         {askJuneWorking ? <span className="note-header-ask-dot" aria-hidden /> : null}
       </button>
       {onShare ? (
@@ -106,7 +106,7 @@ function NoteOverflowMenu({
   async function handleCopyReference() {
     try {
       await navigator.clipboard.writeText(noteReferenceToken({ id: noteId, title: noteTitle }));
-      toast("Reference for June copied");
+      toast("Reference for Company OS copied");
     } catch {
       // Clipboard API can fail in restricted contexts; stay silent so retrying
       // the same menu action remains the least disruptive recovery.
@@ -136,7 +136,7 @@ function NoteOverflowMenu({
             }}
           >
             <IconReference size={14} />
-            Copy reference for June
+            Copy reference for Company OS
           </button>
           {onExportPdf ? (
             <button

@@ -480,7 +480,7 @@ fn normalize_destination(org: &str, project: &str) -> Option<(String, String)> {
             configured_project = %project,
             normalized_org = "june",
             normalized_project = "bug-reports",
-            "issue_reports: remapped legacy June issue report destination"
+            "issue_reports: remapped legacy Company OS issue report destination"
         );
         return Some(("june".to_string(), "bug-reports".to_string()));
     }
@@ -605,13 +605,13 @@ fn issue_title(description: &str) -> String {
         .lines()
         .map(str::trim)
         .map(report_line_content)
-        .find(|line| !line.is_empty() && *line != "I want to report an issue with June.")
+        .find(|line| !line.is_empty() && *line != "I want to report an issue with Company OS.")
         .unwrap_or("(no description)");
     prefixed_issue_title(first_line)
 }
 
 /// Title from the diagnosis the report model already wrote. The report
-/// prompt asks June to open with an `Issue 1: <short title>` heading, so a
+/// prompt asks Company OS to open with an `Issue 1: <short title>` heading, so a
 /// single-issue report carries a model-written title we can lift verbatim
 /// instead of slicing the first content line out of the raw description.
 fn diagnosis_issue_title(diagnosis: &str) -> Option<String> {
@@ -621,7 +621,7 @@ fn diagnosis_issue_title(diagnosis: &str) -> Option<String> {
 fn prefixed_issue_title(summary: &str) -> String {
     let summary = summary.trim();
     let mut title = String::with_capacity(ISSUE_TITLE_MAX_CHARS + 16);
-    title.push_str("June report: ");
+    title.push_str("Company OS report: ");
     for (count, ch) in summary.chars().enumerate() {
         if count >= ISSUE_TITLE_MAX_CHARS {
             title.push('…');
@@ -917,20 +917,20 @@ mod issue_title_tests {
 
     #[test]
     fn title_prefers_the_what_happened_line() {
-        let description = "I want to report an issue with June.\n\nWhat happened: recorder freezes on pause\n\nWhat I expected:\n";
+        let description = "I want to report an issue with Company OS.\n\nWhat happened: recorder freezes on pause\n\nWhat I expected:\n";
         assert_eq!(
             issue_title(description),
-            "June report: recorder freezes on pause"
+            "Company OS report: recorder freezes on pause"
         );
     }
 
     #[test]
     fn title_skips_the_canned_intro_when_what_happened_is_empty() {
         let description =
-            "I want to report an issue with June.\n\nWhat happened:\n\nIt crashed twice today.";
+            "I want to report an issue with Company OS.\n\nWhat happened:\n\nIt crashed twice today.";
         assert_eq!(
             issue_title(description),
-            "June report: It crashed twice today."
+            "Company OS report: It crashed twice today."
         );
     }
 
@@ -938,7 +938,7 @@ mod issue_title_tests {
     fn title_falls_back_for_free_form_reports() {
         assert_eq!(
             issue_title("The recorder freezes\nwhen I pause it"),
-            "June report: The recorder freezes"
+            "Company OS report: The recorder freezes"
         );
     }
 
@@ -1022,7 +1022,7 @@ mod issue_title_tests {
         assert_eq!(entries.len(), 2);
         assert_eq!(
             entries[0].title,
-            "June report: Clipped chat box in Routines"
+            "Company OS report: Clipped chat box in Routines"
         );
         assert!(
             entries[0]
@@ -1037,7 +1037,7 @@ mod issue_title_tests {
         assert!(!entries[0].body_markdown.contains("product question"));
         assert_eq!(
             entries[1].title,
-            "June report: Model control in Routines chat"
+            "Company OS report: Model control in Routines chat"
         );
         assert!(
             entries[1]
@@ -1069,7 +1069,7 @@ mod issue_title_tests {
         assert_eq!(entries.len(), 2);
         assert_eq!(
             entries[0].title,
-            "June report: Clipped chat box in Routines"
+            "Company OS report: Clipped chat box in Routines"
         );
         assert!(
             entries[0]
@@ -1079,7 +1079,7 @@ mod issue_title_tests {
         assert!(!entries[0].body_markdown.contains("product question"));
         assert_eq!(
             entries[1].title,
-            "June report: Model control in Routines chat"
+            "Company OS report: Model control in Routines chat"
         );
         assert!(entries[0].body_markdown.contains("- Category: feature"));
         assert!(entries[1].body_markdown.contains("- Split issue: 2 of 2"));
@@ -1125,7 +1125,7 @@ mod issue_title_tests {
         let entries = issue_create_entries(&report);
 
         assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].title, "June report: The recorder freezes");
+        assert_eq!(entries[0].title, "Company OS report: The recorder freezes");
         assert!(
             entries[0]
                 .body_markdown
@@ -1166,7 +1166,7 @@ mod issue_title_tests {
         let entries = issue_create_entries(&report);
 
         assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].title, "June report: Model-written report titles");
+        assert_eq!(entries[0].title, "Company OS report: Model-written report titles");
         assert!(
             entries[0]
                 .body_markdown
@@ -1197,7 +1197,7 @@ mod issue_title_tests {
         assert_eq!(entries.len(), 1);
         assert_eq!(
             entries[0].title,
-            "June report: The report contains many generated findings."
+            "Company OS report: The report contains many generated findings."
         );
         assert!(
             entries[0]
@@ -1363,7 +1363,7 @@ mod os_platform_tests {
             ..Default::default()
         };
         let sink = OsPlatformIssueReportSink::from_config(reqwest::Client::new(), &config)
-            .expect("default June issue report destination plus API key is configured");
+            .expect("default Company OS issue report destination plus API key is configured");
 
         assert_eq!(sink.api_url, "https://app.opensoftware.co/api");
         assert_eq!(sink.org, "june");
@@ -1386,7 +1386,7 @@ mod os_platform_tests {
                 ..Default::default()
             };
             let sink = OsPlatformIssueReportSink::from_config(reqwest::Client::new(), &config)
-                .expect("legacy June issue report destination should remap");
+                .expect("legacy Company OS issue report destination should remap");
 
             assert_eq!(sink.org, "june");
             assert_eq!(sink.project, "bug-reports");
@@ -1458,7 +1458,7 @@ mod os_platform_tests {
         Mock::given(method("POST"))
             .and(path("/v1/orgs/june/projects/bug-reports/bounties"))
             .and(body_partial_json(serde_json::json!({
-                "title": "June report: The recorder freezes",
+                "title": "Company OS report: The recorder freezes",
                 "reward_amount_units": "0",
                 "asset_symbol": "POINTS",
                 "type": "bug",
@@ -1612,7 +1612,7 @@ mod os_platform_tests {
         Mock::given(method("POST"))
             .and(path("/v1/orgs/june/projects/bug-reports/bounties"))
             .and(body_partial_json(serde_json::json!({
-                "title": "June report: Clipped chat box in Routines",
+                "title": "Company OS report: Clipped chat box in Routines",
                 "file_ids": [],
             })))
             .respond_with(issue_created_with(7))
@@ -1622,7 +1622,7 @@ mod os_platform_tests {
         Mock::given(method("POST"))
             .and(path("/v1/orgs/june/projects/bug-reports/bounties"))
             .and(body_partial_json(serde_json::json!({
-                "title": "June report: Model control in Routines chat",
+                "title": "Company OS report: Model control in Routines chat",
                 "file_ids": [],
             })))
             .respond_with(issue_created_with(8))
@@ -1658,7 +1658,7 @@ mod os_platform_tests {
         Mock::given(method("POST"))
             .and(path("/v1/orgs/june/projects/bug-reports/bounties"))
             .and(body_partial_json(serde_json::json!({
-                "title": "June report: Clipped chat box in Routines",
+                "title": "Company OS report: Clipped chat box in Routines",
                 "type": "feature",
                 "file_ids": [],
             })))
@@ -1669,7 +1669,7 @@ mod os_platform_tests {
         Mock::given(method("POST"))
             .and(path("/v1/orgs/june/projects/bug-reports/bounties"))
             .and(body_partial_json(serde_json::json!({
-                "title": "June report: Model control in Routines chat",
+                "title": "Company OS report: Model control in Routines chat",
                 "type": "feature",
                 "file_ids": [],
             })))
@@ -1796,7 +1796,7 @@ mod os_platform_tests {
         Mock::given(method("POST"))
             .and(path("/v1/orgs/june/bounties"))
             .and(body_partial_json(serde_json::json!({
-                "title": "June report: The recorder freezes",
+                "title": "Company OS report: The recorder freezes",
                 "reward_amount_units": "0",
                 "asset_symbol": "POINTS",
                 "type": "bug",

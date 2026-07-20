@@ -52,10 +52,10 @@ type ComposerEditorProps = {
   onReady?: (editor: Editor) => void;
 };
 
-/** Serializes the doc to the plain string sent to June: paragraph and
+/** Serializes the doc to the plain string sent to Company OS: paragraph and
  * hard-break boundaries become newlines, the category chip contributes
  * nothing, and note reference atoms emit the stable token Hermes resolves via
- * June's note context tool. */
+ * Company OS's note context tool. */
 export function serializePlainText(doc: ProseMirrorNode): string {
   return doc.textBetween(0, doc.content.size, "\n", (leaf) => {
     if (leaf.type.name === "hardBreak") return "\n";
@@ -226,7 +226,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         attributes: {
           class: "agent-composer-editor",
           role: "textbox",
-          "aria-label": "Message June",
+          "aria-label": "Message Company OS",
           "aria-multiline": "true",
         },
         handleScrollToSelection: (view) => {

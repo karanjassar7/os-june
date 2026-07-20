@@ -142,7 +142,7 @@ describe("mcp servers — view logic", () => {
     expect(serverHaystack(servers[0])).toContain("query");
   });
 
-  it("hides June-owned internal MCP servers from user-managed lists", () => {
+  it("hides Company OS-owned internal MCP servers from user-managed lists", () => {
     expect(INTERNAL_MCP_SERVER_NAMES).toContain("june_video");
     expect(INTERNAL_MCP_SERVER_NAMES).toContain("june_computer_use");
     const servers = [
@@ -910,7 +910,7 @@ describe("McpServersView — component", () => {
     render(<McpServersView state={stubState({ servers: VIEW_SERVERS })} />);
     fireEvent.click(screen.getByRole("button", { name: /manage sqlite/i }));
     expect(screen.queryByRole("button", { name: /save changes/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/cannot be edited from June/i)).toBeInTheDocument();
+    expect(screen.getByText(/cannot be edited from Company OS/i)).toBeInTheDocument();
   });
 
   it("edits a stdio server's command through a pre-filled dialog", async () => {
@@ -1033,7 +1033,7 @@ describe("McpServersView — component", () => {
     expect(screen.getByText("No MCP servers")).toBeInTheDocument();
   });
 
-  it("does not show internal June MCP servers in the section", () => {
+  it("does not show internal Company OS MCP servers in the section", () => {
     render(
       <McpServersView
         state={stubState({

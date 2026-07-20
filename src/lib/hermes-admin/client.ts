@@ -1,5 +1,5 @@
 /**
- * The typed Hermes Admin API client — the keystone every June-native admin
+ * The typed Hermes Admin API client — the keystone every Company OS-native admin
  * surface (Skills, Toolsets, Skills Hub, MCP, gateway lifecycle, env writes,
  * diagnostics) calls instead of hand-writing `fetch("/api/...")`. It is built
  * from ONE explicit {@link HermesAdminTarget}: a profile/mode-sensitive write is
@@ -140,7 +140,7 @@ export type HermesInstallCatalogPayload = {
 
 /** Payload for `POST /api/profiles`, matching the dashboard's `ProfileCreate`
  * schema (v2026.6.19). `name` is the only required field. `clone_from_default`
- * seeds the new profile from June's default (so it inherits June's identity and
+ * seeds the new profile from Company OS's default (so it inherits Company OS's identity and
  * bundled skills unless `no_skills` is set); `keep_skills` narrows which bundled
  * skills survive; `hub_skills` installs optional hub skills at create time;
  * `mcp_servers` attaches MCP servers. `provider`/`model` set the generation
@@ -166,7 +166,7 @@ export type HermesCreateProfilePayload = {
  */
 export type HermesAdminClient = {
   /** The target this client manages. Exposes mode/profile so a caller can show
-   * June's sandbox/full-mode context without re-deriving it. */
+   * Company OS's sandbox/full-mode context without re-deriving it. */
   readonly target: HermesAdminTarget;
 
   readonly skills: {
@@ -184,7 +184,7 @@ export type HermesAdminClient = {
     hubSearch(query: string, source?: string): Promise<HermesHubSkillResult[]>;
     /** Audits / re-scans an installed hub skill by identifier.
      * `GET /api/skills/hub/scan?identifier=`. Returns the scan verdict +
-     * findings so June can surface "what running this skill entails" without
+     * findings so Company OS can surface "what running this skill entails" without
      * mutating anything. Read-only: applies immediately. */
     hubScan(identifier: string): Promise<HermesSkillScan>;
     /** Installs a skill by identifier. `force` is sent ONLY when explicitly
@@ -267,7 +267,7 @@ export type HermesAdminClient = {
      * via {@link reveal}. `GET /api/env`. */
     list(): Promise<HermesEnvListing>;
     /** `PUT /api/env` with `{ key, value, profile? }` (`EnvVarUpdate`). The
-     * value is write-only from June and is never logged. */
+     * value is write-only from Company OS and is never logged. */
     set(key: string, value: string): Promise<MutationOutcome<HermesEnvWriteResult>>;
     /** `DELETE /api/env` with `{ key, profile? }` (`EnvVarDelete`). The key is
      * in the BODY, not the path. */
@@ -295,7 +295,7 @@ export type HermesAdminClient = {
      * whole structure (e.g. the full `skills.external_dirs` list). The external
      * skill directories manager uses this to write the list it has already
      * read-merged client-side. Routes the write through Hermes' REST surface so
-     * the jailed dashboard owns the `config.yaml` write (no June-side EPERM). */
+     * the jailed dashboard owns the `config.yaml` write (no Company OS-side EPERM). */
     setValue(path: string, value: unknown): Promise<MutationOutcome<HermesConfigWriteResult>>;
     /** Segment-aware variant of {@link set}/{@link setValue}: writes `value` at
      * the exact path SEGMENTS, so a dynamic segment (a skill or MCP server name)

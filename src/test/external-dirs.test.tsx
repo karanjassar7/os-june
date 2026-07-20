@@ -379,10 +379,10 @@ describe("external dirs — view", () => {
     // Details live behind the row's disclosure; expand it first.
     fireEvent.click(within(list).getByRole("button", { expanded: false }));
     expect(within(list).getByText(/Resolves to \/Users\/me\/team/)).toBeTruthy();
-    // The per-row writability pill and "Read only in June" note are gone; the
+    // The per-row writability pill and "Read only in Company OS" note are gone; the
     // read-only fact is stated once in the page blurb instead.
     expect(within(list).queryByText("Writable on disk")).toBeNull();
-    expect(within(list).queryByText("Read only in June")).toBeNull();
+    expect(within(list).queryByText("Read only in Company OS")).toBeNull();
   });
 
   it("calls remove with the raw configured path", () => {

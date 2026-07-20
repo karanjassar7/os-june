@@ -411,7 +411,7 @@ type AppSettingsProps = {
   // swap is what can kill the dictation helper, so the "dictation paused"
   // notice points the user at the relaunch that finishes the update.
   updateReadyToRelaunch?: boolean;
-  // Relaunches June to finish a staged update (also restores the helper).
+  // Relaunches Company OS to finish a staged update (also restores the helper).
   onRelaunch?: () => void;
   // Confirmed leave-rc reconcile: downloads and installs the current stable,
   // even if it is older than the running prerelease build (Q4-Q8).
@@ -506,7 +506,7 @@ export function AppSettings({
   const confirmedCostQualityRef = useRef(DEFAULT_PROVIDER_MODELS.costQuality);
   const [veniceApiKeyDraft, setVeniceApiKeyDraft] = useState("");
   // Saving a Venice key while Auto is the text model would silently keep
-  // billing June credits (Auto never uses the key), so the save surfaces an
+  // billing Company OS credits (Auto never uses the key), so the save surfaces an
   // explicit billing choice: switch to a Venice model or knowingly keep Auto.
   const [veniceKeyAutoBillingChoiceOpen, setVeniceKeyAutoBillingChoiceOpen] = useState(false);
   const [showMoreModelOptions, setShowMoreModelOptions] = useState(false);
@@ -1558,7 +1558,7 @@ export function AppSettings({
           <>
             <SettingsPageHeader
               title="General"
-              blurb="Your account and everyday June preferences."
+              blurb="Your account and everyday Company OS preferences."
             />
             <AccountSettingsSection
               account={account}
@@ -1586,7 +1586,7 @@ export function AppSettings({
             <SettingsPageHeader
               id="appearance-heading"
               title="Appearance"
-              blurb="Choose the theme, accent color, text size, and date format June uses."
+              blurb="Choose the theme, accent color, text size, and date format Company OS uses."
             />
             <div className="settings-card">
               <div className="settings-rows">
@@ -1692,7 +1692,7 @@ export function AppSettings({
             <SettingsPageHeader
               id="shortcuts-heading"
               title="Shortcuts"
-              blurb="Set the keyboard shortcuts that start dictation and control June."
+              blurb="Set the keyboard shortcuts that start dictation and control Company OS."
             />
             {helperUnavailable ? (
               <InlineNotice
@@ -1707,7 +1707,7 @@ export function AppSettings({
                 actions={
                   updateReadyToRelaunch && onRelaunch ? (
                     <button type="button" className="btn btn-secondary" onClick={onRelaunch}>
-                      Relaunch June
+                      Relaunch Company OS
                     </button>
                   ) : undefined
                 }
@@ -1838,8 +1838,8 @@ export function AppSettings({
               title="Audio"
               blurb={
                 capabilities.platform === "windows"
-                  ? "Control how June captures microphone audio on this device."
-                  : "Control how June captures meeting and system audio."
+                  ? "Control how Company OS captures microphone audio on this device."
+                  : "Control how Company OS captures meeting and system audio."
               }
             />
             <div className="settings-card">
@@ -1958,7 +1958,7 @@ export function AppSettings({
           <>
             <SettingsPageHeader
               title="Models"
-              blurb="Choose the models June uses for transcription, notes, and agent responses."
+              blurb="Choose the models Company OS uses for transcription, notes, and agent responses."
             />
             <section
               className="settings-group settings-models-group"
@@ -2023,7 +2023,7 @@ export function AppSettings({
                       <div className="settings-row-info">
                         <span className="settings-row-title">Auto preference</span>
                         <span className="settings-row-description">
-                          Choose how June balances model quality and usage cost.
+                          Choose how Company OS balances model quality and usage cost.
                         </span>
                         {providerSettings.veniceApiKeyConfigured ? (
                           <span className="settings-row-description settings-row-substatus">
@@ -2225,7 +2225,7 @@ export function AppSettings({
                 if (!switched) throw new Error("venice_model_switch_failed");
               }}
               title="Auto does not use your Venice API key"
-              description={`Notes and chat are billed to June credits while Auto is selected. Switch to ${veniceKeySwitchTarget?.name ?? "a Venice model"} to use your key for notes and new chats.`}
+              description={`Notes and chat are billed to Company OS credits while Auto is selected. Switch to ${veniceKeySwitchTarget?.name ?? "a Venice model"} to use your key for notes and new chats.`}
               confirmLabel={`Use ${veniceKeySwitchTarget?.name ?? "a Venice model"}`}
               cancelLabel="Keep Auto"
             />
@@ -2239,7 +2239,7 @@ export function AppSettings({
                   Image and video
                 </h2>
                 <p className="settings-group-description">
-                  Choose the models June uses when you ask it to generate an image or video.
+                  Choose the models Company OS uses when you ask it to generate an image or video.
                 </p>
                 <div className="settings-card settings-models-card">
                   <div className="settings-rows">
@@ -2397,7 +2397,7 @@ export function AppSettings({
             <SettingsPageHeader
               id="about-heading"
               title="About"
-              blurb="Version, release channel, and other details about this copy of June."
+              blurb="Version, release channel, and other details about this copy of Company OS."
             />
             <div className="settings-card">
               <div className="settings-rows">
@@ -2427,7 +2427,7 @@ export function AppSettings({
                       <div className="settings-row-info">
                         <h3 className="settings-row-title">Updates</h3>
                         <p className="settings-row-description">
-                          Check whether a newer version of June is available.
+                          Check whether a newer version of Company OS is available.
                         </p>
                       </div>
                       <div className="settings-row-control">
@@ -2492,7 +2492,7 @@ export function AppSettings({
                   <div className="settings-row-info">
                     <h3 className="settings-row-title">Community</h3>
                     <p className="settings-row-description">
-                      Join us in the June community on Telegram at{" "}
+                      Join us in the Company OS community on Telegram at{" "}
                       {JUNE_COMMUNITY_URL.replace("https://", "")}.
                     </p>
                   </div>
@@ -2511,7 +2511,7 @@ export function AppSettings({
                   <div className="settings-row-info">
                     <h3 className="settings-row-title">Server verification</h3>
                     <p className="settings-row-description">
-                      June&apos;s server runs in a confidential VM. See exactly what code is running
+                      Company OS&apos;s server runs in a confidential VM. See exactly what code is running
                       and how to verify it yourself.
                     </p>
                   </div>
@@ -2532,7 +2532,7 @@ export function AppSettings({
                       <h3 className="settings-row-title">Report an issue</h3>
                       <p className="settings-row-description">
                         Describe the problem, attach files if you have them, and send the report to
-                        the June team.
+                        the Company OS team.
                       </p>
                     </div>
                     <div className="settings-row-control">
@@ -2900,7 +2900,7 @@ function VeniceApiKeyRow({
       <div className="settings-row-info">
         <h3 className="settings-row-title">Venice API key</h3>
         <p className="settings-row-description">
-          Use your own key for Venice models so June credits are not used. Stored locally and sent
+          Use your own key for Venice models so Company OS credits are not used. Stored locally and sent
           only for Venice requests. For least privilege, use an inference-only key.
         </p>
         {configured ? (

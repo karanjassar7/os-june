@@ -433,7 +433,7 @@ async function settleUnderFakeTimers(
 
 describe("AgentWorkspace", () => {
   it("accepts concise topic titles without treating their first word as dialogue", () => {
-    expect(isAgentSessionTitleCandidate("How to deploy June")).toBe(true);
+    expect(isAgentSessionTitleCandidate("How to deploy Company OS")).toBe(true);
     expect(isAgentSessionTitleCandidate("Surefire recovery plan")).toBe(true);
     expect(isAgentSessionTitleCandidate("May release planning")).toBe(true);
     expect(isAgentSessionTitleCandidate("Will migration review")).toBe(true);
@@ -443,8 +443,8 @@ describe("AgentWorkspace", () => {
     expect(isAgentSessionTitleCandidate("What, exactly should I update")).toBe(false);
     expect(isAgentSessionTitleCandidate("What,exactly should I update")).toBe(false);
     expect(isAgentSessionTitleCandidate("Would/you clarify")).toBe(false);
-    expect(isAgentSessionTitleCandidate("Can June access the note")).toBe(false);
-    expect(isAgentSessionTitleCandidate("Will June rename this")).toBe(false);
+    expect(isAgentSessionTitleCandidate("Can Company OS access the note")).toBe(false);
+    expect(isAgentSessionTitleCandidate("Will Company OS rename this")).toBe(false);
     expect(isAgentSessionTitleCandidate("Which email service should I use")).toBe(false);
     expect(isAgentSessionTitleCandidate("Would it be okay to rename this")).toBe(false);
     expect(isAgentSessionTitleCandidate("Should this use Gmail")).toBe(false);
@@ -862,7 +862,7 @@ describe("AgentWorkspace", () => {
 
     render(<AgentWorkspace />);
 
-    expect(await screen.findByRole("textbox", { name: "Message June" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Message Company OS" })).toBeInTheDocument();
     await waitFor(() => expect(mocks.listHermesSessions).toHaveBeenCalled());
     expect(screen.queryByText("Existing session")).toBeNull();
     expect(screen.queryByText("Existing task")).toBeNull();
@@ -890,7 +890,7 @@ describe("AgentWorkspace", () => {
         await vi.advanceTimersByTimeAsync(50);
       });
       expect(mocks.listHermesSessions).toHaveBeenCalledTimes(1);
-      expect(screen.getByText("Getting June ready…")).toBeInTheDocument();
+      expect(screen.getByText("Getting Company OS ready…")).toBeInTheDocument();
       expect(screen.queryByText(/error sending request for url/i)).toBeNull();
 
       for (const [delay, callCount] of [
@@ -904,7 +904,7 @@ describe("AgentWorkspace", () => {
           await vi.advanceTimersByTimeAsync(delay);
         });
         expect(mocks.listHermesSessions).toHaveBeenCalledTimes(callCount);
-        expect(screen.queryByText(/June is still starting/i)).toBeNull();
+        expect(screen.queryByText(/Company OS is still starting/i)).toBeNull();
         expect(screen.queryByText(/error sending request for url/i)).toBeNull();
       }
 
@@ -939,7 +939,7 @@ describe("AgentWorkspace", () => {
         await vi.advanceTimersByTimeAsync(50);
       });
       expect(mocks.listHermesSessions).toHaveBeenCalledTimes(1);
-      expect(screen.getByText("Getting June ready…")).toBeInTheDocument();
+      expect(screen.getByText("Getting Company OS ready…")).toBeInTheDocument();
 
       // Start a new session mid-retry. The composer is now a TipTap
       // contenteditable whose async input handling deadlocks against fake
@@ -1109,7 +1109,7 @@ describe("AgentWorkspace", () => {
 
     render(<AgentWorkspace />);
 
-    expect(await screen.findByRole("textbox", { name: "Message June" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Message Company OS" })).toBeInTheDocument();
     await user.type(screen.getByRole("textbox"), "stale hero draft");
 
     act(() => {
@@ -1121,7 +1121,7 @@ describe("AgentWorkspace", () => {
     });
 
     expect(await screen.findByRole("dialog", { name: "Issue report" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Message June" })).not.toHaveTextContent(
+    expect(screen.getByRole("textbox", { name: "Message Company OS" })).not.toHaveTextContent(
       "stale hero draft",
     );
   });
@@ -1172,7 +1172,7 @@ describe("AgentWorkspace", () => {
     expect(await screen.findByText("Existing session")).toBeInTheDocument();
     await user.type(screen.getByRole("textbox"), "keep working");
     await user.click(screen.getByRole("button", { name: "Send message" }));
-    expect(await screen.findByRole("button", { name: "Stop June" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Stop Company OS" })).toBeInTheDocument();
 
     act(() => {
       window.dispatchEvent(
@@ -1210,12 +1210,12 @@ describe("AgentWorkspace", () => {
     render(<AgentWorkspace initialSession={existingSession} />);
 
     expect(await screen.findByText("Existing session")).toBeInTheDocument();
-    await user.type(screen.getByRole("textbox", { name: "Message June" }), "start carefully");
+    await user.type(screen.getByRole("textbox", { name: "Message Company OS" }), "start carefully");
     await user.click(screen.getByRole("button", { name: "Send message" }));
 
-    const stopWhileStarting = await screen.findByRole("button", { name: "Stop June" });
+    const stopWhileStarting = await screen.findByRole("button", { name: "Stop Company OS" });
     expect(stopWhileStarting).toBeDisabled();
-    expect(stopWhileStarting).toHaveAttribute("title", "June is starting");
+    expect(stopWhileStarting).toHaveAttribute("title", "Company OS is starting");
     await user.click(stopWhileStarting);
     expect(mocks.gatewayRequest).not.toHaveBeenCalledWith("session.interrupt", expect.anything());
 
@@ -1227,7 +1227,7 @@ describe("AgentWorkspace", () => {
         text: "start carefully",
       }),
     );
-    expect(screen.getByRole("button", { name: "Stop June" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Stop Company OS" })).toBeEnabled();
   });
 
   it("renders submitted steers as read-only while retaining delivery tracking", async () => {
@@ -1235,7 +1235,7 @@ describe("AgentWorkspace", () => {
     render(<AgentWorkspace initialSession={existingSession} />);
 
     expect(await screen.findByText("Existing session")).toBeInTheDocument();
-    const composer = screen.getByRole("textbox", { name: "Message June" });
+    const composer = screen.getByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1246,7 +1246,7 @@ describe("AgentWorkspace", () => {
     );
 
     await user.type(composer, "focus on the API boundary");
-    await user.click(screen.getByRole("button", { name: "Send to steer June" }));
+    await user.click(screen.getByRole("button", { name: "Send to steer Company OS" }));
     await waitFor(() =>
       expect(mocks.gatewayRequest).toHaveBeenCalledWith("session.steer", {
         session_id: "session-1",
@@ -1286,7 +1286,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1296,7 +1296,7 @@ describe("AgentWorkspace", () => {
       }),
     );
     await user.type(composer, "check the API boundary");
-    await user.click(screen.getByRole("button", { name: "Send to steer June" }));
+    await user.click(screen.getByRole("button", { name: "Send to steer Company OS" }));
     await waitFor(() =>
       expect(mocks.gatewayRequest).toHaveBeenCalledWith("session.steer", {
         session_id: "session-1",
@@ -1318,7 +1318,7 @@ describe("AgentWorkspace", () => {
     expect(within(upNext).getByText("check the API boundary")).toBeInTheDocument();
     expect(within(upNext).queryByText("Steering current turn")).toBeNull();
     expect(within(upNext).getByText("review the brief next")).toBeInTheDocument();
-    expect(within(upNext).getByText("Waiting for June to finish")).toHaveClass(
+    expect(within(upNext).getByText("Waiting for Company OS to finish")).toHaveClass(
       "agent-follow-up-announcement",
     );
     expect(within(upNext).getByText("brief.pdf")).toBeInTheDocument();
@@ -1350,7 +1350,7 @@ describe("AgentWorkspace", () => {
     // and no count.
     expect(within(upNext).queryByText("usability-findings.pdf")).toBeNull();
     expect(within(upNext).queryByText("3")).toBeNull();
-    expect(screen.getByRole("button", { name: "Stop June" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop Company OS" })).toBeInTheDocument();
     expect(mocks.gatewayRequest).not.toHaveBeenCalledWith("session.steer", expect.anything());
     expect(mocks.gatewayRequest).not.toHaveBeenCalledWith("prompt.submit", expect.anything());
 
@@ -1360,11 +1360,11 @@ describe("AgentWorkspace", () => {
     expect(screen.queryByRole("region", { name: "Up next" })).toBeNull();
   });
 
-  it("queues and genuinely removes an attachment follow-up while June is working", async () => {
+  it("queues and genuinely removes an attachment follow-up while Company OS is working", async () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1423,7 +1423,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     const first = render(<AgentWorkspace initialSession={existingSession} />);
 
-    let composer = await screen.findByRole("textbox", { name: "Message June" });
+    let composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1438,7 +1438,7 @@ describe("AgentWorkspace", () => {
 
     first.unmount();
     render(<AgentWorkspace initialSession={existingSession} />);
-    composer = await screen.findByRole("textbox", { name: "Message June" });
+    composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     expect(await screen.findByText("first queued message")).toBeInTheDocument();
     await waitFor(() =>
       expect(mocks.listen).toHaveBeenCalledWith("tauri://drag-drop", expect.any(Function)),
@@ -1485,7 +1485,7 @@ describe("AgentWorkspace", () => {
       .mockResolvedValue(skillDocument);
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1547,7 +1547,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1606,7 +1606,7 @@ describe("AgentWorkspace", () => {
     );
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1657,7 +1657,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1667,7 +1667,7 @@ describe("AgentWorkspace", () => {
       }),
     );
     await user.type(composer, "steer before deletion");
-    await user.click(screen.getByRole("button", { name: "Send to steer June" }));
+    await user.click(screen.getByRole("button", { name: "Send to steer Company OS" }));
     await waitFor(() =>
       expect(mocks.gatewayRequest).toHaveBeenCalledWith("session.steer", {
         session_id: "session-1",
@@ -1714,7 +1714,7 @@ describe("AgentWorkspace", () => {
     );
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "/repo-build-pr pending deletion");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(mocks.getHermesBridgeSkill).toHaveBeenCalledTimes(1));
@@ -1780,7 +1780,7 @@ describe("AgentWorkspace", () => {
     mocks.imagePromptMayBeExplicit.mockResolvedValue(true);
     const view = render(<AgentWorkspace initialSession={existingSession} />);
 
-    let composer = await screen.findByRole("textbox", { name: "Message June" });
+    let composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1800,7 +1800,7 @@ describe("AgentWorkspace", () => {
     await waitFor(() => expect(mocks.getHermesBridgeSkill).toHaveBeenCalledTimes(1));
 
     view.rerender(<AgentWorkspace initialSession={secondSession} />);
-    composer = await screen.findByRole("textbox", { name: "Message June" });
+    composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await waitFor(() => expect(composer).toHaveTextContent(""));
     await user.type(composer, "/image explicit prompt in session B");
     fireEvent.submit(document.querySelector(".agent-composer") as HTMLFormElement);
@@ -1826,7 +1826,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1871,7 +1871,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1881,7 +1881,7 @@ describe("AgentWorkspace", () => {
       }),
     );
     await user.type(composer, "check the API boundary");
-    await user.click(screen.getByRole("button", { name: "Send to steer June" }));
+    await user.click(screen.getByRole("button", { name: "Send to steer Company OS" }));
     await waitFor(() =>
       expect(mocks.gatewayRequest).toHaveBeenCalledWith("session.steer", {
         session_id: "session-1",
@@ -1946,7 +1946,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1964,7 +1964,7 @@ describe("AgentWorkspace", () => {
     await user.type(composer, "review the brief first");
     await user.click(screen.getByRole("button", { name: "Queue next message" }));
     await user.type(composer, "then check the API boundary");
-    await user.click(screen.getByRole("button", { name: "Send to steer June" }));
+    await user.click(screen.getByRole("button", { name: "Send to steer Company OS" }));
 
     act(() => {
       for (const handler of mocks.gatewayEventHandlers) {
@@ -2023,7 +2023,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -2070,7 +2070,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -2136,7 +2136,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -2188,7 +2188,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -2252,7 +2252,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -2300,7 +2300,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -2343,7 +2343,7 @@ describe("AgentWorkspace", () => {
 
     render(<AgentWorkspace />);
 
-    expect(await screen.findByRole("textbox", { name: "Message June" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Message Company OS" })).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", {
         name: "Add files, notes, or reports",
@@ -2369,7 +2369,7 @@ describe("AgentWorkspace", () => {
 
     render(<AgentWorkspace />);
 
-    expect(await screen.findByRole("textbox", { name: "Message June" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Message Company OS" })).toBeInTheDocument();
 
     // Open a Bug report and stage a draft: a description plus a dropped file.
     await user.click(screen.getByRole("button", { name: "Add files, notes, or reports" }));
@@ -2401,7 +2401,7 @@ describe("AgentWorkspace", () => {
     expect(within(reopened).queryByRole("list", { name: "Attached files" })).toBeNull();
   });
 
-  it("wraps a submitted issue report for June and waits for explicit send", async () => {
+  it("wraps a submitted issue report for Company OS and waits for explicit send", async () => {
     const user = userEvent.setup();
     seedLegacyNewSessionReportDraft();
     mocks.submitIssueReport.mockResolvedValue({ received: true });
@@ -2422,7 +2422,7 @@ describe("AgentWorkspace", () => {
     expect(await screen.findByText("screenshot.png")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start session" }));
 
-    // June gets the investigation framing, with the user's words inside it.
+    // Company OS gets the investigation framing, with the user's words inside it.
     await waitFor(() =>
       expect(mocks.gatewayRequest).toHaveBeenCalledWith("prompt.submit", {
         session_id: "runtime-session-2",
@@ -2433,17 +2433,17 @@ describe("AgentWorkspace", () => {
       ([method]) => method === "prompt.submit",
     )?.[1] as { text: string };
     expect(submitted.text).toContain("The recorder crashes after long meetings");
-    expect(submitted.text).toContain("Attached files copied into the June workspace:");
+    expect(submitted.text).toContain("Attached files copied into the Company OS workspace:");
     expect(submitted.text).toContain(
       "Use these file paths when inspecting or operating on the files.",
     );
-    expect(submitted.text).not.toContain("June Hermes");
+    expect(submitted.text).not.toContain("Company OS Hermes");
     // The transcript shows the user's words only — the investigation
-    // framing is plumbing between June and the runtime, never UI.
+    // framing is plumbing between Company OS and the runtime, never UI.
     expect(await screen.findByText(/The recorder crashes after long meetings/)).toBeInTheDocument();
     expect(screen.queryByText(/in-app reporting flow/)).toBeNull();
     expect(screen.queryByText(/---USER REPORT---/)).toBeNull();
-    // The report waits for June's diagnosis; nothing is filed yet.
+    // The report waits for Company OS's diagnosis; nothing is filed yet.
     expect(mocks.submitIssueReport).not.toHaveBeenCalled();
 
     mocks.listHermesSessionMessages.mockResolvedValue([
@@ -2485,7 +2485,7 @@ describe("AgentWorkspace", () => {
         sessionId: "session-2",
       }),
     );
-    expect(await screen.findByText(/Your report was sent to the June team/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your report was sent to the Company OS team/)).toBeInTheDocument();
     // Drain the post-terminal refresh timer before the test ends so its
     // session refetch cannot land inside a later test's render.
     await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
@@ -2849,7 +2849,7 @@ describe("AgentWorkspace", () => {
         sessionId: "session-2",
       }),
     );
-    expect(await screen.findByText(/Your report was sent to the June team/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your report was sent to the Company OS team/)).toBeInTheDocument();
     await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
   });
 
@@ -2972,7 +2972,7 @@ describe("AgentWorkspace", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
   });
 
-  it("restores a pending report follow-up after leaving before June answers", async () => {
+  it("restores a pending report follow-up after leaving before Company OS answers", async () => {
     const user = userEvent.setup();
     seedLegacyNewSessionReportDraft();
     mocks.submitIssueReport.mockResolvedValue({ received: true });
@@ -3839,7 +3839,7 @@ describe("AgentWorkspace", () => {
 
     await user.click(screen.getByRole("button", { name: "Send report" }));
 
-    expect(await screen.findByText(/Your report was sent to the June team/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your report was sent to the Company OS team/)).toBeInTheDocument();
     expect(screen.queryByText(/The issue report could not be sent/)).toBeNull();
     expect(screen.queryByText(/upstream_provider_failed/)).toBeNull();
     await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
@@ -4052,7 +4052,7 @@ describe("AgentWorkspace", () => {
     render(<AgentWorkspace initialSession={existingSession} />);
 
     const composer = await screen.findByRole("textbox", {
-      name: "Message June",
+      name: "Message Company OS",
     });
     await user.type(composer, "/model anonymous");
     await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -4114,7 +4114,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     const { rerender } = render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message June" });
+    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
     await user.type(composer, "/model kimi");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(mocks.listVeniceModels).toHaveBeenCalled());
@@ -4528,7 +4528,7 @@ describe("AgentWorkspace", () => {
       {
         id: "message-2",
         role: "assistant",
-        content: "The conversation will be ready when June reopens.",
+        content: "The conversation will be ready when Company OS reopens.",
         timestamp: "2026-06-05T12:00:01Z",
       },
     ]);
@@ -4539,7 +4539,7 @@ describe("AgentWorkspace", () => {
       await screen.findByText("Keep this conversation visible after relaunch"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("The conversation will be ready when June reopens."),
+      screen.getByText("The conversation will be ready when Company OS reopens."),
     ).toBeInTheDocument();
     expect(mocks.startHermesBridge).toHaveBeenCalledWith(undefined, false);
     expect(mocks.listHermesSessionMessages).toHaveBeenCalledWith("session-1");
@@ -4594,7 +4594,7 @@ describe("AgentWorkspace", () => {
     expect(screen.queryByText("Untitled session")).toBeNull();
     // The run is still treated as working, so the reconcile poll can pick it
     // up: the composer offers the stop control instead of an idle send.
-    expect(await screen.findByRole("button", { name: "Stop June" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Stop Company OS" })).toBeInTheDocument();
   });
 
   it("renames prompt-like existing session titles after messages load", async () => {
@@ -4928,7 +4928,7 @@ describe("AgentWorkspace", () => {
       render(<AgentWorkspace initialSession={titlelessSession} />);
 
       await user.type(
-        await screen.findByRole("textbox", { name: "Message June" }),
+        await screen.findByRole("textbox", { name: "Message Company OS" }),
         "Check the signing step too",
       );
       await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -4970,7 +4970,7 @@ describe("AgentWorkspace", () => {
     try {
       render(<AgentWorkspace initialSessionId="session-cold-start" />);
 
-      await user.type(await screen.findByRole("textbox", { name: "Message June" }), prompt);
+      await user.type(await screen.findByRole("textbox", { name: "Message Company OS" }), prompt);
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
       await waitFor(() =>
@@ -5993,7 +5993,7 @@ describe("AgentWorkspace", () => {
     });
   });
 
-  it("renders June's CLI access request as a card and enables the setting", async () => {
+  it("renders Company OS's CLI access request as a card and enables the setting", async () => {
     mocks.listHermesSessionMessages.mockResolvedValue([
       {
         id: "u1",
@@ -6021,7 +6021,7 @@ describe("AgentWorkspace", () => {
     await user.click(screen.getByRole("button", { name: "Enable Agent CLI access" }));
 
     await waitFor(() => expect(mocks.setHermesAgentCliAccess).toHaveBeenCalledWith(true));
-    // June is told the grant is live, so it retries on the restarted runtime.
+    // Company OS is told the grant is live, so it retries on the restarted runtime.
     await waitFor(() =>
       expect(mocks.gatewayRequest).toHaveBeenCalledWith("prompt.submit", {
         session_id: "runtime-session-1",
@@ -6373,7 +6373,7 @@ describe("AgentWorkspace", () => {
       {
         id: "a1",
         role: "assistant",
-        content: "Hello! I'm June.",
+        content: "Hello! I'm Company OS.",
         timestamp: "2026-06-12T10:00:05Z",
       },
       {
@@ -6437,7 +6437,7 @@ describe("AgentWorkspace", () => {
       keepMessageCount: 0,
     });
     expect(await screen.findByText(/Branched from/)).toBeInTheDocument();
-    expect(screen.queryByText("Hello! I'm June.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Hello! I'm Company OS.")).not.toBeInTheDocument();
     expect(screen.queryByText("What is the weather in Poland today?")).not.toBeInTheDocument();
     expect(screen.queryByText("It is sunny in Warsaw.")).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("textbox").textContent ?? "").toContain("Hi"));
@@ -6455,7 +6455,7 @@ describe("AgentWorkspace", () => {
       {
         id: "a1",
         role: "assistant",
-        content: "Hello! I'm June.",
+        content: "Hello! I'm Company OS.",
         timestamp: "2026-06-12T10:00:05Z",
       },
       {
@@ -6513,7 +6513,7 @@ describe("AgentWorkspace", () => {
     });
     expect(await screen.findByText(/Branched from/)).toBeInTheDocument();
     expect(screen.getByText("Hi")).toBeInTheDocument();
-    expect(screen.getByText("Hello! I'm June.")).toBeInTheDocument();
+    expect(screen.getByText("Hello! I'm Company OS.")).toBeInTheDocument();
     expect(screen.queryByText("It is sunny in Warsaw.")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole("textbox").textContent ?? "").toContain(
@@ -6752,7 +6752,7 @@ describe("AgentWorkspace", () => {
       {
         id: "a1",
         role: "assistant",
-        content: "Hello! I'm June.",
+        content: "Hello! I'm Company OS.",
         timestamp: "2026-06-12T10:00:05Z",
       },
       {
@@ -6820,7 +6820,7 @@ describe("AgentWorkspace", () => {
       {
         id: "a1",
         role: "assistant",
-        content: "Hello! I'm June.",
+        content: "Hello! I'm Company OS.",
         timestamp: "2026-06-12T10:00:05Z",
       },
     ];
@@ -6842,7 +6842,7 @@ describe("AgentWorkspace", () => {
 
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    expect(await screen.findByText("Hello! I'm June.")).toBeInTheDocument();
+    expect(await screen.findByText("Hello! I'm Company OS.")).toBeInTheDocument();
     const composer = screen.getByRole("textbox");
     await user.type(composer, "What is the weather in SF?");
     await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -6885,7 +6885,7 @@ describe("AgentWorkspace", () => {
     );
     expect(await screen.findByText(/Branched from/)).toBeInTheDocument();
     expect(screen.getByText("Hi")).toBeInTheDocument();
-    expect(screen.getByText("Hello! I'm June.")).toBeInTheDocument();
+    expect(screen.getByText("Hello! I'm Company OS.")).toBeInTheDocument();
     expect(screen.queryByText("Same live answer")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole("textbox").textContent ?? "").toContain("What is the weather in SF?"),
@@ -6904,7 +6904,7 @@ describe("AgentWorkspace", () => {
       {
         id: "a1",
         role: "assistant",
-        content: "Hello! I'm June.",
+        content: "Hello! I'm Company OS.",
         timestamp: "2026-06-12T10:00:05Z",
       },
     ];
@@ -6926,7 +6926,7 @@ describe("AgentWorkspace", () => {
 
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    expect(await screen.findByText("Hello! I'm June.")).toBeInTheDocument();
+    expect(await screen.findByText("Hello! I'm Company OS.")).toBeInTheDocument();
     const composer = screen.getByRole("textbox");
     await user.type(composer, "What is the weather in SF?");
     await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -6969,7 +6969,7 @@ describe("AgentWorkspace", () => {
     );
     expect(await screen.findByText(/Branched from/)).toBeInTheDocument();
     expect(screen.getByText("Hi")).toBeInTheDocument();
-    expect(screen.getByText("Hello! I'm June.")).toBeInTheDocument();
+    expect(screen.getByText("Hello! I'm Company OS.")).toBeInTheDocument();
     expect(screen.queryByText("Same live answer")).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("textbox")).toHaveFocus());
     expect(screen.getByRole("textbox").textContent?.trim()).toBe("");
@@ -7273,7 +7273,7 @@ describe("AgentWorkspace", () => {
     // session also renders the feature 06 steer input (another textbox), so a
     // bare textbox query would be ambiguous here.
     await waitFor(() =>
-      expect(screen.getByRole("textbox", { name: "Message June" }).textContent).toBe(""),
+      expect(screen.getByRole("textbox", { name: "Message Company OS" }).textContent).toBe(""),
     );
   });
 
@@ -7332,7 +7332,7 @@ describe("AgentWorkspace", () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByRole("textbox", { name: "Message June" })).toHaveTextContent(prompt),
+      expect(screen.getByRole("textbox", { name: "Message Company OS" })).toHaveTextContent(prompt),
     );
     expect(window.sessionStorage.getItem("june:agent:new-session-draft")).toContain(prompt);
     expect(mocks.gatewayRequest).not.toHaveBeenCalledWith("session.create", expect.anything());
@@ -7356,7 +7356,7 @@ describe("AgentWorkspace", () => {
     });
 
     await waitFor(() =>
-      expect(screen.getByRole("textbox", { name: "Message June" })).toHaveTextContent(prompt),
+      expect(screen.getByRole("textbox", { name: "Message Company OS" })).toHaveTextContent(prompt),
     );
     expect(window.sessionStorage.getItem("june:agent:new-session-draft")).toContain(prompt);
     expect(mocks.gatewayRequest).not.toHaveBeenCalledWith("session.create", expect.anything());
@@ -7439,7 +7439,7 @@ describe("AgentWorkspace", () => {
     expect(mocks.computerUseStop).not.toHaveBeenCalled();
 
     // The session is now working, so the composer offers a stop control.
-    const stop = await screen.findByRole("button", { name: "Stop June" });
+    const stop = await screen.findByRole("button", { name: "Stop Company OS" });
     expect(mocks.gatewayEventHandlers.size).toBe(1);
     await userEvent.click(stop);
 
@@ -7458,7 +7458,7 @@ describe("AgentWorkspace", () => {
     );
     // The working flag clears even before any gateway event arrives, so the
     // stop control goes away and the session no longer reads as thinking.
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop June" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop Company OS" })).toBeNull());
     // Stopping also tears down the per-session gateway listener, so a
     // straggler "running" event can't flip the session back to working.
     expect(mocks.gatewayEventHandlers.size).toBe(0);
@@ -7509,7 +7509,7 @@ describe("AgentWorkspace", () => {
       }),
     );
 
-    const stop = await screen.findByRole("button", { name: "Stop June" });
+    const stop = await screen.findByRole("button", { name: "Stop Company OS" });
     await userEvent.click(stop);
 
     // The interrupt request was fired (and never resolves)...
@@ -7520,7 +7520,7 @@ describe("AgentWorkspace", () => {
     );
     // ...yet the Stop control is already gone and the listener torn down,
     // proving the stop did not block on the RPC.
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop June" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop Company OS" })).toBeNull());
     expect(mocks.gatewayEventHandlers.size).toBe(0);
   });
 
@@ -7852,7 +7852,7 @@ describe("AgentWorkspace", () => {
           session_id: "runtime-session-2",
           payload: {
             delta:
-              "MEDIA:/Users/alex/Library/Application Support/June/generated-images/generated-ima",
+              "MEDIA:/Users/alex/Library/Application Support/Company OS/generated-images/generated-ima",
           },
         });
       }
@@ -8473,7 +8473,7 @@ describe("AgentWorkspace", () => {
 
     expect(await screen.findByText("Approval expired")).toBeInTheDocument();
     expect(
-      await screen.findByText("This approval is no longer pending. June did not approve anything."),
+      await screen.findByText("This approval is no longer pending. Company OS did not approve anything."),
     ).toBeInTheDocument();
     expect(pendingActionStore.openRecords().some((row) => row.requestId === "mcp-stale")).toBe(
       false,
@@ -8483,7 +8483,7 @@ describe("AgentWorkspace", () => {
       expect.objectContaining({
         sessionId: "session-2",
         status: "running",
-        summary: "June is working.",
+        summary: "Company OS is working.",
       }),
     );
     window.removeEventListener(AGENT_SESSION_STATUS_EVENT, handleStatus);
@@ -8536,7 +8536,7 @@ describe("AgentWorkspace", () => {
 
     expect(
       await screen.findByText(
-        "June could not confirm the approval outcome. Reconnect, then try again.",
+        "Company OS could not confirm the approval outcome. Reconnect, then try again.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("Approval expired")).not.toBeInTheDocument();
@@ -8583,7 +8583,7 @@ describe("AgentWorkspace", () => {
     });
 
     expect(await screen.findByText("Approval expired")).toBeInTheDocument();
-    expect(screen.getByText(/June did not approve anything/)).toBeInTheDocument();
+    expect(screen.getByText(/Company OS did not approve anything/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
     expect(pendingActionStore.openRecords().some((row) => row.requestId === "mcp-expired")).toBe(
       false,
@@ -8640,7 +8640,7 @@ describe("AgentWorkspace", () => {
       expect.objectContaining({
         sessionId: "session-2",
         status: "running",
-        summary: "June is working.",
+        summary: "Company OS is working.",
       }),
     );
     const activityProjection = projectAgentActivityLevels(hermesActivityStore.getRecords());
@@ -8740,7 +8740,7 @@ describe("AgentWorkspace", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("Approval expired")).not.toBeInTheDocument();
-    expect(screen.queryByText(/June did not approve anything/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Company OS did not approve anything/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
     expect(pendingActionStore.openRecords().some((row) => row.requestId === "mcp-in-flight")).toBe(
       false,
@@ -8840,7 +8840,7 @@ describe("AgentWorkspace", () => {
         expect.objectContaining({
           sessionId: "session-2",
           status: "completed",
-          summary: "June finished.",
+          summary: "Company OS finished.",
         }),
       ),
     );
@@ -9018,11 +9018,11 @@ describe("AgentWorkspace", () => {
             summary: detail.summary,
           })),
       ).toEqual([
-        { sessionId: "session-2", summary: "June has a question." },
-        { sessionId: "session-2", summary: "June has a question." },
+        { sessionId: "session-2", summary: "Company OS has a question." },
+        { sessionId: "session-2", summary: "Company OS has a question." },
       ]),
     );
-    expect(statusDetails.some((detail) => detail.summary === "June needs approval.")).toBe(false);
+    expect(statusDetails.some((detail) => detail.summary === "Company OS needs approval.")).toBe(false);
     window.removeEventListener(AGENT_SESSION_STATUS_EVENT, handleStatus);
   });
 
@@ -9083,7 +9083,7 @@ describe("AgentWorkspace", () => {
 
     await user.click(screen.getByRole("button", { name: "Approve" }));
 
-    // The request can never be answered now, so June retires the dead-end card
+    // The request can never be answered now, so Company OS retires the dead-end card
     // (the "Needs you" row and the inline prompt) instead of leaving a "Respond"
     // that 404s. Before the fix this record lingered after the failed respond.
     await waitFor(() =>
@@ -9190,7 +9190,7 @@ describe("AgentWorkspace", () => {
 
     expect(
       await screen.findByText(
-        "June is paused because this request needs your explicit permission before it can continue.",
+        "Company OS is paused because this request needs your explicit permission before it can continue.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(/Approve once allows only this request/)).toBeInTheDocument();
@@ -9334,12 +9334,12 @@ describe("AgentWorkspace", () => {
 
       expect(mocks.gatewayRequest).toHaveBeenCalledWith("session.active_list", {});
       expect(screen.queryByText("Thinking…")).toBeNull();
-      expect(screen.getByText("June stopped before replying.")).toBeInTheDocument();
+      expect(screen.getByText("Company OS stopped before replying.")).toBeInTheDocument();
       expect(statusDetails).toContainEqual(
         expect.objectContaining({
           sessionId: "session-1",
           status: "failed",
-          summary: "June stopped before replying.",
+          summary: "Company OS stopped before replying.",
         }),
       );
       expect(hermesActivityStore.getRecord("session-1")?.phase).toBe("error");
@@ -9347,7 +9347,7 @@ describe("AgentWorkspace", () => {
         expect.objectContaining({
           sessionId: "session-1",
           status: "completed",
-          summary: "June stopped.",
+          summary: "Company OS stopped.",
         }),
       );
     } finally {
@@ -9397,7 +9397,7 @@ describe("AgentWorkspace", () => {
 
       // The run actually finished — the reply is now persisted; the runtime
       // just forgot the session (active_list []). The next poll's refresh sees
-      // it and dispatches exactly one "completed", never a "June stopped".
+      // it and dispatches exactly one "completed", never a "Company OS stopped".
       replyPersisted = true;
 
       await act(async () => {
@@ -9408,16 +9408,16 @@ describe("AgentWorkspace", () => {
       });
 
       expect(screen.getByText("Here is the answer.")).toBeInTheDocument();
-      expect(screen.queryByText("June stopped before replying.")).toBeNull();
+      expect(screen.queryByText("Company OS stopped before replying.")).toBeNull();
       const terminal = statusDetails.filter(
         (detail) =>
           detail.sessionId === "session-1" &&
           (detail.status === "completed" || detail.status === "failed"),
       );
       // Exactly one terminal dispatch, from refreshHermesSession seeing the
-      // reply — a second "June stopped." would overwrite the finished summary.
+      // reply — a second "Company OS stopped." would overwrite the finished summary.
       expect(terminal).toHaveLength(1);
-      expect(terminal[0]).toMatchObject({ status: "completed", summary: "June finished." });
+      expect(terminal[0]).toMatchObject({ status: "completed", summary: "Company OS finished." });
     } finally {
       window.removeEventListener(AGENT_SESSION_STATUS_EVENT, handleStatus);
       vi.useRealTimers();
@@ -10273,7 +10273,7 @@ describe("AgentWorkspace", () => {
         content: [
           "Summarize this.",
           "",
-          "Attached files copied into the June workspace:",
+          "Attached files copied into the Company OS workspace:",
           "- june-context.md (Workspace): june-context.md",
           "",
           "Use these file paths when inspecting or operating on the files.",
@@ -10919,12 +10919,12 @@ describe("AgentWorkspace", () => {
     const submitted = mocks.gatewayRequest.mock.calls.find(
       ([method]) => method === "prompt.submit",
     )?.[1] as { text: string };
-    expect(submitted.text).toContain("Attached files copied into the June workspace:");
+    expect(submitted.text).toContain("Attached files copied into the Company OS workspace:");
     expect(submitted.text).toContain(
       "Use these file paths when inspecting or operating on the files.",
     );
     expect(submitted.text).not.toContain("co.opensoftware.june");
-    expect(submitted.text).not.toContain("June Hermes");
+    expect(submitted.text).not.toContain("Company OS Hermes");
     expect(mocks.importHermesBridgeFile).toHaveBeenCalledWith(
       "/Users/alex/Library/Application Support/CleanShot/media/screenshot.png",
     );
@@ -11033,9 +11033,9 @@ describe("AgentWorkspace", () => {
     const submitted = mocks.gatewayRequest.mock.calls.find(
       ([method]) => method === "prompt.submit",
     )?.[1] as { text: string };
-    expect(submitted.text).toContain("Attached files copied into the June workspace:");
+    expect(submitted.text).toContain("Attached files copied into the Company OS workspace:");
     expect(submitted.text).toContain("--- Attached Context ---");
-    expect(submitted.text).toContain("GLM 5.2 does not support image input in June.");
+    expect(submitted.text).toContain("GLM 5.2 does not support image input in Company OS.");
     expect(submitted.text).toContain("Do not call vision_analyze");
     expect(submitted.text).toContain(
       "ask the user to describe the image or paste the relevant text",
@@ -11158,7 +11158,7 @@ describe("AgentWorkspace", () => {
   });
 
   it("counts injected project context in the composer size warning", async () => {
-    // Regression: prompt.submit prepends the `[June project context]` block for
+    // Regression: prompt.submit prepends the `[Company OS project context]` block for
     // a project-filed session, but the guard used to estimate the pre-injection
     // text. A short prompt that fits the model alone can go over once a project
     // with long instructions is injected, so the send bypassed the warning and
@@ -12190,7 +12190,7 @@ describe("AgentWorkspace", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Safe mode is on" });
     expect(
-      within(dialog).getByText(/June is generating an image that may include adult content/i),
+      within(dialog).getByText(/Company OS is generating an image that may include adult content/i),
     ).toBeInTheDocument();
   });
 
@@ -12355,7 +12355,7 @@ describe("AgentWorkspace", () => {
     render(<AgentWorkspace />);
     expect(await screen.findByText("Existing session")).toBeInTheDocument();
 
-    // June API's replay ledger hashes model + safe mode into the requestId's
+    // Company OS API's replay ledger hashes model + safe mode into the requestId's
     // key, so the retry must resend the values the turn started with - not the
     // settings at retry time - or one visible turn becomes two charges.
     mocks.providerModelSettings.mockResolvedValue({
@@ -12493,7 +12493,7 @@ describe("AgentWorkspace", () => {
       },
     });
     // The paid request never settles client-side - the app "exits" while the
-    // generation is in flight, after June API may already have started work.
+    // generation is in flight, after Company OS API may already have started work.
     mocks.generateImage.mockImplementationOnce(() => new Promise(() => {}));
 
     await user.type(await screen.findByRole("textbox"), "/image a red bicycle");
@@ -12526,7 +12526,7 @@ describe("AgentWorkspace", () => {
     });
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
-    // The retry replays the exact request June API hashed into its ledger key:
+    // The retry replays the exact request Company OS API hashed into its ledger key:
     // same request id, same pinned model and safe mode.
     await screen.findByRole("img", { name: "a red bicycle" });
     expect(mocks.generateImage).toHaveBeenCalledTimes(2);
@@ -13455,7 +13455,7 @@ describe("AgentWorkspace", () => {
     const rearmed = await screen.findByRole("button", { name: "Sandboxed" });
     await user.click(rearmed);
     await user.click(screen.getByRole("menuitemradio", { name: /^Unrestricted/ }));
-    expect(screen.queryByRole("menu", { name: "What can June change?" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menu", { name: "What can Company OS change?" })).not.toBeInTheDocument();
     // Not armed until the dialog confirms.
     expect(screen.getByRole("button", { name: "Sandboxed" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Turn on Unrestricted" }));
@@ -13496,7 +13496,7 @@ describe("AgentWorkspace", () => {
     await user.keyboard("{Escape}");
 
     await waitFor(() =>
-      expect(screen.queryByRole("menu", { name: "What can June change?" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("menu", { name: "What can Company OS change?" })).not.toBeInTheDocument(),
     );
     expect(trigger).toHaveFocus();
   });
@@ -13673,11 +13673,11 @@ describe("AgentWorkspace", () => {
     );
     // The user learns what's happening in plain language, not "session busy".
     expect(
-      await screen.findByText(/June is still working on the previous message/),
+      await screen.findByText(/Company OS is still working on the previous message/),
     ).toBeInTheDocument();
     // The rejected prompt never entered the session: no optimistic bubble
     // lingers in the transcript (it would render below later persisted
-    // messages as a send June ignored), and the draft comes back.
+    // messages as a send Company OS ignored), and the draft comes back.
     expect(document.querySelector(".agent-user-turn")).toBeNull();
     expect(composer).toHaveTextContent("are the subagents using my CLI?");
     // The previous turn is still running, so the live listener stays attached.
@@ -13726,7 +13726,7 @@ describe("AgentWorkspace", () => {
 
     // The banner shows the friendly line, never the raw wire error.
     expect(
-      await screen.findByText("June ran into a problem with that request."),
+      await screen.findByText("Company OS ran into a problem with that request."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Hermes API returned 500/)).toBeNull();
     // A 5xx is a transient server fault, so the banner offers a retry (unlike a
@@ -13735,7 +13735,7 @@ describe("AgentWorkspace", () => {
     expect(screen.getByRole("button", { name: "Send bug report" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByText("June ran into a problem with that request.")).toBeNull();
+    expect(screen.queryByText("Company OS ran into a problem with that request.")).toBeNull();
   });
 
   it("sends the raw Hermes 5xx as a bug report from the error banner (JUN-167)", async () => {
@@ -13748,7 +13748,7 @@ describe("AgentWorkspace", () => {
     render(<AgentWorkspace />);
     expect(await screen.findByText("Existing session")).toBeInTheDocument();
     expect(
-      await screen.findByText("June ran into a problem with that request."),
+      await screen.findByText("Company OS ran into a problem with that request."),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Send bug report" }));
@@ -13763,7 +13763,7 @@ describe("AgentWorkspace", () => {
         sessionId: "session-1",
       }),
     );
-    expect(await screen.findByText(/Your report was sent to the June team/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your report was sent to the Company OS team/)).toBeInTheDocument();
   });
 
   it("confirms a no-session Hermes 5xx bug report after sending (JUN-167)", async () => {
@@ -13775,7 +13775,7 @@ describe("AgentWorkspace", () => {
 
     render(<AgentWorkspace />);
     expect(
-      await screen.findByText("June ran into a problem with that request."),
+      await screen.findByText("Company OS ran into a problem with that request."),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Send bug report" }));
@@ -13789,7 +13789,7 @@ describe("AgentWorkspace", () => {
         attachmentPaths: [],
       }),
     );
-    expect(await screen.findByText(/Your report was sent to the June team/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your report was sent to the Company OS team/)).toBeInTheDocument();
   });
 
   it("re-fetches the transcript when Try again is clicked on a Hermes 5xx banner (JUN-167)", async () => {
@@ -13801,7 +13801,7 @@ describe("AgentWorkspace", () => {
     render(<AgentWorkspace />);
     expect(await screen.findByText("Existing session")).toBeInTheDocument();
     expect(
-      await screen.findByText("June ran into a problem with that request."),
+      await screen.findByText("Company OS ran into a problem with that request."),
     ).toBeInTheDocument();
 
     const callsBeforeRetry = mocks.listHermesSessionMessages.mock.calls.length;
@@ -13815,7 +13815,7 @@ describe("AgentWorkspace", () => {
     // The 500 persists, so the friendly banner returns rather than leaving a
     // silently-empty transcript; the raw wire string never appears.
     expect(
-      await screen.findByText("June ran into a problem with that request."),
+      await screen.findByText("Company OS ran into a problem with that request."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Hermes API returned 500/)).toBeNull();
   });
@@ -13842,7 +13842,7 @@ describe("AgentWorkspace", () => {
     render(<AgentWorkspace />);
 
     expect(
-      await screen.findByText(/June stopped because your balance ran out/),
+      await screen.findByText(/Company OS stopped because your balance ran out/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Error code: 402/)).toBeNull();
 
@@ -13874,7 +13874,7 @@ describe("AgentWorkspace", () => {
 
     render(<AgentWorkspace />);
 
-    await screen.findByText(/June stopped because your balance ran out/);
+    await screen.findByText(/Company OS stopped because your balance ran out/);
     await user.click(screen.getByRole("button", { name: "Upgrade" }));
 
     expect(await screen.findByText("Upgrade to Max to keep using credits.")).toBeInTheDocument();
@@ -13903,7 +13903,7 @@ describe("AgentWorkspace", () => {
     render(<AgentWorkspace onTopUp={onTopUp} topUpLabel="Top up credits" />);
 
     expect(
-      await screen.findByText(/June stopped because your balance ran out/),
+      await screen.findByText(/Company OS stopped because your balance ran out/),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Upgrade" })).toBeNull();
 
@@ -13932,7 +13932,7 @@ describe("AgentWorkspace", () => {
       // fires as a toast (.june-toast), so an unscoped text query can also match
       // a busy toast lingering from an earlier test.
       expect(
-        screen.getByText(/June is still working on the previous message/, {
+        screen.getByText(/Company OS is still working on the previous message/, {
           selector: ".agent-composer-notice",
         }),
       ).toBeInTheDocument();
@@ -14098,11 +14098,11 @@ describe("AgentWorkspace", () => {
       <AgentWorkspace
         initialSession={existingSession}
         origin={{
-          backLabel: "Back to June",
+          backLabel: "Back to Company OS",
           onBack,
           crumbs: [
             { label: "Projects", onClick: onOpenProjects },
-            { label: "June", onClick: onBack },
+            { label: "Company OS", onClick: onBack },
           ],
         }}
       />,
@@ -14110,8 +14110,8 @@ describe("AgentWorkspace", () => {
 
     expect(await screen.findByText("Existing session")).toBeInTheDocument();
     expect(screen.getByText("Projects")).toBeInTheDocument();
-    expect(screen.getByText("June")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Back to June" }));
+    expect(screen.getByText("Company OS")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Company OS" }));
     expect(onBack).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));
     expect(onOpenProjects).toHaveBeenCalled();
@@ -14166,7 +14166,7 @@ describe("AgentWorkspace", () => {
       render(<AgentWorkspace initialSession={existingSession} />);
 
       const composer = await screen.findByRole("textbox", {
-        name: "Message June",
+        name: "Message Company OS",
       });
       await user.type(composer, "Work through the current response");
       await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -14227,7 +14227,7 @@ describe("AgentWorkspace", () => {
       const user = userEvent.setup();
       render(<AgentWorkspace initialSession={existingSession} />);
 
-      const composer = await screen.findByRole("textbox", { name: "Message June" });
+      const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
       await user.type(composer, "Start the active agent run");
       await user.click(screen.getByRole("button", { name: "Send message" }));
       await waitFor(() =>
@@ -14245,7 +14245,7 @@ describe("AgentWorkspace", () => {
       await user.click(within(panel).getByRole("option", { name: /Kimi K2\.6/ }));
 
       await user.type(composer, "Use Kimi if this becomes a follow-up");
-      await user.click(screen.getByRole("button", { name: "Send to steer June" }));
+      await user.click(screen.getByRole("button", { name: "Send to steer Company OS" }));
       await waitFor(() =>
         expect(mocks.gatewayRequest).toHaveBeenCalledWith("session.steer", {
           session_id: "session-1",
@@ -14313,7 +14313,7 @@ describe("AgentWorkspace", () => {
       const user = userEvent.setup();
       render(<AgentWorkspace initialSession={existingSession} />);
 
-      const composer = await screen.findByRole("textbox", { name: "Message June" });
+      const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
       await user.type(composer, "Start the active agent run");
       await user.click(screen.getByRole("button", { name: "Send message" }));
       await waitFor(() =>
@@ -14330,7 +14330,7 @@ describe("AgentWorkspace", () => {
       let panel = await screen.findByRole("group", { name: "All text models" });
       await user.click(within(panel).getByRole("option", { name: /Kimi K2\.6/ }));
       await user.type(composer, "First fallback uses Kimi");
-      await user.click(screen.getByRole("button", { name: "Send to steer June" }));
+      await user.click(screen.getByRole("button", { name: "Send to steer Company OS" }));
 
       await user.click(screen.getByRole("button", { name: "Model: Kimi K2.6" }));
       dialog = await screen.findByRole("dialog", { name: "Choose text model" });
@@ -14338,7 +14338,7 @@ describe("AgentWorkspace", () => {
       panel = await screen.findByRole("group", { name: "All text models" });
       await user.click(within(panel).getByRole("option", { name: /GLM 5\.2/ }));
       await user.type(composer, "Second fallback uses GLM");
-      await user.click(screen.getByRole("button", { name: "Send to steer June" }));
+      await user.click(screen.getByRole("button", { name: "Send to steer Company OS" }));
       await waitFor(() =>
         expect(
           mocks.gatewayRequest.mock.calls.filter(([method]) => method === "session.steer"),
@@ -14415,7 +14415,7 @@ describe("AgentWorkspace", () => {
         }
         return Promise.resolve({});
       });
-      const composer = screen.getByRole("textbox", { name: "Message June" });
+      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
       await user.type(composer, "Use the queued model");
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -14473,7 +14473,7 @@ describe("AgentWorkspace", () => {
         return Promise.resolve({});
       });
 
-      const composer = screen.getByRole("textbox", { name: "Message June" });
+      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
       await user.type(composer, "Send with Kimi");
       await user.click(screen.getByRole("button", { name: "Send message" }));
       await waitFor(() => expect(configAttempts).toBe(2));
@@ -14533,12 +14533,12 @@ describe("AgentWorkspace", () => {
       const user = userEvent.setup();
       render(<AgentWorkspace />);
 
-      let composer = await screen.findByRole("textbox", { name: "Message June" });
+      let composer = await screen.findByRole("textbox", { name: "Message Company OS" });
       await user.type(composer, "Original new-session message");
       await user.click(screen.getByRole("button", { name: "Start session" }));
       await waitFor(() => expect(createAttempts).toBe(1));
 
-      composer = screen.getByRole("textbox", { name: "Message June" });
+      composer = screen.getByRole("textbox", { name: "Message Company OS" });
       await user.type(composer, "Newer draft stays here");
       await act(async () => {
         rejectFirstCreate(new Error("Session creation unavailable"));
@@ -14546,7 +14546,7 @@ describe("AgentWorkspace", () => {
 
       expect(await screen.findByText("Original new-session message")).toBeInTheDocument();
       expect(screen.getByRole("region", { name: "Up next" })).toBeInTheDocument();
-      composer = screen.getByRole("textbox", { name: "Message June" });
+      composer = screen.getByRole("textbox", { name: "Message Company OS" });
       expect(composer).toHaveTextContent("Newer draft stays here");
       expect(mocks.gatewayRequest).not.toHaveBeenCalledWith("prompt.submit", expect.anything());
 
@@ -14575,7 +14575,7 @@ describe("AgentWorkspace", () => {
 
       expect(mocks.setCostQuality).not.toHaveBeenCalled();
       expect(mocks.setVeniceModel).not.toHaveBeenCalled();
-      const composer = screen.getByRole("textbox", { name: "Message June" });
+      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
       await user.type(composer, "Use lower-cost Auto next");
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -14618,7 +14618,7 @@ describe("AgentWorkspace", () => {
       expect(dialog).toBeInTheDocument();
       expect(mocks.setCostQuality).not.toHaveBeenCalled();
       expect(mocks.setVeniceModel).not.toHaveBeenCalled();
-      const composer = screen.getByRole("textbox", { name: "Message June" });
+      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
       await user.type(composer, "Use the factory fallback next");
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -14696,7 +14696,7 @@ describe("AgentWorkspace", () => {
       expect(await screen.findByRole("button", { name: "Model: Kimi K2.6" })).toBeInTheDocument();
       expect(finishModelSave).toBeDefined();
 
-      const composer = screen.getByRole("textbox", { name: "Message June" });
+      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
       await user.type(composer, "Start before settings finish");
       await user.click(screen.getByRole("button", { name: "Start session" }));
 
@@ -14754,7 +14754,7 @@ describe("AgentWorkspace", () => {
       const user = userEvent.setup();
       render(<AgentWorkspace />);
 
-      const composer = await screen.findByRole("textbox", { name: "Message June" });
+      const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
       await user.click(await screen.findByRole("button", { name: "Model: Auto (Higher)" }));
       const dialog = await screen.findByRole("dialog", { name: "Choose text model" });
       await user.click(within(dialog).getByRole("button", { name: /Preference/ }));
@@ -14833,7 +14833,7 @@ describe("AgentWorkspace", () => {
       const user = userEvent.setup();
       render(<AgentWorkspace />);
 
-      const composer = await screen.findByRole("textbox", { name: "Message June" });
+      const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
       await screen.findByRole("button", { name: "Model: GLM 5.2" });
       await user.type(composer, command);
       fireEvent.submit(document.querySelector(".agent-composer") as HTMLFormElement);
@@ -14866,7 +14866,7 @@ describe("AgentWorkspace", () => {
       });
       await screen.findByRole(resultRole, { name: resultName });
 
-      await user.type(screen.getByRole("textbox", { name: "Message June" }), "Use Kimi now");
+      await user.type(screen.getByRole("textbox", { name: "Message Company OS" }), "Use Kimi now");
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
       await waitFor(() =>
@@ -14886,7 +14886,7 @@ describe("AgentWorkspace", () => {
       );
     });
 
-    it("keeps tool-incapable models out of June's picker", async () => {
+    it("keeps tool-incapable models out of Company OS's picker", async () => {
       mocks.listVeniceModels.mockResolvedValue({
         mode: "generation",
         modelType: "text",
@@ -15082,7 +15082,7 @@ describe("AgentWorkspace", () => {
       expect(mocks.setLocalGenerationEnabled).not.toHaveBeenCalled();
       expect(mocks.gatewayRequest).not.toHaveBeenCalledWith("config.set", expect.anything());
 
-      const composer = screen.getByRole("textbox", { name: "Message June" });
+      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
       await user.type(composer, "Use the local model next");
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -15132,7 +15132,7 @@ describe("AgentWorkspace", () => {
       ).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Model: Local: llama3.1:8b" })).toBeNull();
 
-      const composer = screen.getByRole("textbox", { name: "Message June" });
+      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
       await user.type(composer, "Keep this route remote");
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -15171,13 +15171,13 @@ describe("AgentWorkspace", () => {
         name: "Model: Local: llama3.1:8b",
       });
       const composer = await screen.findByRole("textbox", {
-        name: "Message June",
+        name: "Message Company OS",
       });
       await user.type(composer, "hello local");
       await user.click(screen.getByRole("button", { name: "Start session" }));
 
       // The tagged id prevents a same-named remote model from stealing this
-      // route. June's on-device proxy unwraps it before calling the endpoint.
+      // route. Company OS's on-device proxy unwraps it before calling the endpoint.
       await waitFor(() =>
         expect(mocks.gatewayRequest).toHaveBeenCalledWith(
           "session.create",

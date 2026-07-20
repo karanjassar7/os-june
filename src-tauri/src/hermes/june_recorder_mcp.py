@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""MCP server exposing June local recording controls.
+"""MCP server exposing Company OS local recording controls.
 
-The June app writes this script into the managed Hermes home and registers it as
-the built-in `june_recorder` MCP server. Its tools call the June app's local
+The Company OS app writes this script into the managed Hermes home and registers it as
+the built-in `june_recorder` MCP server. Its tools call the Company OS app's local
 provider proxy (loopback only), which emits a frontend event and waits for the
-main June window to run the same visible recording flows the UI uses.
+main Company OS window to run the same visible recording flows the UI uses.
 
 It depends only on the Python standard library so it can run inside the Hermes
 runtime venv without extra packaging.
@@ -25,7 +25,7 @@ PROTOCOL_VERSION = "2025-03-26"
 SERVER_INFO = {"name": "june-recorder", "version": "0.1.0"}
 # Must outlive the proxy's 420s request lease (two readiness passes with the
 # system-audio permission probe, the first-run microphone prompt, and capture
-# start), or the tool gives up while June is still legitimately waiting on
+# start), or the tool gives up while Company OS is still legitimately waiting on
 # the user. The Hermes-side tool timeout (620s) sits above this in turn.
 REQUEST_TIMEOUT_SECONDS = 480
 REQUEST_MAX_ATTEMPTS = 2
@@ -36,7 +36,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "start_recording",
         "description": (
-            "Start a visible June recording only when the user explicitly asks "
+            "Start a visible Company OS recording only when the user explicitly asks "
             "you to start recording, record a meeting, or begin capture now. "
             "Never call this proactively. Use source_mode meeting for meeting "
             "mode with microphone and system audio, or microphone for "
@@ -57,7 +57,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "stop_recording",
         "description": (
-            "Stop the active June recording when the user asks you to stop it. "
+            "Stop the active Company OS recording when the user asks you to stop it. "
             "This starts note processing. Returns an error when no recording "
             "is running."
         ),
@@ -66,7 +66,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "recording_status",
         "description": (
-            "Check whether June is currently recording. Returns none, or the "
+            "Check whether Company OS is currently recording. Returns none, or the "
             "active note id, elapsed milliseconds, and source mode."
         ),
         "inputSchema": {"type": "object", "properties": {}},
@@ -188,7 +188,7 @@ def call_tool(
     except Exception as exc:
         return tool_text_result(
             request_id,
-            f"June recorder request failed: {exc}",
+            f"Company OS recorder request failed: {exc}",
             is_error=True,
         )
 
@@ -234,7 +234,7 @@ def proxy_json(
             last_error = exc
         if attempt < max_attempts - 1:
             time.sleep(REQUEST_RETRY_DELAY_SECONDS)
-    raise ToolError(f"June recorder proxy is unavailable: {last_error}")
+    raise ToolError(f"Company OS recorder proxy is unavailable: {last_error}")
 
 
 def render_start_result(result: dict[str, Any]) -> str:
@@ -271,7 +271,7 @@ def require_success(result: dict[str, Any]) -> dict[str, Any]:
     if result.get("success") is True:
         data = result.get("data")
         return data if isinstance(data, dict) else {}
-    message = result.get("message") or "June recorder request failed."
+    message = result.get("message") or "Company OS recorder request failed."
     raise ToolError(str(message))
 
 

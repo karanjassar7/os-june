@@ -12,17 +12,17 @@
  * derives the diagnostics layer on top.
  *
  * Three hard rules this module owns:
- * - Every reason June emits is CONCRETE and ACTIONABLE ("... is not available
+ * - Every reason Company OS emits is CONCRETE and ACTIONABLE ("... is not available
  *   because tool filtering excludes delete_workspace. Remove it from the exclude
  *   list."), never a generic "something went wrong".
  * - The panel DISTINGUISHES test-time discovery (what a `/test` probe found) from
  *   runtime registration (the `mcp_<server>_<tool>` names the gateway exposes).
- *   v2026.6.19 has no REST endpoint that lists runtime-registered tools, so June
+ *   v2026.6.19 has no REST endpoint that lists runtime-registered tools, so Company OS
  *   labels registration as DERIVED and says so.
  * - The exported bundle is run through the shared structural redactor so no env
  *   value, header value, token, or bearer string can leave the machine.
  *
- * Copy is sentence case, no em/en-dashes, per June conventions.
+ * Copy is sentence case, no em/en-dashes, per Company OS conventions.
  */
 
 import { redactForLog } from "./redact";
@@ -162,7 +162,7 @@ export function resolveToolPolicy(
 // Per-server diagnostics
 // ---------------------------------------------------------------------------
 
-/** A single problem June found with a server, in priority order, each with a
+/** A single problem Company OS found with a server, in priority order, each with a
  * concrete fix. The UI styles by tone and may surface `fix` as the next step. */
 export type ServerDiagnosticIssue = {
   /** Stable key for the issue category, for styling / testing. */
@@ -183,7 +183,7 @@ export type ServerDiagnosticIssue = {
 
 /** Whether the tool inventory shown for a server is fresh or stale relative to a
  * pending gateway restart. After an MCP change the gateway must restart before
- * its tool inventory is rebuilt, so what June shows is the LAST-KNOWN inventory
+ * its tool inventory is rebuilt, so what Company OS shows is the LAST-KNOWN inventory
  * until then. */
 export type InventoryFreshness = "fresh" | "restart-pending" | "never-tested";
 
@@ -197,7 +197,7 @@ export type ServerDiagnostics = {
   discoveredTools: HermesMcpToolInfo[];
   /** True when the discovered list came from a real probe (vs the stored list). */
   discoveredFromTest: boolean;
-  /** The `mcp_<server>_<tool>` names June DERIVES would be registered, given the
+  /** The `mcp_<server>_<tool>` names Company OS DERIVES would be registered, given the
    * allowed tools. Labelled derived because v2026.6.19 exposes no runtime
    * registry endpoint. */
   derivedRegisteredTools: string[];

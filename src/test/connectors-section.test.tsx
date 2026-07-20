@@ -246,9 +246,9 @@ describe("ConnectorsSection", () => {
     await userEvent.click(screen.getByRole("button", { name: "Disconnect Google" }));
     const dialog = await screen.findByRole("dialog", { name: /Disconnect alex@example.com/ });
     // Checked on open: a disconnect that leaves the grant alive also drops
-    // June's tokens, so the user could never revoke it from June afterward.
+    // Company OS's tokens, so the user could never revoke it from Company OS afterward.
     expect(
-      within(dialog).getByRole("checkbox", { name: /revoke June's access with Google/i }),
+      within(dialog).getByRole("checkbox", { name: /revoke Company OS's access with Google/i }),
     ).toBeChecked();
 
     mocks.connectorsList.mockResolvedValue([]);
@@ -272,7 +272,7 @@ describe("ConnectorsSection", () => {
     const dialog = await screen.findByRole("dialog", { name: /Disconnect alex@example.com/ });
     // Unchecking is a deliberate "I'll reconnect shortly" choice.
     await userEvent.click(
-      within(dialog).getByRole("checkbox", { name: /revoke June's access with Google/i }),
+      within(dialog).getByRole("checkbox", { name: /revoke Company OS's access with Google/i }),
     );
     await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect" }));
 

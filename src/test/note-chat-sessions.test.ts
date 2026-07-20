@@ -445,7 +445,7 @@ describe("note chat session map", () => {
     const picker = screen.getByRole("dialog", { name: "Choose text model" });
     expect(
       within(picker).getByText(
-        "Auto is billed to June credits and does not use your Venice API key.",
+        "Auto is billed to Company OS credits and does not use your Venice API key.",
       ),
     ).toBeInTheDocument();
   });
@@ -514,7 +514,7 @@ describe("note chat session map", () => {
     await waitFor(() =>
       expect(mocks.gatewayRequest).toHaveBeenCalledWith("session.create", expect.anything()),
     );
-    await user.click(screen.getByRole("button", { name: "Stop June" }));
+    await user.click(screen.getByRole("button", { name: "Stop Company OS" }));
 
     await user.click(screen.getByRole("button", { name: "Model: GLM 5.2" }));
     const picker = screen.getByRole("dialog", { name: "Choose text model" });
@@ -772,7 +772,7 @@ describe("note chat session map", () => {
         expect.objectContaining({
           sessionId: "stored-note-chat",
           status: "failed",
-          summary: "June stopped before replying.",
+          summary: "Company OS stopped before replying.",
         }),
       );
       expect(mocks.cancelAgentRunMonitoring).toHaveBeenCalledWith("stored-note-chat");

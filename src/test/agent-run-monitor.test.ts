@@ -180,7 +180,7 @@ describe("agent run monitor", () => {
     expect(monitorMocks.dispatchSettled).toHaveBeenCalledWith({
       sessionId: "stored-1",
       title: "Prepare launch notes",
-      summary: "June finished.",
+      summary: "Company OS finished.",
     });
   });
 
@@ -280,7 +280,7 @@ describe("agent run monitor", () => {
       sessionId: "stored-1",
       title: "Prepare launch notes",
       status: "failed",
-      summary: "June hit a problem.",
+      summary: "Company OS hit a problem.",
     });
     expect(monitorMocks.dispatchSettled).not.toHaveBeenCalled();
   });
@@ -343,7 +343,7 @@ describe("agent run monitor", () => {
     expect(monitorMocks.dispatchSettled).toHaveBeenCalledWith({
       sessionId: "stored-1",
       title: "New run",
-      summary: "June finished.",
+      summary: "Company OS finished.",
     });
   });
 

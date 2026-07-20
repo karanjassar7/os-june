@@ -1,4 +1,4 @@
-// The June "agents" glyph (the two notched bars from the app icon), extruded
+// The Company OS "agents" glyph (the two notched bars from the app icon), extruded
 // from its vector paths and rendered as a real refracting-glass object — true
 // transmission, IOR, and chromatic aberration via drei's MeshTransmissionMaterial.
 // Themeable, self-contained (no external HDR), transparent canvas so the card
@@ -124,7 +124,7 @@ const GLASS_DEFAULTS = {
   restY: 0.07,
 } satisfies Omit<GlassParams, keyof GlassPalette>;
 
-/** June's theme is `data-theme="dark"` on <html> (set by src/lib/theme.ts).
+/** Company OS's theme is `data-theme="dark"` on <html> (set by src/lib/theme.ts).
  *  Observe that attribute so the reflection environment follows theme flips. */
 function subscribeTheme(onChange: () => void) {
   const obs = new MutationObserver(onChange);

@@ -4,7 +4,7 @@
 //! the direct provider clients. The provider proxy and the trigger daemon
 //! consume this module: they resolve an access token via
 //! [`google_access_token`] / [`linear_access_token`] and call the [`google`]
-//! / [`linear`] functions with it. June API and OpenSoftware infrastructure
+//! / [`linear`] functions with it. Company OS API and OpenSoftware infrastructure
 //! are never in the connector data path.
 //!
 //! Secrets live ONLY in the keychain ([`store`]); the SQLite index carries
@@ -697,7 +697,7 @@ pub async fn begin_connect(
         return Err(AppError::new(
             "connector_single_account_only",
             format!(
-                "June local mode uses one Google account at a time. Disconnect {existing_email} before connecting another."
+                "Company OS local mode uses one Google account at a time. Disconnect {existing_email} before connecting another."
             ),
         ));
     }
@@ -734,7 +734,7 @@ pub async fn begin_connect(
             .ok_or_else(|| {
                 AppError::new(
                     "connector_missing_refresh_token",
-                    "Google did not return a refresh token. Remove June's access at myaccount.google.com/permissions and connect again.",
+                    "Google did not return a refresh token. Remove Company OS's access at myaccount.google.com/permissions and connect again.",
                 )
             })?,
     };
@@ -883,7 +883,7 @@ pub async fn begin_connect_linear(
         return Err(AppError::new(
             "connector_single_account_only",
             format!(
-                "June local mode uses one Linear workspace at a time. Disconnect {display} before connecting another."
+                "Company OS local mode uses one Linear workspace at a time. Disconnect {display} before connecting another."
             ),
         ));
     }
@@ -913,7 +913,7 @@ pub async fn begin_connect_linear(
             .ok_or_else(|| {
                 AppError::new(
                     "connector_missing_refresh_token",
-                    "Linear did not return a refresh token. Remove June's access in Linear settings and connect again.",
+                    "Linear did not return a refresh token. Remove Company OS's access in Linear settings and connect again.",
                 )
             })?,
     };
@@ -1042,14 +1042,14 @@ pub async fn disconnect(
 fn linear_teams_not_selected_error() -> AppError {
     AppError::new(
         "linear_teams_not_selected",
-        "Select Linear teams in settings before June can read this workspace.",
+        "Select Linear teams in settings before Company OS can read this workspace.",
     )
 }
 
 fn linear_team_not_granted_error() -> AppError {
     AppError::new(
         "linear_team_not_granted",
-        "That team is not in June's selected teams.",
+        "That team is not in Company OS's selected teams.",
     )
 }
 
@@ -1139,7 +1139,7 @@ pub fn mint_action_id() -> String {
 pub fn linear_issue_conflict_error() -> AppError {
     AppError::new(
         "linear_issue_conflict",
-        "This issue changed since June last read it. Re-read it and try again.",
+        "This issue changed since Company OS last read it. Re-read it and try again.",
     )
 }
 
@@ -1150,7 +1150,7 @@ pub fn linear_action_ambiguous_error(action_id: &str) -> AppError {
     AppError::new(
         "linear_action_ambiguous",
         format!(
-            "June could not confirm whether Linear applied this change. Check Linear before retrying; action id {action_id}."
+            "Company OS could not confirm whether Linear applied this change. Check Linear before retrying; action id {action_id}."
         ),
     )
 }
@@ -1473,14 +1473,14 @@ mod tests {
         assert_eq!(conflict.code, "linear_issue_conflict");
         assert_eq!(
             conflict.message,
-            "This issue changed since June last read it. Re-read it and try again."
+            "This issue changed since Company OS last read it. Re-read it and try again."
         );
 
         let ambiguous = linear_action_ambiguous_error("action-123");
         assert_eq!(ambiguous.code, "linear_action_ambiguous");
         assert_eq!(
             ambiguous.message,
-            "June could not confirm whether Linear applied this change. Check Linear before retrying; action id action-123."
+            "Company OS could not confirm whether Linear applied this change. Check Linear before retrying; action id action-123."
         );
     }
 }

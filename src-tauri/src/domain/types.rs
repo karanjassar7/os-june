@@ -779,7 +779,7 @@ pub struct SubmitIssueReportRequest {
 pub struct SubmitIssueReportResponse {
     pub received: bool,
     /// Names of attachments whose bytes were omitted locally, by a
-    /// compatibility fallback, or by June API. The report still carries the
+    /// compatibility fallback, or by Company OS API. The report still carries the
     /// names so the team knows which files were intended.
     #[serde(default)]
     pub skipped_attachment_names: Vec<String>,

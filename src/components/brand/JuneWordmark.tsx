@@ -1,5 +1,5 @@
 /**
- * The "June" wordmark + squircle mark, inlined so it follows the live theme:
+ * The "Company OS" wordmark + squircle mark, inlined so it follows the live theme:
  * the lettering paints in `currentColor` (set by the caller to the right
  * foreground per light/dark) and the mark's squircle fills with the solid
  * --brand accent, so picking a new accent recolors the logo everywhere it
@@ -17,9 +17,9 @@ export function JuneWordmark({ className }: { className?: string }) {
       viewBox="0 0 61 18"
       fill="none"
       role="img"
-      aria-label="June"
+      aria-label="Company OS"
     >
-      {/* "June" lettering — follows the surrounding text color. */}
+      {/* "Company OS" lettering — follows the surrounding text color. */}
       <g fill="currentColor">
         <path d="M55.9565 15.788C53.3465 15.788 51.6185 14.132 51.6185 11.108C51.6185 8.39 53.4185 6.48199 55.8665 6.48199C58.6925 6.48199 59.7545 8.53399 59.9345 10.19C60.0785 11.342 59.6465 11.54 58.9085 11.54H53.5085C53.5445 13.232 54.5525 14.33 55.9745 14.33C56.8385 14.33 57.5945 13.97 57.9185 13.178C58.1165 12.746 58.3865 12.476 58.8365 12.476C59.5205 12.476 59.9705 13.124 59.4665 14.042C58.9805 14.978 57.7745 15.788 55.9565 15.788ZM53.5265 10.208H58.0445C58.0445 8.84 57.2165 7.90399 55.8665 7.90399C54.5525 7.90399 53.6525 8.894 53.5265 10.208Z" />
         <path d="M43.3986 15.734C42.8226 15.734 42.4626 15.338 42.4626 14.654V7.61599C42.4626 6.91399 42.8226 6.53599 43.3986 6.53599C43.9746 6.53599 44.3166 6.93199 44.3166 7.56199C44.3166 7.72399 44.2986 7.85 44.2986 7.976C44.7666 7.16599 45.7026 6.48199 46.9806 6.48199C48.9606 6.48199 50.1306 7.79599 50.1306 9.99199V14.654C50.1306 15.338 49.7886 15.734 49.1946 15.734C48.6186 15.734 48.2586 15.338 48.2586 14.654V10.244C48.2586 8.78599 47.6826 7.95799 46.4766 7.95799C45.1806 7.95799 44.3346 9.02 44.3346 10.316V14.654C44.3346 15.338 43.9926 15.734 43.3986 15.734Z" />

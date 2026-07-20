@@ -1,6 +1,6 @@
 /**
  * Per-session record of settled title edits. Keyed by stored session id (not
- * runtime session id) because June's session list and persistence use the
+ * runtime session id) because Company OS's session list and persistence use the
  * durable id, while live Hermes processes may resume under a different
  * runtime id. Absence means auto-titling is allowed, so sessions from before
  * this record existed fall back to the safe default.
@@ -131,13 +131,15 @@ export function isAgentSessionTitleCandidate(value: unknown): value is string {
   if (typeof value !== "string" || !value.trim()) return false;
   const normalized = value.trim().replace(/[‘’]/g, "'").toLowerCase();
   if (normalized.includes("?") || isRefusalLikeAgentSessionTitle(normalized)) return false;
-  const [first = "", second = ""] = normalized.match(/[a-z']+/g) ?? [];
+  const [first = "", second = "", third = ""] = normalized.match(/[a-z']+/g) ?? [];
   const isHowToTitle = first === "how" && second === "to";
+  const addressesCompanyOs = second === "company" && third === "os";
   return !(
     first === "which" ||
     (QUESTION_WORDS.has(first) && !isHowToTitle) ||
     QUESTION_AUXILIARIES.has(first) ||
-    (AMBIGUOUS_QUESTION_AUXILIARIES.has(first) && QUESTION_SUBJECTS.has(second))
+    (AMBIGUOUS_QUESTION_AUXILIARIES.has(first) &&
+      (QUESTION_SUBJECTS.has(second) || addressesCompanyOs))
   );
 }
 

@@ -4,7 +4,7 @@
  * Steering adds a mid-run instruction to a session that is ALREADY working,
  * through the typed `session.steer` control-plane method (never `prompt.submit`
  * — that path bounces off the gateway's 4009 busy guard). The gateway result is
- * an opaque ack, so June owns how a steer turns into transcript + error copy.
+ * an opaque ack, so Company OS owns how a steer turns into transcript + error copy.
  *
  * This module is the one place that:
  * - validates/normalizes the instruction text before it is sent;
@@ -39,10 +39,10 @@ export function normalizeSteerText(text: string): string | undefined {
  */
 export function steerErrorNotice(err: unknown): string {
   if (isSessionBusyError(err)) {
-    return "June can't take an instruction right now. It already finished the previous step. Send your message normally instead.";
+    return "Company OS can't take an instruction right now. It already finished the previous step. Send your message normally instead.";
   }
   if (isConnectionError(err)) {
-    return "Lost the connection to June before the instruction was sent. Reconnect and try again.";
+    return "Lost the connection to Company OS before the instruction was sent. Reconnect and try again.";
   }
   return "Couldn't send that instruction. Please try again.";
 }

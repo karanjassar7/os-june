@@ -26,7 +26,7 @@ export function VideoSafeModeConsentDialog({
       open
       onClose={onDismiss}
       title="Safe mode is on"
-      description="This prompt may include adult content. Safe mode can't blur videos, so June skips generating them instead. Turn safe mode off to generate this video (this also stops blurring images). You can change this anytime in Settings."
+      description="This prompt may include adult content. Safe mode can't blur videos, so Company OS skips generating them instead. Turn safe mode off to generate this video (this also stops blurring images). You can change this anytime in Settings."
       initialFocusSelector="[data-video-safe-mode-primary]"
       footer={
         <>

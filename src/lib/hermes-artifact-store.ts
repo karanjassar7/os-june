@@ -68,7 +68,7 @@ export type ArtifactAction = "created" | "modified" | "read" | "downloaded" | "f
  * with `mode` to label the blast radius (sandboxed copy vs unrestricted local
  * path vs remote). `previewAvailable` is a cheap hint for the UI (image/text-ish
  * files) — the actual preview is still fetched lazily through the existing
- * bridge command. `createdAt` is epoch ms (when June recorded it).
+ * bridge command. `createdAt` is epoch ms (when Company OS recorded it).
  */
 export type AgentArtifact = {
   id: string;

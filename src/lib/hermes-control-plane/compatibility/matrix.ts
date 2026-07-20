@@ -1,7 +1,7 @@
 /**
  * Hermes version compatibility matrix.
  *
- * A single, machine-readable, HONEST record of what June actually does with the
+ * A single, machine-readable, HONEST record of what Company OS actually does with the
  * currently pinned Hermes runtime: which control-plane methods are wired into
  * UI, which classified events render, and which first-party feature surfaces
  * exist. It is the source of truth feature 20's upgrade checklist reads, and the
@@ -9,13 +9,13 @@
  *
  * Honesty rules this matrix is held to (see the per-pack history in
  * `../README.md` and `docs/hermes-upstream-v2026.6.19.md`):
- * - `"supported"` means June BOTH understands the surface AND ships UI/flow that
+ * - `"supported"` means Company OS BOTH understands the surface AND ships UI/flow that
  *   uses it today, with tests. Nothing aspirational.
  * - `"partial"` means the seam exists (e.g. the event is classified, or a
  *   generic settings surface exists) but the user-facing flow is incomplete.
  * - `"planned"` means feature 01 left a typed stub/classification but there is
  *   no UI at all yet; a later feature owns wiring it.
- * - `"unsupported"` means June deliberately does not handle it.
+ * - `"unsupported"` means Company OS deliberately does not handle it.
  * - `"unknown"` is reserved for queries about other versions or absent keys —
  *   the matrix entries themselves never use it.
  *
@@ -37,7 +37,7 @@ export const PINNED_HERMES_VERSION = "v2026.6.19" as const;
  * - `partial`: seam exists but the user-facing flow is incomplete.
  * - `planned`: typed stub or classification exists, no UI yet; a later feature
  *   owns it.
- * - `unsupported`: June deliberately does not handle this.
+ * - `unsupported`: Company OS deliberately does not handle this.
  * - `unknown`: only returned for unrecognized keys or non-pinned versions; never
  *   stored on an entry.
  */
@@ -55,7 +55,7 @@ export type HermesCompatibilityEntry = {
   status: HermesCompatibilityStatus;
   /** Why this status, in plain language. Sentence case, no dashes. */
   rationale: string;
-  /** Hermes pin in which June started tracking this surface. */
+  /** Hermes pin in which Company OS started tracking this surface. */
   since: string;
 };
 
@@ -78,11 +78,11 @@ const PIN = PINNED_HERMES_VERSION;
  * flips to `supported` as its owning feature ships UI + tests (see OWNERSHIP).
  * subagent.interrupt is `supported` (feature 13's drawer stop button) and
  * image.attach_bytes is `supported` (feature 19's composer image-attach flow). The
- * four baseline methods June already calls live (grep-confirmed in
+ * four baseline methods Company OS already calls live (grep-confirmed in
  * `AgentWorkspace.tsx`) are `supported`.
  */
 const methods: HermesCompatibilitySection = {
-  // --- Baseline: June already calls these in the live session flow today. ---
+  // --- Baseline: Company OS already calls these in the live session flow today. ---
   "session.create": {
     status: "supported",
     rationale:
@@ -110,7 +110,7 @@ const methods: HermesCompatibilitySection = {
   "approval.respond": {
     status: "supported",
     rationale:
-      "AgentWorkspace sends the stable request id with approval.respond so June's sealed Hermes patch resolves exactly the approval represented by the clicked card.",
+      "AgentWorkspace sends the stable request id with approval.respond so Company OS's sealed Hermes patch resolves exactly the approval represented by the clicked card.",
     since: PIN,
   },
 
@@ -160,7 +160,7 @@ const methods: HermesCompatibilitySection = {
   "image.attach": {
     status: "unsupported",
     rationale:
-      "The pinned Hermes runtime exposes path-based image.attach, but June's desktop composer uploads client-side image bytes instead so it does not depend on gateway-local file paths.",
+      "The pinned Hermes runtime exposes path-based image.attach, but Company OS's desktop composer uploads client-side image bytes instead so it does not depend on gateway-local file paths.",
     since: PIN,
   },
   "image.attach_bytes": {
@@ -258,8 +258,8 @@ const events: HermesCompatibilitySection = {
 /**
  * First-party feature surfaces tracked for the upgrade checklist. The upstream
  * runtime ships the capability (see docs/hermes-upstream-v2026.6.19.md), but
- * June must build the product surface before users can rely on it. These reflect
- * June's UI, not Hermes' capability.
+ * Company OS must build the product surface before users can rely on it. These reflect
+ * Company OS's UI, not Hermes' capability.
  */
 const features: HermesCompatibilitySection = {
   targetedMcpApprovals: {
@@ -277,19 +277,19 @@ const features: HermesCompatibilitySection = {
   imageEditing: {
     status: "partial",
     rationale:
-      "Feature 19 ships explicit source-image selection: imported images attach to the session via image.attach_bytes (so an edit prompt names a concrete image instead of relying on a path in prose), with imported/attached/failed status and the attachment in the artifact timeline. June does not yet render the edited image_generate OUTPUT back inline, so this stays partial rather than supported; covered by hermes-image-attach and agent-workspace tests.",
+      "Feature 19 ships explicit source-image selection: imported images attach to the session via image.attach_bytes (so an edit prompt names a concrete image instead of relying on a path in prose), with imported/attached/failed status and the attachment in the artifact timeline. Company OS does not yet render the edited image_generate OUTPUT back inline, so this stays partial rather than supported; covered by hermes-image-attach and agent-workspace tests.",
     since: PIN,
   },
   automationBlueprints: {
     status: "planned",
     rationale:
-      "Upstream adds guided Automation Blueprints, but June still routes routines through its own editor and has not integrated blueprints. Decision pending.",
+      "Upstream adds guided Automation Blueprints, but Company OS still routes routines through its own editor and has not integrated blueprints. Decision pending.",
     since: PIN,
   },
   messagingIntegrations: {
     status: "partial",
     rationale:
-      "June lists and toggles messaging platforms in settings, but the new upstream platforms (Photon iMessage, WhatsApp Cloud, Raft) have no setup UI yet.",
+      "Company OS lists and toggles messaging platforms in settings, but the new upstream platforms (Photon iMessage, WhatsApp Cloud, Raft) have no setup UI yet.",
     since: PIN,
   },
 };

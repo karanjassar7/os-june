@@ -44,7 +44,7 @@ function requirementState(ready: boolean, enabled: boolean) {
 /**
  * Canonical front for the single native Computer use grant. Keeping management
  * in Plugins avoids a second preference surface and never implies that macOS
- * TCC access was granted by June's switch.
+ * TCC access was granted by Company OS's switch.
  */
 export function ComputerUseControl({ onOpenModels, onOpenBilling }: ComputerUseControlProps) {
   const [status, setStatus] = useState<ComputerUseStatusDto>();
@@ -203,7 +203,7 @@ export function ComputerUseControl({ onOpenModels, onOpenBilling }: ComputerUseC
             <span className="status-pill">Pro</span>
           </span>
           <p className="computer-use-description">
-            Let June operate supported Mac apps during an attended task. Every click, keystroke,
+            Let Company OS operate supported Mac apps during an attended task. Every click, keystroke,
             scroll, and edit waits for your approval.
           </p>
         </div>
@@ -250,7 +250,7 @@ export function ComputerUseControl({ onOpenModels, onOpenBilling }: ComputerUseC
           tone="info"
           icon={<IconExclamationCircle size={16} />}
           eyebrow="Temporarily unavailable"
-          body={status.error || "Computer use is paused for this June or macOS version."}
+          body={status.error || "Computer use is paused for this Company OS or macOS version."}
         />
       ) : null}
 
@@ -261,7 +261,7 @@ export function ComputerUseControl({ onOpenModels, onOpenBilling }: ComputerUseC
           eyebrow="Bundled driver unavailable"
           body={
             status.error ||
-            "This build does not contain the pinned Computer use driver. Reinstall or update June."
+            "This build does not contain the pinned Computer use driver. Reinstall or update Company OS."
           }
         />
       ) : null}
@@ -270,8 +270,8 @@ export function ComputerUseControl({ onOpenModels, onOpenBilling }: ComputerUseC
         <div className="computer-use-education">
           <IconLock size={16} aria-hidden />
           <p>
-            macOS will ask for Accessibility so June can inspect and operate the target app, and
-            Screen Recording so June can understand what is visible. June sends only captures needed
+            macOS will ask for Accessibility so Company OS can inspect and operate the target app, and
+            Screen Recording so Company OS can understand what is visible. Company OS sends only captures needed
             for the current task to your selected model. Captures are never analytics.
           </p>
         </div>
@@ -282,7 +282,7 @@ export function ComputerUseControl({ onOpenModels, onOpenBilling }: ComputerUseC
           {permissionsMissing ? (
             <section className="computer-use-permission-assistant" aria-labelledby="add-june-macos">
               <div className="computer-use-permission-assistant-copy">
-                <h4 id="add-june-macos">Add June to macOS</h4>
+                <h4 id="add-june-macos">Add Company OS to macOS</h4>
                 <p>
                   Open each missing permission, then drag the helper into the open list. No Finder
                   browsing needed.
@@ -292,7 +292,7 @@ export function ComputerUseControl({ onOpenModels, onOpenBilling }: ComputerUseC
                 ref={permissionDragRef}
                 type="button"
                 className="computer-use-permission-drag-card"
-                aria-label="Drag June Computer Use Driver to the open System Settings list"
+                aria-label="Drag Company OS Computer Use Driver to the open System Settings list"
                 onClick={() =>
                   void openPermissionSettings(
                     status?.accessibility ? "screenRecording" : "accessibility",
@@ -303,7 +303,7 @@ export function ComputerUseControl({ onOpenModels, onOpenBilling }: ComputerUseC
                   <IconTelevision size={20} />
                 </span>
                 <span className="computer-use-permission-drag-copy">
-                  <strong>June Computer Use Driver</strong>
+                  <strong>Company OS Computer Use Driver</strong>
                   <span>Drag to the open list</span>
                 </span>
               </button>

@@ -1,5 +1,5 @@
 /**
- * The data hook behind June's native Toolsets inventory page (spec 04). It owns
+ * The data hook behind Company OS's native Toolsets inventory page (spec 04). It owns
  * the load / refresh lifecycle for one {@link HermesAdminTarget}, driving the
  * SAME foundation primitives every admin surface shares:
  *
@@ -58,7 +58,7 @@ export type ToolsetsState = {
    * toolset inventory. Empty when skills could not be loaded (the toolsets list
    * still renders; the per-skill explanations are simply omitted). */
   skills: HermesSkillInfo[];
-  /** The target's mode, so the page can show June's sandbox/full-mode context. */
+  /** The target's mode, so the page can show Company OS's sandbox/full-mode context. */
   mode?: HermesAdminMode;
   /** The profile this page is bound to, surfaced for explicit targeting. */
   profile?: string;

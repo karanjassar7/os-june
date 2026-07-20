@@ -126,7 +126,7 @@ function stripLeadingNoteToken(text: string) {
 function stripAttachmentBlock(text: string) {
   return text
     .replace(
-      /\n+Attached files copied into the June workspace:\n[\s\S]*?\n+Use these file paths when inspecting or operating on the files\.\s*$/i,
+      /\n+Attached files copied into the Company OS workspace:\n[\s\S]*?\n+Use these file paths when inspecting or operating on the files\.\s*$/i,
       "",
     )
     .trim();
@@ -165,7 +165,7 @@ function assistantPartNode(part: AgentChatPart, index: number) {
   }
 }
 
-/** The contextual Ask June chat: a fixed side panel next to the meeting note,
+/** The contextual Ask Company OS chat: a fixed side panel next to the meeting note,
  * mirroring the agent artifact panel's attach mechanics (sibling card on the
  * window background; the main card slides left via the :has() margin in
  * app.css). The conversation itself is a real Hermes session scoped to the
@@ -284,7 +284,7 @@ export function NoteChatPanel({
   const [modelId, setModelId] = useState("");
   const [costQuality, setCostQualityState] = useState<number | undefined>();
   // Mirrors the saved Venice API key's presence so the model popover can show
-  // its Auto billing note (Auto meters June credits, never the key).
+  // its Auto billing note (Auto meters Company OS credits, never the key).
   const [veniceApiKeyConfigured, setVeniceApiKeyConfigured] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [modelFlyout, setModelFlyout] = useState<ComposerModelFlyout>(null);
@@ -567,20 +567,20 @@ export function NoteChatPanel({
         className="note-chat-resize-handle"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize Ask June panel"
+        aria-label="Resize Ask Company OS panel"
         onPointerDown={startResize}
       />
       <aside
         ref={panelRef}
         className="note-chat-panel"
-        aria-label="Ask June about this note"
+        aria-label="Ask Company OS about this note"
         data-entered={entered || undefined}
         onAnimationEnd={(event) => {
           if (event.animationName === "note-chat-panel-in") setEntered(true);
         }}
       >
         <header className="note-chat-bar">
-          <h2 className="note-chat-bar-title">Ask June</h2>
+          <h2 className="note-chat-bar-title">Ask Company OS</h2>
           <button
             type="button"
             className="icon-button"
@@ -594,7 +594,7 @@ export function NoteChatPanel({
           <button
             type="button"
             className="icon-button"
-            aria-label="Close Ask June"
+            aria-label="Close Ask Company OS"
             title="Close"
             onClick={onClose}
           >
@@ -742,8 +742,8 @@ export function NoteChatPanel({
                   <button
                     type="button"
                     className="agent-composer-stop"
-                    aria-label="Stop June"
-                    title="Stop June"
+                    aria-label="Stop Company OS"
+                    title="Stop Company OS"
                     onClick={stop}
                   >
                     <IconStop size={16} />

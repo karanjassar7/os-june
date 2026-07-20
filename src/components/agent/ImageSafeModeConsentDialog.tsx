@@ -20,7 +20,7 @@ export function ImageSafeModeConsentDialog({
   const body =
     variant === "slash"
       ? "This prompt may include adult content, which safe mode blurs. Generate with safe mode on, or turn it off? You can change this anytime in Settings."
-      : "June is generating an image that may include adult content, so it will be blurred. Keep safe mode on for future images, or turn it off? You can change this anytime in Settings.";
+      : "Company OS is generating an image that may include adult content, so it will be blurred. Keep safe mode on for future images, or turn it off? You can change this anytime in Settings.";
 
   return (
     <Dialog

@@ -44,7 +44,7 @@ import { fileTypeIconComponent } from "./FileTypeIcon";
 export type SubagentStopTarget = { sessionId: string; subagentId: string };
 
 /**
- * The Agent activity drawer (feature 11) — June's observability hub for "what
+ * The Agent activity drawer (feature 11) — Company OS's observability hub for "what
  * are my agents doing right now?". A product-facing panel (NOT a raw-frame
  * viewer; that's feature 15's trace panel) that lists one row per active session
  * with its phase, the tool in flight, pending-action and subagent counts, the
@@ -854,7 +854,7 @@ function kindIcon(kind: ArtifactKind, name: string): JSX.Element {
 /**
  * The path-safety label, derived from the artifact's mode + kind. This is the
  * "show mode + path safety clearly" requirement: a sandboxed file is a copy in
- * June's sandbox, an unrestricted file is a real path on the user's machine, and
+ * Company OS's sandbox, an unrestricted file is a real path on the user's machine, and
  * a url is remote. The text is sentence case; no en/em dashes.
  */
 function pathSafetyMeta(artifact: AgentArtifact): {
@@ -882,7 +882,7 @@ function pathSafetyMeta(artifact: AgentArtifact): {
   return {
     key: "sandboxed",
     label: "Sandboxed copy",
-    title: "A copy inside June's sandbox, not your wider filesystem",
+    title: "A copy inside Company OS's sandbox, not your wider filesystem",
     icon: <IconShieldCheck size={12} ariaHidden />,
   };
 }

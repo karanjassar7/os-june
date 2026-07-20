@@ -1,7 +1,7 @@
 /**
  * Pure orchestration for the structured image attach/edit flow (feature 19).
  *
- * June's existing attachment path imports a dropped/pasted/picked file into the
+ * Company OS's existing attachment path imports a dropped/pasted/picked file into the
  * Hermes workspace (`<hermes_home>/workspace/uploads/…`, via the
  * `import_hermes_bridge_file*` bridge commands) and references its PATH in the
  * prompt text. That keeps working. This module adds the STRUCTURED path on top:
@@ -93,7 +93,7 @@ export type AttachImageDeps = {
   isSupported: () => boolean;
 };
 
-/** The image mime types June's bridge can preview/attach (mirrors the Rust
+/** The image mime types Company OS's bridge can preview/attach (mirrors the Rust
  * `image_mime_type` allow-list). */
 const ATTACHABLE_IMAGE_MIME = new Set([
   "image/png",
@@ -110,9 +110,9 @@ const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|tiff?)$/i;
 /** Shown when the running Hermes can't do structured image attach. The image is
  * not lost: it stays imported and its path still rides along in the prompt. */
 export const ATTACH_UNSUPPORTED_NOTICE =
-  "This version of June can't attach images to the model directly. The image is in the workspace and its path is included in your message instead.";
+  "This version of Company OS can't attach images to the model directly. The image is in the workspace and its path is included in your message instead.";
 
-/** Whether a mime type is an image June can attach. */
+/** Whether a mime type is an image Company OS can attach. */
 export function isAttachableImageType(mimeType: string): boolean {
   return ATTACHABLE_IMAGE_MIME.has(mimeType.trim().toLowerCase());
 }
@@ -178,7 +178,7 @@ export function attachmentBlocksSubmit(states: HermesAttachmentState[]): boolean
 /** User-facing copy for an attach failure. Never leaks JSON-RPC codes or raw
  * provider noise; never uses typographic dashes. */
 export function attachErrorNotice(displayName: string, err: unknown): string {
-  const base = `Couldn't attach "${displayName}" to June.`;
+  const base = `Couldn't attach "${displayName}" to Company OS.`;
   const detail = messageFromError(err);
   if (/unsupported|not a supported|file type/i.test(detail)) {
     return `${base} That file type can't be attached as an image.`;

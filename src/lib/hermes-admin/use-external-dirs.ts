@@ -1,14 +1,14 @@
 /**
- * The data hook behind June's native External skill directories manager
+ * The data hook behind Company OS's native External skill directories manager
  * (spec 10). It owns the load / add / remove / refresh lifecycle for one
  * {@link HermesAdminTarget}, driving the shared admin foundation primitives:
  *
  * - {@link HermesAdminClient} `config.get()` for the configured
  *   `skills.external_dirs` list and `config.setValue()` to write the merged list
  *   through Hermes' REST surface (so the jailed dashboard owns the config.yaml
- *   write — no June-side EPERM / race), plus `skills.list()` to compute which
+ *   write — no Company OS-side EPERM / race), plus `skills.list()` to compute which
  *   external skills a local skill shadows;
- * - the June-side `hermesInspectExternalDirs` Tauri command for the read-only
+ * - the Company OS-side `hermesInspectExternalDirs` Tauri command for the read-only
  *   filesystem status (exists / readable / writable / discovered-skill count /
  *   `~`/`${VAR}` expansion) the dashboard does not report;
  * - {@link AdminStateCache} for the durable "applies next session" notification
@@ -168,7 +168,7 @@ export class ExternalDirsController {
 
   /** Loads the configured dirs, their filesystem status, and the local skill
    * list, then joins them into rows. Reads the config tree from Hermes, the
-   * status from June's read-only inspector, and the skills from Hermes. */
+   * status from Company OS's read-only inspector, and the skills from Hermes. */
   async load(): Promise<void> {
     const seq = ++this.loadSeq;
     if (this.rows.length === 0) {
@@ -179,7 +179,7 @@ export class ExternalDirsController {
     try {
       // The config read is the source of truth for WHICH dirs are configured;
       // skills feed the shadowing math. Both come from Hermes. The filesystem
-      // status comes from June's own process.
+      // status comes from Company OS's own process.
       const [config, skills] = await Promise.all([
         this.engine.client.config.get(),
         this.engine.client.skills.list().catch(() => [] as HermesSkillInfo[]),

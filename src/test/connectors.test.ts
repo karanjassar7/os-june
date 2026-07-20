@@ -189,10 +189,10 @@ describe("account status", () => {
 
   it("names the provider in the reconnect blurb, sharing the connected blurb", () => {
     expect(accountStatusMeta("reconnect_required", "google").blurb).toBe(
-      "Google needs you to sign in again before June can use this account.",
+      "Google needs you to sign in again before Company OS can use this account.",
     );
     expect(accountStatusMeta("reconnect_required", "linear").blurb).toBe(
-      "Linear needs you to sign in again before June can use this workspace.",
+      "Linear needs you to sign in again before Company OS can use this workspace.",
     );
     expect(accountStatusMeta("connected", "google").blurb).toBe(
       accountStatusMeta("connected", "linear").blurb,

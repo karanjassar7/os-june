@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""MCP server exposing June web search and fetch tools.
+"""MCP server exposing Company OS web search and fetch tools.
 
-The June app writes this script into the managed Hermes home and registers it
-as the built-in `june_web` MCP server. The tools call the June app's local
+The Company OS app writes this script into the managed Hermes home and registers it
+as the built-in `june_web` MCP server. The tools call the Company OS app's local
 provider proxy (loopback only), which adds the user's access token and forwards
-to the June API's `/v1/web/search` and `/v1/web/fetch` endpoints. Those run on
+to the Company OS API's `/v1/web/search` and `/v1/web/fetch` endpoints. Those run on
 Venice's privacy-preserving augment endpoints, so the agent never talks to a
 third party directly and the access token never leaves the Rust process.
 
@@ -246,12 +246,12 @@ def call_proxy(
         # for a usable error rather than a bare status code.
         body = exc.read().decode("utf-8", "replace")
     except urllib.error.URLError as exc:
-        raise RuntimeError(f"Could not reach the June web proxy: {exc.reason}")
+        raise RuntimeError(f"Could not reach the Company OS web proxy: {exc.reason}")
 
     try:
         envelope = json.loads(body) if body else {}
     except json.JSONDecodeError:
-        raise RuntimeError("The June web proxy returned an unreadable response.")
+        raise RuntimeError("The Company OS web proxy returned an unreadable response.")
 
     if envelope.get("success"):
         data_value = envelope.get("data")

@@ -11,7 +11,7 @@ import {
   type HermesCronJobRecord,
 } from "./tauri";
 
-/** The native Hermes `memory` toolset. When the user turns Memory off, June
+/** The native Hermes `memory` toolset. When the user turns Memory off, Company OS
  * must not compose it into a routine's explicit `enabled_toolsets` — those
  * override `platform_toolsets.cron` (which the Rust side already gates), so a
  * routine created/edited while Memory is off would otherwise still write
@@ -67,7 +67,7 @@ export type RoutineJob = {
   no_agent?: boolean;
 };
 
-/** The toolsets June puts on a routine the user opted into Unrestricted.
+/** The toolsets Company OS puts on a routine the user opted into Unrestricted.
  * Hermes's full default set minus the toolsets its scheduler always strips
  * from cron agents (cronjob, messaging, clarify) and the default-off niche
  * sets. Keep in sync with CRON_SANDBOXED_TOOLSETS in hermes_bridge.rs, which
@@ -264,7 +264,7 @@ export function removeRoutine(jobId: string) {
   return withBridge(() => deleteHermesBridgeCronJob(jobId));
 }
 
-/** Builds the agent prompt for the "describe it" creation path: June owns
+/** Builds the agent prompt for the "describe it" creation path: Company OS owns
  * naming and scheduling via its cronjob tool, so the user only describes the
  * outcome. The mode line carries the user's per-routine sandbox choice:
  * sandboxed routines must NOT set enabled_toolsets (the cron platform gate

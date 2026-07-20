@@ -1,7 +1,7 @@
 /**
  * Shared Hermes gateway restart/reindex lifecycle (spec 21). A large class of
  * perceived bugs comes from changing a setting and expecting the live agent to
- * know instantly; June makes lifecycle semantics first-class so every Skills/MCP
+ * know instantly; Company OS makes lifecycle semantics first-class so every Skills/MCP
  * change marks its restart/new-session requirement the SAME way and any page can
  * drive (or link to) one restart flow.
  *

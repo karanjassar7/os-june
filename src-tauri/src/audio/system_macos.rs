@@ -233,7 +233,7 @@ pub fn system_audio_readiness() -> SourceReadinessDto {
             ))
         } else if !helper_available {
             Some(
-                "System audio helper is not built. Restart June or run pnpm tauri:dev again."
+                "System audio helper is not built. Restart Company OS or run pnpm tauri:dev again."
                     .to_string(),
             )
         } else {
@@ -418,7 +418,7 @@ pub fn helper_app_path() -> PathBuf {
         .parent()
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")))
         .join(".tauri-helper")
-        .join("June.app");
+        .join("Company OS.app");
     if dev_path.exists() {
         return dev_path;
     }
@@ -431,7 +431,7 @@ pub fn helper_app_path() -> PathBuf {
                 .join("Resources")
                 .join("native")
                 .join("bin")
-                .join("June.app");
+                .join("Company OS.app");
             if resource_path.exists() {
                 return resource_path;
             }
@@ -464,7 +464,7 @@ fn send_signal(pid: u32, signal: &str) {
 
 fn terminate_existing_helpers() {
     // Also match the pre-rename helper so a recorder left over from an older
-    // "June" build still gets cleaned up.
+    // "Company OS" build still gets cleaned up.
     let helper_names = [
         "june-system-audio-recorder",
         "os-june-system-audio-recorder",

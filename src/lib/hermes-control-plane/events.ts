@@ -1,5 +1,5 @@
 /**
- * The typed event/command contract every Hermes-aware feature in June builds
+ * The typed event/command contract every Hermes-aware feature in Company OS builds
  * on. Raw gateway frames (`raw-types.ts`) are classified into the
  * {@link JuneHermesEvent} union by `event-classifier.ts`; UI never touches the
  * raw wire. This module owns the canonical types — extend the unions here, not
@@ -10,7 +10,7 @@ import { sessionUnrestricted } from "../agent-session-modes";
 
 /**
  * Whether a session runs under the Seatbelt write-jail (`sandboxed`, the safe
- * default) or with full write access (`unrestricted`). June persists this as a
+ * default) or with full write access (`unrestricted`). Company OS persists this as a
  * boolean today (see `agent-session-modes.ts`); this is the canonical named
  * type the pack shares. Derive it from a session id with {@link hermesModeFor}.
  */
@@ -154,9 +154,9 @@ export type BackgroundHermesActivity = {
   lastEventAt: string;
 };
 
-/** Common fields all normalized June events carry. */
+/** Common fields all normalized Company OS events carry. */
 type JuneHermesEventBase = {
-  /** ISO timestamp when June observed or minted the event. */
+  /** ISO timestamp when Company OS observed or minted the event. */
   receivedAt: string;
 };
 
@@ -269,7 +269,7 @@ export function isTerminalHermesEvent(event: JuneHermesEvent): boolean {
 
 /**
  * Build a first-party steering event for a user instruction sent into an
- * already-running session. This is local June state, NEVER produced by
+ * already-running session. This is local Company OS state, NEVER produced by
  * `classifyHermesEvent`, because steering is not a Hermes wire frame.
  */
 export function createSteeringEvent(

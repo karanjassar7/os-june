@@ -56,7 +56,7 @@ type HermesRuntimeSessionResponse = {
   stored_session_id?: string;
 };
 
-/** A file imported into the June workspace for this chat, plus its structured
+/** A file imported into the Company OS workspace for this chat, plus its structured
  * attach state — the panel-side shape of the workspace's AgentAttachment. */
 export type NoteChatAttachment = ImportedHermesFile & {
   id: string;
@@ -70,7 +70,7 @@ function withAttachmentPaths(message: string, attachments: NoteChatAttachment[])
   return [
     message || "Use the attached file(s).",
     "",
-    "Attached files copied into the June workspace:",
+    "Attached files copied into the Company OS workspace:",
     ...attachments.map(
       (attachment) =>
         `- ${attachment.name} (${attachment.rootLabel}): ${attachmentPromptPath(attachment.path)}`,
@@ -235,7 +235,7 @@ async function reconcileStoredSessionModelMetadata(storedSessionId: string): Pro
     settingsResponse?.settings,
   );
   let store = rememberAppliedSessionModelSelection(storedSessionId, selection);
-  // Raw ids from older June builds do not carry provider provenance. Retain
+  // Raw ids from older Company OS builds do not carry provider provenance. Retain
   // the metadata model as the live baseline, but force one session-scoped
   // config.set before the next prompt to upgrade Hermes to the tagged alias.
   if (
@@ -280,11 +280,11 @@ export type NoteChat = {
   setSessionModel: (selection: SessionModelSelection) => void;
 };
 
-/** A note-scoped chat with June, powered by the same Hermes runtime as the
+/** A note-scoped chat with Company OS, powered by the same Hermes runtime as the
  * agent view but owned by the panel: its own gateway socket, its own live
  * event tail, one session per note (see noteChatSessions). The first message
  * of a session carries the note reference token, so Hermes resolves the note
- * through June's note context tool exactly like a composer note chip. */
+ * through Company OS's note context tool exactly like a composer note chip. */
 export function useNoteChat(note: NoteReferenceInput | null): NoteChat {
   const noteId = note?.id;
   const noteTitle = note?.title ?? "";
@@ -386,7 +386,7 @@ export function useNoteChat(note: NoteReferenceInput | null): NoteChat {
       if (response) setMessages(sessionMessagesFrom(response));
       const currentEntry = readSessionModelSelections()[noteStoredSessionId];
       // Hermes session metadata is the conservative live baseline even when
-      // an entry exists: config.set can succeed just before June crashes while
+      // an entry exists: config.set can succeed just before Company OS crashes while
       // persisting its acknowledgement. Reapplying the desired model once is
       // safe; trusting a stale appliedSelection as newer than Hermes is not.
       const currentAppliedHermesModelId =
@@ -501,7 +501,7 @@ export function useNoteChat(note: NoteReferenceInput | null): NoteChat {
                 ? "Stopped."
                 : event.kind === "error"
                   ? event.message
-                  : "June stopped before replying.",
+                  : "Company OS stopped before replying.",
           });
         }
       }
@@ -713,7 +713,7 @@ export function useNoteChat(note: NoteReferenceInput | null): NoteChat {
           setWorking(false);
           setError(
             isSessionBusyError(err)
-              ? "June is still working on the previous message."
+              ? "Company OS is still working on the previous message."
               : messageFromError(err),
           );
           if (!isSessionBusyError(err)) {

@@ -1,6 +1,6 @@
 /**
  * Hermes version compatibility matrix — the honest, machine-readable record of
- * what June actually does with the pinned Hermes runtime, plus the gate
+ * what Company OS actually does with the pinned Hermes runtime, plus the gate
  * `isHermesFeatureSupported` and the lookup `getFeatureStatus`.
  *
  * ```ts

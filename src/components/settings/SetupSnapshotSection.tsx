@@ -26,7 +26,7 @@ type SetupSnapshotSectionProps = {
 };
 
 /**
- * June's native setup import/export page (spec 23). It exports a SANITIZED
+ * Company OS's native setup import/export page (spec 23). It exports a SANITIZED
  * snapshot of the install (profiles, skills, hub installs, MCP servers and
  * filters, toolset readiness) with every secret reduced to a key name, and it
  * imports a snapshot through an ordered, safe flow: preview, diff, ask for the

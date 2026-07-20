@@ -1,7 +1,7 @@
 /**
  * Orchestration for generating a video from chat.
  *
- * Video generation is async: the June API returns a job id first, then the
+ * Video generation is async: the Company OS API returns a job id first, then the
  * caller polls until the desktop bridge has written the mp4 locally. This file
  * stays UI-free and never throws so the chat surface can render running,
  * complete, and error states deterministically.

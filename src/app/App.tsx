@@ -238,7 +238,7 @@ import {
   type UpdatePromptPayload,
 } from "./update-decision";
 
-// "June is up to date." is a confirmation, not a call to action: linger, then
+// "Company OS is up to date." is a confirmation, not a call to action: linger, then
 // hide on its own. Failures persist until dismissed; busy statuses advance
 // when their operation resolves and may also be dismissed while in flight.
 const UP_TO_DATE_DISMISS_MS = 4000;
@@ -1031,7 +1031,7 @@ export function App() {
     selectedNote?.sourceTranscripts ?? [],
   );
   const selectedNoteId = selectedNote?.id;
-  // The contextual Ask June panel next to the open note. Scoped to one note:
+  // The contextual Ask Company OS panel next to the open note. Scoped to one note:
   // it only renders while a note is the active view, and closes whenever the
   // open note changes (below) so it never flies out onto a different or
   // brand-new note the user didn't open it on.
@@ -1047,9 +1047,9 @@ export function App() {
     setConfirmDeleteNote(false);
     setShareNoteOpen(false);
   }, [selectedNoteId]);
-  // The note's Ask June chat is owned here, not inside the panel, so its
+  // The note's Ask Company OS chat is owned here, not inside the panel, so its
   // session and working state survive the panel closing: a fired-off question
-  // keeps running in the background and the toolbar's Ask June button shows a
+  // keeps running in the background and the toolbar's Ask Company OS button shows a
   // working dot until the reply lands.
   const noteChat = useNoteChat(
     selectedNote ? { id: selectedNote.id, title: selectedNote.title } : null,
@@ -2159,7 +2159,7 @@ export function App() {
       );
       if (helperEvent.type === "final_transcript") {
         // T3 of the referral delight nudge: a dictation landed (often while
-        // June is backgrounded; the card waits to be found).
+        // Company OS is backgrounded; the card waits to be found).
         recordDictationFinished();
         return;
       }
@@ -2169,7 +2169,7 @@ export function App() {
           prompt,
           title: titleFromPrompt(prompt),
           status: "received",
-          summary: "June is starting.",
+          summary: "Company OS is starting.",
         });
         markAgentNewSessionPending(prompt);
         setActiveView("agent");
@@ -2202,7 +2202,7 @@ export function App() {
     };
   }, []);
 
-  // The detached meeting HUD (shown when June is backgrounded, minimized, or
+  // The detached meeting HUD (shown when Company OS is backgrounded, minimized, or
   // hidden mid-recording) is a presence indicator, not a control surface:
   // clicking it emits "reopen", and we bring the window forward and land back
   // on the meeting being recorded. All recording controls stay in-app.
@@ -2317,7 +2317,7 @@ export function App() {
 
   // Refresh permission state whenever the app regains focus — covers the
   // common case where the user flipped a toggle in System Settings and
-  // returns to June. The helper poll is what surfaces fresh mic /
+  // returns to Company OS. The helper poll is what surfaces fresh mic /
   // accessibility state via the dictation-event listener above.
   useEffect(() => {
     if (appBlocked) return;
@@ -2333,7 +2333,7 @@ export function App() {
   }, [appBlocked, captureActive, refreshPermissionStatuses]);
 
   // While Accessibility is missing, keep checking. macOS can leave stale
-  // "June" rows from older builds in System Settings; after the current helper
+  // "Company OS" rows from older builds in System Settings; after the current helper
   // is toggled, this notices the live TCC change without requiring a restart.
   useEffect(() => {
     if (appBlocked || !accessibilityBlocked) return;
@@ -2792,8 +2792,8 @@ export function App() {
   }
 
   // "Report an issue": navigate to Agent and open the direct report dialog.
-  // It submits through June API without a model turn, so there is nothing to
-  // charge; June API creates the team-facing diagnosis.
+  // It submits through Company OS API without a model turn, so there is nothing to
+  // charge; Company OS API creates the team-facing diagnosis.
   function handleReportIssue(category: ReportCategory = "bug") {
     pendingSessionProjectRef.current = null;
     setAgentOrigin(undefined);
@@ -3313,7 +3313,7 @@ export function App() {
       resolve({
         ok: false,
         errorCode: "app_not_ready",
-        errorMessage: "June is not ready to start or stop recording yet.",
+        errorMessage: "Company OS is not ready to start or stop recording yet.",
       });
       return;
     }
@@ -4150,7 +4150,7 @@ export function App() {
               ) : selectedNote ? (
                 <div className="note-shell">
                   {/* Every note gets the toolbar so its content starts at a
-                      consistent height (aligning with the Ask June panel) and
+                      consistent height (aligning with the Ask Company OS panel) and
                       the note actions live in one predictable spot. The left
                       shows breadcrumb nav when there's a parent, else a quiet
                       "Notes" root. */}
@@ -4431,7 +4431,7 @@ export function App() {
         open={recordingInactivityPrompt !== null}
         onClose={handleKeepRecordingAfterInactivityPrompt}
         title="Still in a meeting?"
-        description="June has not heard meeting audio for a while."
+        description="Company OS has not heard meeting audio for a while."
         width={420}
         footer={
           <>
@@ -4454,7 +4454,7 @@ export function App() {
       >
         <div className="dialog-body">
           <p className="recording-inactivity-copy">
-            June will pause this recording in {recordingInactivitySecondsRemaining} seconds if you
+            Company OS will pause this recording in {recordingInactivitySecondsRemaining} seconds if you
             do not answer.
           </p>
         </div>
@@ -4629,7 +4629,7 @@ function UpdateRelaunchCard({
         type="button"
         className="update-relaunch-card"
         disabled={relaunching}
-        aria-label={`Relaunch to update to June ${payload.version}`}
+        aria-label={`Relaunch to update to Company OS ${payload.version}`}
         onClick={onRelaunch}
       >
         {/* One motion cue per card: while relaunching the mark slot swaps to the

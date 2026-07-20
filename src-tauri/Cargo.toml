@@ -1,7 +1,7 @@
 [package]
 name = "os-june"
 version = "0.0.34"
-description = "June"
+description = "Company OS"
 authors = ["Open Software Network"]
 license = "MIT"
 edition = "2021"
@@ -18,6 +18,11 @@ path = "src/main.rs"
 [[bin]]
 name = "june-computer-use-driver"
 path = "src/computer_use_driver.rs"
+required-features = ["computer-use-driver"]
+
+[features]
+default = []
+computer-use-driver = ["dep:apple-metal", "dep:cua-driver-core", "dep:platform-macos"]
 
 [build-dependencies]
 serde_json = "1.0"
@@ -57,7 +62,7 @@ tauri-plugin-process = "2.3.1"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-updater = "2.10.1"
 thiserror = "2.0"
-tokio = { version = "1.42", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1.42", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
 tracing = "0.1"
 urlencoding = "2"
 uuid = { version = "1.11", features = ["serde", "v4"] }
@@ -68,11 +73,11 @@ libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # screencapturekit supports >=0.6,<0.9, but apple-metal 0.6.1+ references
-# macOS 26 SDK symbols that do not compile on June's macOS 15/Xcode 16 lane.
-apple-metal = { version = "=0.6.0", default-features = false }
+# macOS 26 SDK symbols that do not compile on Company OS's macOS 15/Xcode 16 lane.
+apple-metal = { version = "=0.6.0", default-features = false, optional = true }
 keyring = { version = "3", features = ["apple-native"] }
 block2 = "0.6"
-cua-driver-core = { git = "https://github.com/trycua/cua", rev = "51582fd2ad8cffb68b2c6c81077d391132d7a0e1" }
+cua-driver-core = { git = "https://github.com/trycua/cua", rev = "51582fd2ad8cffb68b2c6c81077d391132d7a0e1", optional = true }
 libc = "0.2"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
@@ -105,7 +110,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     "objc2-core-foundation",
 ] }
 window-vibrancy = "0.6"
-platform-macos = { git = "https://github.com/trycua/cua", rev = "51582fd2ad8cffb68b2c6c81077d391132d7a0e1" }
+platform-macos = { git = "https://github.com/trycua/cua", rev = "51582fd2ad8cffb68b2c6c81077d391132d7a0e1", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }

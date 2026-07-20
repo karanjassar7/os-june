@@ -2,7 +2,7 @@
  * The request core every Hermes admin call funnels through. It is the admin
  * analogue of the Rust bridge's `hermes_connection_json`: same auth header
  * (`X-Hermes-Session-Token`), same `Content-Type: application/json`, same
- * "non-2xx is an error, empty body is null" handling. June's CSP already allows
+ * "non-2xx is an error, empty body is null" handling. Company OS's CSP already allows
  * `connect-src http://127.0.0.1:*`, so the renderer talks to the local
  * dashboard directly here rather than round-tripping every admin call through a
  * Tauri command. Nothing is shelled out and the URL is built from a typed

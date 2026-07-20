@@ -52,8 +52,8 @@ export function UsageIntentStep({ onContinue }: { onContinue: () => void }) {
   }
 
   return (
-    <StepCard title="What are you interested in using June for?" subtitle="Pick all that fit." wide>
-      <fieldset className="onboarding-intent-grid" aria-label="June interests">
+    <StepCard title="What are you interested in using Company OS for?" subtitle="Pick all that fit." wide>
+      <fieldset className="onboarding-intent-grid" aria-label="Company OS interests">
         {USE_CASE_OPTIONS.map(({ id, label }) => {
           const active = selected.has(id);
           return (

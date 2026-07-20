@@ -1,5 +1,5 @@
 /**
- * Defensive parsers for the Hermes dashboard admin REST shapes June consumes:
+ * Defensive parsers for the Hermes dashboard admin REST shapes Company OS consumes:
  * Skills, Toolsets, MCP servers, MCP catalog, background action status, env
  * writes, and gateway status. Same contract as `parseSessionUsage`: unknown in,
  * a normalized object out, every non-essential field optional and left
@@ -57,7 +57,7 @@ function pickStringArray(value: unknown): string[] | undefined {
 
 /** Where a skill came from. `bundled` ships with Hermes, `hub` was installed
  * from the Skills Hub, `external` loads from a `skills.external_dirs` path
- * (read-only in June), `unknown` when the wire did not say. */
+ * (read-only in Company OS), `unknown` when the wire did not say. */
 export type HermesSkillSource = "bundled" | "hub" | "external" | "unknown";
 
 export type HermesSkillInfo = {
@@ -65,7 +65,7 @@ export type HermesSkillInfo = {
   description?: string;
   enabled: boolean;
   source: HermesSkillSource;
-  /** True when June cannot write this skill (loaded from an external dir). */
+  /** True when Company OS cannot write this skill (loaded from an external dir). */
   readOnly?: boolean;
   /** The skill's version string, when reported. */
   version?: string;
@@ -150,10 +150,10 @@ export type HermesToolsetRequirement = {
   satisfied?: boolean;
 };
 
-/** Which June runtime mode a toolset is permitted in, as reported by Hermes.
- * June runs a sandboxed and an unrestricted (Full mode) runtime; a toolset that
+/** Which Company OS runtime mode a toolset is permitted in, as reported by Hermes.
+ * Company OS runs a sandboxed and an unrestricted (Full mode) runtime; a toolset that
  * shells out or touches the filesystem may be allowed in only one. `unknown` is
- * used when upstream says nothing — June never invents an allowance. */
+ * used when upstream says nothing — Company OS never invents an allowance. */
 export type HermesToolsetModeAllowance = {
   /** Allowed in the sandboxed runtime, or undefined when not reported. */
   sandboxed?: boolean;
@@ -616,7 +616,7 @@ export function parseMcpCatalog(raw: unknown): HermesMcpCatalogEntry[] {
 // Skills Hub search (`GET /api/skills/hub/search`)
 // ----------------------------------------------------------------------------
 
-/** A trust signal Hermes attaches to a hub result, so June can warn before a
+/** A trust signal Hermes attaches to a hub result, so Company OS can warn before a
  * lower-trust install. `official` ships from Hermes, `verified` is a vetted tap,
  * `community` is unvetted, `unknown` when the wire did not say. Higher trust is
  * lower risk; the UI maps these to a friendly badge + advisory copy. */
@@ -624,7 +624,7 @@ export type HermesHubTrustLevel = "official" | "verified" | "community" | "unkno
 
 /** The verdict Hermes' install-time scan returns for a skill. Higher risk is
  * later in the list. `trusted` needs no review; `caution` may install only after
- * explicit review; `dangerous` is blocked and June never overrides it; `unknown`
+ * explicit review; `dangerous` is blocked and Company OS never overrides it; `unknown`
  * is an unscanned/unverifiable skill that needs an explicit advanced opt-in. */
 export type HermesSkillScanVerdict = "trusted" | "caution" | "dangerous" | "unknown";
 
@@ -641,7 +641,7 @@ export type HermesSkillScanFinding = {
 };
 
 /** What a skill bundles, surfaced so the user can see what running it entails:
- * helper scripts (executed in June's sandbox/full-mode runtime), templates,
+ * helper scripts (executed in Company OS's sandbox/full-mode runtime), templates,
  * references, and other assets. Counts are optional; an absent count is unknown,
  * not zero. */
 export type HermesSkillBundle = {
@@ -658,12 +658,12 @@ export type HermesSkillBundle = {
 };
 
 /** The install-time security scan Hermes attaches to a hub result (and/or its
- * install response). June surfaces this in a review screen before installing.
+ * install response). Company OS surfaces this in a review screen before installing.
  * Every field is optional and degrades to "unknown" rather than guessing safe. */
 export type HermesSkillScan = {
   verdict: HermesSkillScanVerdict;
   /** Whether Hermes permits a `force` override for this verdict. A `dangerous`
-   * verdict is NEVER overridable; June ignores a `true` here for `dangerous`. */
+   * verdict is NEVER overridable; Company OS ignores a `true` here for `dangerous`. */
   overridable?: boolean;
   /** A one-line summary of the scan outcome, when reported. */
   summary?: string;
@@ -1126,7 +1126,7 @@ export function parseEnvRevealResult(key: string, raw: unknown): HermesEnvReveal
 
 /** Result of an env mutation. NOTE: this NEVER carries the value back — only
  * whether the write landed and whether a gateway restart is needed to apply it.
- * The value is write-only from June's side and must not round-trip into state. */
+ * The value is write-only from Company OS's side and must not round-trip into state. */
 export type HermesEnvWriteResult = {
   key: string;
   ok: boolean;
@@ -1169,7 +1169,7 @@ export function parseEnvWriteResult(key: string, raw: unknown): HermesEnvWriteRe
  * One required environment variable a skill declares for secure setup, read from
  * `required_environment_variables` in the skill's metadata (or `SKILL.md`
  * frontmatter Hermes forwards). The VALUE is never modeled here: a secret is
- * write-only from June, so this carries only the name and the human-facing
+ * write-only from Company OS, so this carries only the name and the human-facing
  * prompt/help, never the secret itself.
  */
 export type HermesSkillEnvRequirement = {
@@ -1338,7 +1338,7 @@ export function parseSkillSetupRequirements(raw: unknown): HermesSkillSetupRequi
 // ----------------------------------------------------------------------------
 
 /** Result of `GET /api/config`: the raw config tree (so a caller can read a
- * dotted path out of it). June reads `skills.config.<skill>.<key>` from this;
+ * dotted path out of it). Company OS reads `skills.config.<skill>.<key>` from this;
  * the tree may carry other keys we leave untouched. */
 export type HermesConfigResult = {
   config: Record<string, unknown>;
@@ -1413,7 +1413,7 @@ export const EXTERNAL_DIRS_CONFIG_PATH = ["skills", "external_dirs"] as const;
  * `skills.external_dirs` is a list of raw path strings (which may contain `~`
  * and `${VAR}`). Tolerates the key being absent, a bare string (single dir), or
  * a list; non-string entries are dropped. Returns the raw configured strings in
- * declared order — resolution/expansion happens June-side, never here. */
+ * declared order — resolution/expansion happens Company OS-side, never here. */
 export function readExternalDirs(config: Record<string, unknown>): string[] {
   let cursor: unknown = config;
   for (const segment of EXTERNAL_DIRS_CONFIG_PATH) {
@@ -1439,7 +1439,7 @@ export function readExternalDirs(config: Record<string, unknown>): string[] {
 // ----------------------------------------------------------------------------
 
 /** A Hermes profile as reported by `GET /api/profiles`. Hermes isolates config,
- * env, SOUL, memory, sessions, skills, cron, and state per profile; June reads
+ * env, SOUL, memory, sessions, skills, cron, and state per profile; Company OS reads
  * just enough to list, dedupe, and surface what an existing profile is for. */
 export type HermesProfileSummary = {
   /** The profile id/slug, the value other endpoints scope by. */
@@ -1481,7 +1481,7 @@ export function parseProfileList(raw: unknown): HermesProfileSummary[] {
   return items.map(parseProfile).filter((p): p is HermesProfileSummary => p !== undefined);
 }
 
-/** A live/recent session row from `GET /api/profiles/sessions`. June reads it to
+/** A live/recent session row from `GET /api/profiles/sessions`. Company OS reads it to
  * confirm a freshly-created profile's test session actually started. */
 export type HermesProfileSession = {
   /** Session id, when reported. */
@@ -1510,7 +1510,7 @@ export function parseProfileSessionList(raw: unknown): HermesProfileSession[] {
 }
 
 /** The result of `POST /api/profiles`. The contract documents only a 2xx, so
- * June reads the created profile name back defensively (falling back to the
+ * Company OS reads the created profile name back defensively (falling back to the
  * requested name) plus any `ok` ack. */
 export type HermesProfileCreateResult = {
   ok: boolean;

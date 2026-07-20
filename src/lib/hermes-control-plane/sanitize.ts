@@ -2,7 +2,7 @@
  * Redaction used before any raw payload is allowed into a normalized event or a
  * log line. The control plane carries opaque payloads on `unsupported` (for
  * debugging) and `error` (for context) events; both run through here first so a
- * secret/token a future Hermes event happens to include never leaks into June's
+ * secret/token a future Hermes event happens to include never leaks into Company OS's
  * state, traces, or console. Downstream trace/debug tooling (feature 15) imports
  * this too — there is one redactor, not several.
  */

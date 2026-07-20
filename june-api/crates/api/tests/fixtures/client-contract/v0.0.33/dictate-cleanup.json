@@ -5,7 +5,7 @@
     "sessionId": "dictate-session-1",
     "utteranceId": "utterance-1",
     "text": "um so let's meet tomorrow at nine",
-    "dictionaryContext": "June, Hermes",
+    "dictionaryContext": "Company OS, Hermes",
     "appContext": "email",
     "style": "clean",
     "model": "nvidia-nemotron-3-nano-30b-a3b"

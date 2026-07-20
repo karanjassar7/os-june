@@ -1,6 +1,6 @@
 //! Model-picker state. The Tauri side persists which transcription /
 //! generation models the user selected. Remote provider keys and URLs live in
-//! June API; the opt-in "bring your own inference" local model stores an
+//! Company OS API; the opt-in "bring your own inference" local model stores an
 //! OpenAI-compatible endpoint (any http/https host) here. Advanced users may
 //! also store their own Venice API key locally; responses only expose whether
 //! one is present, never the key itself.
@@ -84,13 +84,13 @@ pub struct ProviderModelSettings {
     #[serde(default)]
     pub local_generation: LocalGenerationSettings,
     /// When true, Venice `safe_mode` blurs adult content on generated/edited
-    /// images. June defaults it ON; the user opts out via Settings or the
+    /// images. Company OS defaults it ON; the user opts out via Settings or the
     /// generation-time consent dialog. Defaulted so settings files predating
     /// this field still deserialize to the current default.
     #[serde(default = "default_image_safe_mode")]
     pub image_safe_mode: bool,
     /// When true, the user chose "don't ask again" on the safe-mode consent
-    /// dialog: June stops offering to turn safe mode off before
+    /// dialog: Company OS stops offering to turn safe mode off before
     /// potentially-explicit generations. Reset to false whenever safe mode is
     /// explicitly re-enabled, so re-opting into safety re-arms the prompt.
     #[serde(default)]
@@ -334,7 +334,7 @@ pub fn venice_api_key() -> Option<String> {
 }
 
 /// Whether Venice safe mode is on for image generation/editing. The default is
-/// `true`, so June asks Venice to blur adult content unless the user opts out
+/// `true`, so Company OS asks Venice to blur adult content unless the user opts out
 /// via Settings or the generation-time consent dialog.
 pub fn image_safe_mode() -> bool {
     current_settings().image_safe_mode
@@ -387,12 +387,12 @@ fn context_tokens_cache() -> &'static Mutex<Option<(String, i64)>> {
 /// Whether the configured generation model reports vision (image input) support
 /// in the backend catalog. Hermes' vision tools only take the native fast path
 /// (attach the image straight to the model's context) for providers they
-/// recognize OR when `model.supports_vision` is set in `config.yaml`; June's
+/// recognize OR when `model.supports_vision` is set in `config.yaml`; Company OS's
 /// proxy is `provider: custom`, so that override is the only signal, and the
 /// spawn path resolves it here (see `render_hermes_config`). Returns `false`
 /// when the catalog is unreachable (offline, signed out) or the model reports no
 /// vision capability. In local dev, a persisted Auto selection can use the same
-/// catalog-backed capability fallback as June API when Auto is absent. The
+/// catalog-backed capability fallback as Company OS API when Auto is absent. The
 /// conservative default keeps the prior behavior, where Hermes falls back to
 /// its (unconfigured) auxiliary vision LLM.
 pub async fn generation_model_supports_vision() -> bool {
@@ -594,7 +594,7 @@ pub struct GenerateImageRequest {
     #[serde(default)]
     pub request_id: Option<String>,
     /// Optional safe-mode override pinned at turn creation. A retry must replay
-    /// the exact request shape June API hashed into its replay-ledger key, so a
+    /// the exact request shape Company OS API hashed into its replay-ledger key, so a
     /// settings change between attempt and retry cannot mint a second charge.
     /// Absent falls back to the live saved setting.
     #[serde(default)]
@@ -635,13 +635,13 @@ pub struct EditImageRequest {
     pub request_id: Option<String>,
     #[serde(default)]
     pub mime_type: Option<String>,
-    /// Optional edit-model override; absent uses June API's default edit model.
+    /// Optional edit-model override; absent uses Company OS API's default edit model.
     #[serde(default)]
     pub model: Option<String>,
 }
 
-/// Generates an image from a prompt via the June API, defaulting to the saved
-/// image model. Provider keys and the upstream call live in June API; this
+/// Generates an image from a prompt via the Company OS API, defaulting to the saved
+/// image model. Provider keys and the upstream call live in Company OS API; this
 /// command only resolves the model and forwards the prompt.
 #[tauri::command]
 pub async fn generate_image(
@@ -664,8 +664,8 @@ pub async fn generate_image(
     crate::june_api::generate_image(prompt, model, Some(safe_mode), request_id).await
 }
 
-/// Edits a source image through June API. Provider keys and the upstream call
-/// live in June API; this command only validates and forwards the image bytes.
+/// Edits a source image through Company OS API. Provider keys and the upstream call
+/// live in Company OS API; this command only validates and forwards the image bytes.
 #[tauri::command]
 pub async fn edit_image(
     request: EditImageRequest,
@@ -1233,7 +1233,7 @@ fn sanitize_settings(
 
 /// Migrates a persisted video model that is no longer curated (for example the
 /// delisted Seedance default older installs saved) to the current default, so an
-/// updated install never carries a stale id that June API rejects as
+/// updated install never carries a stale id that Company OS API rejects as
 /// `model_not_priced`. A recognized selection is kept; empty falls back to the
 /// default like the other model fields.
 fn sanitize_video_model(persisted: String, default: &str) -> String {

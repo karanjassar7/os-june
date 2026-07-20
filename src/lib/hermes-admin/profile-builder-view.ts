@@ -1,5 +1,5 @@
 /**
- * The pure, framework-free core of June's guided Profile Builder (spec 20). It
+ * The pure, framework-free core of Company OS's guided Profile Builder (spec 20). It
  * owns the wizard's data model, per-step validation, back/next gating, the
  * model tool-calling gate, the "what will change" plan with risk labels, and the
  * `ProfileCreate` payload it builds for the admin client. None of this touches
@@ -10,13 +10,13 @@
  * `POST /api/profiles/active` + `/open-terminal` (test session). It reuses the
  * already-landed data sources for its step inputs (the model catalog, installed
  * skills, the Skills Hub, MCP servers and the MCP catalog) rather than inventing
- * its own. Profile creation is a documented endpoint, so June never copies
+ * its own. Profile creation is a documented endpoint, so Company OS never copies
  * directories by hand — no Tauri bridge command is added.
  *
- * June identity rule: a profile may SPECIALIZE June, but the agent still
- * identifies as June. The builder only treats a profile as a distinct named
+ * Company OS identity rule: a profile may SPECIALIZE Company OS, but the agent still
+ * identifies as Company OS. The builder only treats a profile as a distinct named
  * agent when the user explicitly opts into the "specialized role" identity AND
- * provides their own SOUL — otherwise the default June identity is preserved.
+ * provides their own SOUL — otherwise the default Company OS identity is preserved.
  */
 
 import type { HermesCreateProfilePayload } from "./client";
@@ -55,7 +55,7 @@ export const STEP_META: Readonly<Record<ProfileBuilderStep, { title: string; hin
   Object.freeze({
     identity: {
       title: "Identity",
-      hint: "Name the profile and decide if it specializes June or is a new agent.",
+      hint: "Name the profile and decide if it specializes Company OS or is a new agent.",
     },
     model: {
       title: "Model",
@@ -79,13 +79,13 @@ export const STEP_META: Readonly<Record<ProfileBuilderStep, { title: string; hin
     },
   });
 
-/** Whether the profile keeps June's default identity or becomes a distinct
- * specialized role. The default preserves June's identity even when skills/MCPs
+/** Whether the profile keeps Company OS's default identity or becomes a distinct
+ * specialized role. The default preserves Company OS's identity even when skills/MCPs
  * are added. */
 export type ProfileIdentityKind = "june-default" | "specialized";
 
 /** How the profile treats local subprocesses, stdio MCP servers, scripts, and
- * external directories. June's safe default is sandboxed. */
+ * external directories. Company OS's safe default is sandboxed. */
 export type ProfileSandboxPolicy = "sandboxed" | "unrestricted";
 
 /** The mutable wizard state. */
@@ -101,7 +101,7 @@ export type ProfileBuilderForm = {
   /** Model id of the chosen model, empty until picked. */
   model: string;
   sandbox: ProfileSandboxPolicy;
-  /** Keep June's bundled skills (clones them from default). */
+  /** Keep Company OS's bundled skills (clones them from default). */
   keepBundledSkills: boolean;
   /** Bundled skill names to keep when `keepBundledSkills` is true and the user
    * narrowed the set. Empty means "keep all". */
@@ -114,8 +114,8 @@ export type ProfileBuilderForm = {
   mcpCatalogInstalls: string[];
 };
 
-/** The fresh form a new wizard starts from. June default identity, sandboxed,
- * bundled skills kept — the safe, June-correct starting point. */
+/** The fresh form a new wizard starts from. Company OS default identity, sandboxed,
+ * bundled skills kept — the safe, Company OS-correct starting point. */
 export function emptyProfileForm(): ProfileBuilderForm {
   return {
     name: "",
@@ -150,7 +150,7 @@ export function slugifyProfileName(name: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-/** Reserved profile names June must never let a user create or collide with. */
+/** Reserved profile names Company OS must never let a user create or collide with. */
 const RESERVED_PROFILE_SLUGS: ReadonlySet<string> = new Set(["default", "active", "sessions"]);
 
 /** Validates the profile name/slug against emptiness, the slug charset,
@@ -179,7 +179,7 @@ export function validateProfileName(
 // Model tool-calling gate
 // ---------------------------------------------------------------------------
 
-/** True when the model exposes function/tool calling. June drives everything
+/** True when the model exposes function/tool calling. Company OS drives everything
  * through tool calls, so a model without it bricks an agent profile. Matches the
  * normalized capability name defensively (snake_case, "tool calling", etc.),
  * mirroring `modelSupportsTools` in `model-privacy`. */
@@ -239,7 +239,7 @@ export function validateStep(
       const error = validateProfileName(form.name, context.existingProfiles);
       if (!error && form.identity === "specialized" && !form.soul.trim()) {
         warnings.push(
-          "A specialized role with no instructions still behaves like June. Add a SOUL to change its behavior.",
+          "A specialized role with no instructions still behaves like Company OS. Add a SOUL to change its behavior.",
         );
       }
       return { error, warnings };
@@ -349,8 +349,8 @@ export type PlannedChange = {
   risk: ChangeRisk;
 };
 
-/** Builds the review step's plan: exactly what files/config June will create or
- * change, each with a risk label. The targets are descriptive (June does not
+/** Builds the review step's plan: exactly what files/config Company OS will create or
+ * change, each with a risk label. The targets are descriptive (Company OS does not
  * literally write these files itself — Hermes does via the create endpoint), but
  * they make the blast radius explicit, satisfying the spec's "show exactly what
  * will be created or changed". */
@@ -369,8 +369,8 @@ export function buildCreatePlan(form: ProfileBuilderForm): PlannedChange[] {
     target: `${root}/config.yaml`,
     detail:
       form.identity === "specialized"
-        ? `Specialized June profile "${slug}" with model ${form.model || "(unset)"}.`
-        : `June profile "${slug}" (keeps June's identity) with model ${form.model || "(unset)"}.`,
+        ? `Specialized Company OS profile "${slug}" with model ${form.model || "(unset)"}.`
+        : `Company OS profile "${slug}" (keeps Company OS's identity) with model ${form.model || "(unset)"}.`,
     risk: "info",
   });
 
@@ -388,7 +388,7 @@ export function buildCreatePlan(form: ProfileBuilderForm): PlannedChange[] {
       detail:
         form.keepSkills.length > 0
           ? `Copies ${form.keepSkills.length} bundled skill(s) from the default profile.`
-          : "Copies June's bundled skills from the default profile.",
+          : "Copies Company OS's bundled skills from the default profile.",
       risk: "info",
     });
   } else {
@@ -435,15 +435,15 @@ export function buildCreatePlan(form: ProfileBuilderForm): PlannedChange[] {
 /** Maps the wizard form to the `ProfileCreate` body. The slug is used as the
  * profile name (the create endpoint scopes everything by this id). The SOUL is
  * NOT in this body — it is written by a follow-up `setSoul` call so an empty
- * SOUL never overwrites the inherited June identity. */
+ * SOUL never overwrites the inherited Company OS identity. */
 export function buildCreatePayload(form: ProfileBuilderForm): HermesCreateProfilePayload {
   const slug = slugifyProfileName(form.name);
   const payload: HermesCreateProfilePayload = {
     name: slug,
-    // June identity is preserved by seeding from the default profile unless the
-    // user starts from scratch. clone_from_default brings June's SOUL + bundled
-    // skills along, which is what keeps a "specialized June" still identifying
-    // as June.
+    // Company OS identity is preserved by seeding from the default profile unless the
+    // user starts from scratch. clone_from_default brings Company OS's SOUL + bundled
+    // skills along, which is what keeps a "specialized Company OS" still identifying
+    // as Company OS.
     clone_from_default: form.keepBundledSkills,
     no_skills: !form.keepBundledSkills,
   };

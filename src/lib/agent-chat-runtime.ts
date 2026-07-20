@@ -113,7 +113,7 @@ export type AgentChatNoticePart = {
 
 /** A mid-run instruction the user steered into a still-working session (feature
  * 06), rendered as a quiet "Steering" system item so the transcript records
- * what the user redirected June toward. It carries only the instruction text —
+ * what the user redirected Company OS toward. It carries only the instruction text —
  * the gateway ack is not part of the transcript. */
 export type AgentChatSteeringPart = {
   type: "steering";
@@ -132,10 +132,10 @@ export type AgentChatImagePart = {
   status: "running" | "complete" | "error";
   /** The prompt the user typed after `/image`. */
   prompt: string;
-  /** Stable June API replay key for this logical `/image` turn. */
+  /** Stable Company OS API replay key for this logical `/image` turn. */
   requestId?: string;
   /** Image model pinned at turn creation. A retry must replay the exact
-   * request shape June API hashed into the replay-ledger key, so a settings
+   * request shape Company OS API hashed into the replay-ledger key, so a settings
    * change between attempt and retry cannot become a second charge. */
   model?: string;
   /** Safe-mode value pinned at turn creation; same replay-shape reason. */
@@ -159,7 +159,7 @@ export type AgentChatVideoPart = {
   status: "running" | "complete" | "error";
   /** The prompt that produced the video. */
   prompt: string;
-  /** Stable June API replay key for this logical `/video` turn. */
+  /** Stable Company OS API replay key for this logical `/video` turn. */
   requestId?: string;
   /** Video model pinned at turn creation for replay-shape stability. */
   model?: string;
@@ -167,11 +167,11 @@ export type AgentChatVideoPart = {
   userCreatedAt?: string;
   /** Original synthetic assistant-turn timestamp, kept so retry can finish the same turn. */
   videoCreatedAt?: string;
-  /** June API video job id, set once queueing succeeds. */
+  /** Company OS API video job id, set once queueing succeeds. */
   jobId?: string;
   /** Local mp4 path; set once `status === "complete"`. */
   path?: string;
-  /** Optional poster preview, reserved for future June API support. */
+  /** Optional poster preview, reserved for future Company OS API support. */
   posterDataUrl?: string;
   /** Display name of the local video file; set when complete. */
   name?: string;
@@ -223,11 +223,11 @@ const MEDIA_IMAGE_REFERENCE_PATTERN = new RegExp(
 const mediaImageReferencePattern = () =>
   new RegExp(MEDIA_IMAGE_REFERENCE_PATTERN.source, MEDIA_IMAGE_REFERENCE_PATTERN.flags);
 const MEDIA_VIDEO_EXTENSION_PATTERN = "mp4|mov|webm|m4v";
-// Matches an absolute MEDIA path OR a bare June generated-video filename
+// Matches an absolute MEDIA path OR a bare Company OS generated-video filename
 // (`generated-video-<hex>.mp4`). The agent often refers to a finished video by
 // filename only — especially when asked to show it again after a tool call
 // that timed out — and localVideoFileSrc resolves bare names against the
-// generated-videos dir. The bare alternative is pinned to June's own naming so
+// generated-videos dir. The bare alternative is pinned to Company OS's own naming so
 // it can't swallow arbitrary prose.
 const MEDIA_VIDEO_REFERENCE_PATTERN = new RegExp(
   `MEDIA:((?:/[^\\r\\n]+?|generated-video-[0-9a-f]+)\\.(?:${MEDIA_VIDEO_EXTENSION_PATTERN}))(?:[)\\].,;:]?)(?=\\s|$)`,
@@ -454,7 +454,7 @@ function turnNotice(text: string): AgentChatNoticePart | undefined {
 }
 
 // Assistant text only counts as a billing failure when it's the runtime's
-// error sentinel ("Error: <provider error>") — June talking *about* credits in
+// error sentinel ("Error: <provider error>") — Company OS talking *about* credits in
 // prose must stay ordinary text.
 function creditsNoticeFromTurnText(text: string): AgentChatNoticePart | undefined {
   return /^\s*error\b/i.test(text) ? creditsNotice(text) : undefined;
@@ -561,7 +561,7 @@ function appendLiveHermesEvents(
         // A user instruction steered into the running turn (feature 06). It is
         // local first-party state, so it gets its own quiet system turn at its
         // `receivedAt` order. Close any open assistant turn so the instruction
-        // reads as a beat between what June was doing and what it does next.
+        // reads as a beat between what Company OS was doing and what it does next.
         const instruction = event.text.trim();
         if (instruction) {
           turns.push({
@@ -1406,7 +1406,7 @@ function displayContentForHermesMessage(message: HermesSessionMessage) {
   if (message.role !== "user") return content.trim();
   // Hermes appends this as a synthetic user message when an assistant response
   // reaches the provider's output cap. It belongs in the model's continuation
-  // context, but never in June's transcript as something the user said.
+  // context, but never in Company OS's transcript as something the user said.
   if (isHermesOutputLengthContinuationPrompt(content)) return "";
   // Scheduled runs lead with the cron delivery preamble; show the routine's
   // own instructions, not the machine scaffolding.
@@ -1473,7 +1473,7 @@ function stripImageAnalysisFailureNotice(content: string): string {
 function stripAttachmentPromptBlock(content: string): string {
   return content
     .replace(
-      /\n+Attached files copied into the June workspace:\n[\s\S]*?\n+Use these file paths when inspecting or operating on the files\.\s*$/i,
+      /\n+Attached files copied into the Company OS workspace:\n[\s\S]*?\n+Use these file paths when inspecting or operating on the files\.\s*$/i,
       "",
     )
     .trim();

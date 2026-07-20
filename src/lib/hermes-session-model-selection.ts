@@ -1,7 +1,7 @@
 import { LOCAL_GENERATION_OPTION_ID_PREFIX } from "./local-generation";
 
 /**
- * Durable, session-local generation choices, keyed by June's stored session id.
+ * Durable, session-local generation choices, keyed by Company OS's stored session id.
  *
  * A choice can be staged while Hermes is responding, but it is only applied at
  * the next prompt boundary. `revision` makes staging synchronous and
@@ -16,7 +16,7 @@ export const AUTO_MODEL_ID = "open-software/auto";
 export const DEFAULT_AUTO_COST_QUALITY = 100;
 
 /**
- * Reserved internal model id understood by June's on-device provider proxy.
+ * Reserved internal model id understood by Company OS's on-device provider proxy.
  * It carries Auto's per-run preference through session-scoped `config.set`
  * and is rewritten to `open-software/auto` before leaving the device.
  */

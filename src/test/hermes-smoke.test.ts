@@ -13,7 +13,7 @@ import {
 } from "../lib/hermes-smoke/helpers";
 
 // These helpers MUST mirror what `src-tauri/src/hermes_bridge.rs` does on the
-// Rust side so the smoke script launches and talks to Hermes exactly like June
+// Rust side so the smoke script launches and talks to Hermes exactly like Company OS
 // does. The assertions below are pinned to that behavior, not to convenience.
 
 describe("generateSessionToken — matches random_token()", () => {
@@ -37,7 +37,7 @@ describe("buildWsUrl — matches the ws_url format in start_hermes_bridge_inner"
 
   it("url-encodes the token (urlencoding::encode on the Rust side)", () => {
     // A token with reserved characters must be percent-encoded so the query
-    // string June actually sends is well-formed.
+    // string Company OS actually sends is well-formed.
     expect(buildWsUrl("127.0.0.1", 8080, "a b/c?d=e&f")).toBe(
       "ws://127.0.0.1:8080/api/ws?token=a%20b%2Fc%3Fd%3De%26f",
     );

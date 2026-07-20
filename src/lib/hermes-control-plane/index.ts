@@ -2,7 +2,7 @@
  * Hermes control plane — the typed contract every Hermes-aware feature imports.
  *
  * It is the ONLY layer that turns raw Hermes JSON-RPC gateway frames into typed
- * June events and typed June commands. Transport (sockets, reconnects, the 4009
+ * Company OS events and typed Company OS commands. Transport (sockets, reconnects, the 4009
  * "session busy" code) stays in `../hermes-gateway.ts`; session-list
  * normalization stays in `../hermes-adapter.ts`. This module does neither — it
  * classifies the live event stream and wraps outbound methods.

@@ -443,7 +443,7 @@ pub async fn set_memory_enabled(
     let settings = MemorySettingsDto { enabled };
     let path = memory_settings_path(&app)?;
     persist_memory_settings(&path, &settings)?;
-    // The persisted file is authoritative for June's own memory write gate and
+    // The persisted file is authoritative for Company OS's own memory write gate and
     // every future Hermes config render. Apply the native global toolset policy
     // directly before relying on live runtime state: the launchd routine
     // gateway can outlive every bridge connection, and cron reloads config.yaml
@@ -1080,7 +1080,7 @@ pub fn june_open_verify_page() -> Result<(), AppError> {
 
 const JUNE_COMMUNITY_URL: &str = "https://t.me/osjune";
 
-/// Opens the June Telegram community in the default browser.
+/// Opens the Company OS Telegram community in the default browser.
 #[tauri::command]
 pub fn june_open_community_page() -> Result<(), AppError> {
     crate::os_accounts::open_in_browser(JUNE_COMMUNITY_URL)

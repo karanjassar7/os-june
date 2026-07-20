@@ -80,7 +80,7 @@ export function PermissionsStep({
   // macOS < 14.2 (or a missing capture helper) can never grant; the row
   // explains itself and stays out of the Continue gate.
   const systemAudioUnsupported = systemAudioStatus === "unsupported";
-  // Granted, but the helper cannot capture until June restarts. Onboarding has
+  // Granted, but the helper cannot capture until Company OS restarts. Onboarding has
   // nothing left to ask for, so the row explains itself and clears the gate
   // too. It is not marked granted: the source does not work yet.
   const systemAudioUnavailable = systemAudioStatus === "unavailable";
@@ -125,7 +125,7 @@ export function PermissionsStep({
 
   return (
     <StepCard
-      title="Let June listen and type"
+      title="Let Company OS listen and type"
       subtitle={
         macLikePlatform
           ? "Dictation and meeting notes need three macOS permissions."
@@ -149,9 +149,9 @@ export function PermissionsStep({
               ? "No microphone found. Connect one, choose it in Windows sound settings, then try again."
               : micDenied
                 ? macLikePlatform
-                  ? "Turned off in System Settings. Flip the toggle and June will notice."
-                  : "Turned off in Windows settings. Flip the toggle and June will notice."
-                : "Hears you only when you ask June to listen."
+                  ? "Turned off in System Settings. Flip the toggle and Company OS will notice."
+                  : "Turned off in Windows settings. Flip the toggle and Company OS will notice."
+                : "Hears you only when you ask Company OS to listen."
           }
           onAllow={
             showPermissionRows
@@ -185,11 +185,11 @@ export function PermissionsStep({
               title="System audio"
               detail={
                 systemAudioDenied
-                  ? "Turned off in System Settings. Flip the toggle and June will notice."
+                  ? "Turned off in System Settings. Flip the toggle and Company OS will notice."
                   : systemAudioUnsupported
                     ? "Needs macOS 14.2 or later."
                     : systemAudioUnavailable
-                      ? "Allowed. Restart June to finish turning it on."
+                      ? "Allowed. Restart Company OS to finish turning it on."
                       : systemAudioStatus === "probing"
                         ? "Waiting for macOS. Approve the prompt when it appears."
                         : "Hears your calls and meetings, only while you record."

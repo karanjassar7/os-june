@@ -6,7 +6,7 @@
 //   window.__updateCard("relaunching")    the mid-relaunch "Relaunching..." state
 //   window.__updateCard("failed")         the destructive "Update failed" status
 //   window.__updateCard("checking")       status card, busy "Checking for updates..."
-//   window.__updateCard("uptodate")       status card, "June is up to date." (auto-hides)
+//   window.__updateCard("uptodate")       status card, "Company OS is up to date." (auto-hides)
 //   window.__updateCard("downloading")    status card, busy + ticking progress bar
 //   window.__updateCard("checkfailed")    status card, destructive failed check
 //   window.__updateCard("clear")          dismiss the card
@@ -48,7 +48,7 @@ const HELP = [
   '  __updateCard("relaunching")    the "Relaunching..." in-flight state',
   '  __updateCard("failed")         the destructive failed-update status',
   '  __updateCard("checking")       status card, busy "Checking for updates..."',
-  '  __updateCard("uptodate")       status card, "June is up to date." (auto-hides after a few seconds)',
+  '  __updateCard("uptodate")       status card, "Company OS is up to date." (auto-hides after a few seconds)',
   '  __updateCard("downloading")    status card, busy + ticking progress bar',
   '  __updateCard("checkfailed")    status card, destructive failed check',
   '  __updateCard("clear")          dismiss the card',

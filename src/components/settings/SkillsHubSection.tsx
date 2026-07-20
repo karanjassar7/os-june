@@ -44,7 +44,7 @@ type SkillsHubSectionProps = {
 };
 
 /**
- * June's native Skills Hub browser (spec 06). Searches the hub, filters by
+ * Company OS's native Skills Hub browser (spec 06). Searches the hub, filters by
  * source, inspects a skill in a detail drawer, and installs it as a background
  * action with live progress, all through the typed `hermes-admin` client, the
  * shared cache (so a successful install refreshes the Installed Skills page),
@@ -151,7 +151,7 @@ export function SkillsHubView({
         Skills hub
       </h2>
       <p className="settings-group-description">
-        Find and install skills for your sessions without leaving June. Installs apply to new
+        Find and install skills for your sessions without leaving Company OS. Installs apply to new
         sessions.{" "}
         <ModeNote mode={state.mode ?? mode} profile={state.profile} show={!isUnavailable} />
       </p>
@@ -567,7 +567,7 @@ function InspectDrawer({
 
           {directUrl ? (
             <p className="skills-hub-drawer-note">
-              This installs a single SKILL.md file directly from a URL. June asks you to confirm
+              This installs a single SKILL.md file directly from a URL. Company OS asks you to confirm
               before installing it because it has not been reviewed.
             </p>
           ) : null}

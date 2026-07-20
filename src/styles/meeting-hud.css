@@ -2,9 +2,9 @@
 
 /*
  * Meeting recording HUD — a small frosted presence indicator (sibling to the
- * dictation HUD, hud.css). When June is backgrounded, minimized, or hidden
- * mid-meeting this floats as the June mark + live waveform: a calm "still
- * recording" signal. Click it to bring June back to the meeting; drag to move.
+ * dictation HUD, hud.css). When Company OS is backgrounded, minimized, or hidden
+ * mid-meeting this floats as the Company OS mark + live waveform: a calm "still
+ * recording" signal. Click it to bring Company OS back to the meeting; drag to move.
  * No controls — all recording controls live in-app, one click away.
  *
  * The window is a fixed square that fits the pill in both orientations: the
@@ -31,7 +31,7 @@
   --popover: oklch(0.195 0.0015 84.59);
   --muted-foreground: oklch(0.709 0.0015 84.59);
   --border: oklch(1 0 0 / 12%);
-  /* Accent "live recording" coloring for the June mark. Keep in sync with
+  /* Accent "live recording" coloring for the Company OS mark. Keep in sync with
    * agent-hud.css :root (--brand / --attention / --attention-bright) — each HUD
    * is a separate window and locally redefines the tokens it needs.
    * subscribeBrand() (src/lib/brand.ts) overrides --brand from the stored
@@ -91,7 +91,7 @@ body:active {
    * returns 2px to the inner space; the content is a centered flex row, so
    * the mark + waveform stay centered with no sizing dependency on the border. */
   border-radius: var(--r-lg);
-  /* The shared June overlay surface — near-opaque dark glass over the
+  /* The shared Company OS overlay surface — near-opaque dark glass over the
    * vibrancy layer, matching the dictation HUD (--hud-bg), the meeting
    * prompt, and the agent HUD. */
   background: color-mix(in oklch, var(--popover) 92%, transparent);
@@ -124,9 +124,9 @@ body:active {
   outline-offset: -3px;
 }
 
-/* June mark ----------------------------------------------------------- */
+/* Company OS mark ----------------------------------------------------------- */
 
-/* The June logo mark stands in for the old record LED, ported from the agent
+/* The Company OS logo mark stands in for the old record LED, ported from the agent
  * HUD (.agent-hud-mark in agent-hud.css). The glyph is an inline SVG used as a
  * CSS mask over a solid base color, so the shimmer gradient can paint through
  * its shape. Recording is terracotta with a continuous bright shimmer pass —
@@ -223,7 +223,7 @@ body:active {
 
 /* The mark needs the same counter-turn: a glyph laid on its side reads as
  * broken (unlike a circular dot, which was orientation-agnostic). Rotating the
- * element carries its mask with it, so the June logo stays upright in both
+ * element carries its mask with it, so the Company OS logo stays upright in both
  * orientations. The shimmer rides the ::before's own transform, untouched. */
 .mhud[data-orient="vertical"] .mhud-mark {
   transform: rotate(-90deg);

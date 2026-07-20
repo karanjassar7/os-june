@@ -1,5 +1,5 @@
 /**
- * Pure, render-free view logic for June's setup import/export surface (spec 23):
+ * Pure, render-free view logic for Company OS's setup import/export surface (spec 23):
  * the sanitized snapshot schema, the snapshot BUILDER that aggregates every
  * landed admin surface (profiles, skills, hub installs, MCP servers + filters,
  * toolset readiness) into one redacted document, the permissive snapshot PARSER
@@ -31,7 +31,7 @@
  *   normalized out), matching the admin parsers, so a hand-edited or
  *   forward-version file degrades visibly rather than crashing the import.
  *
- * Copy is sentence case, no em/en-dashes, per June conventions.
+ * Copy is sentence case, no em/en-dashes, per Company OS conventions.
  */
 
 import { asRecord, nonEmptyString } from "../hermes-control-plane/parse";
@@ -483,7 +483,7 @@ export function parseSetupSnapshot(input: unknown): SnapshotParseResult {
   if (schemaVersion > SETUP_SNAPSHOT_VERSION) {
     return {
       ok: false,
-      error: `This snapshot was written by a newer version of June (schema ${schemaVersion}). Update June to import it.`,
+      error: `This snapshot was written by a newer version of Company OS (schema ${schemaVersion}). Update Company OS to import it.`,
     };
   }
 
@@ -669,7 +669,7 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
 /**
  * Diffs a parsed snapshot against the live setup, producing the import preview's
  * added/changed/removed lines. "Removed" means the snapshot omits something the
- * live setup has; June reports it but never deletes on import (an import is
+ * live setup has; Company OS reports it but never deletes on import (an import is
  * additive and re-configuring, never destructive), so removals are advisory.
  */
 export function diffSnapshot(snapshot: SetupSnapshot, live: LiveSetup): SnapshotDiff {

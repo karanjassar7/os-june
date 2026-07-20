@@ -56,7 +56,7 @@ describe("Computer use development restart", () => {
   it("removes only staged debug helper bundles", () => {
     const worktreeRoot = mkdtempSync(path.join(tmpdir(), "june-computer-use-dev-test-"));
     temporaryDirectories.push(worktreeRoot);
-    const bundleName = "June Computer Use Driver.app";
+    const bundleName = "Company OS Computer Use Driver.app";
     const directBundle = path.join(
       worktreeRoot,
       "src-tauri",
@@ -73,7 +73,7 @@ describe("Computer use development restart", () => {
       "debug",
       "bundle",
       "macos",
-      "June Dev.app",
+      "Company OS Dev.app",
       "Contents",
       "Resources",
       "native",
@@ -104,7 +104,7 @@ describe("Computer use development restart", () => {
   it("registers the helper before resetting both grants for one worktree", () => {
     const run = vi.fn(() => ({ status: 0, stdout: "", stderr: "" }));
     const bundleIdentifier = "co.opensoftware.june.computer-use-driver.dev.w123456789abc";
-    const bundlePath = "/tmp/june-worktree/.tauri-helper/June Computer Use Driver.app";
+    const bundlePath = "/tmp/june-worktree/.tauri-helper/Company OS Computer Use Driver.app";
 
     expect(resetComputerUseDevGrants({ bundlePath, bundleIdentifier }, run)).toEqual([
       "Accessibility",

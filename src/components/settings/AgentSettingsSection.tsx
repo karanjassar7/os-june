@@ -341,7 +341,7 @@ export function AgentSettingsSection({
         <SettingsPageHeader
           id="agent-heading"
           title="Agent"
-          blurb="Configure how the June agent runs on this Mac."
+          blurb="Configure how the Company OS agent runs on this Mac."
         />
         <div className="settings-card">
           <div className="settings-rows">
@@ -364,7 +364,7 @@ export function AgentSettingsSection({
               <div className="settings-row-info">
                 <h3 className="settings-row-title">Agent sounds</h3>
                 <p className="settings-row-description">
-                  Play a sound when June finishes or needs your attention.
+                  Play a sound when Company OS finishes or needs your attention.
                 </p>
               </div>
               <div className="settings-row-control">
@@ -389,7 +389,7 @@ export function AgentSettingsSection({
                         Sandboxed sessions gain write access to those CLIs' own settings and session
                         folders. Some CLIs (Codex among them) will not even start without it; others
                         lose their login. Those folders configure software that also runs outside
-                        June's sandbox, so leave this off unless you want June operating your CLIs.
+                        Company OS's sandbox, so leave this off unless you want Company OS operating your CLIs.
                         Applies to new sessions.
                       </>
                     }
@@ -406,7 +406,7 @@ export function AgentSettingsSection({
                   </HoverTip>
                 </h3>
                 <p className="settings-row-description">
-                  Let June drive the coding CLIs you already use, like Claude Code and Codex.
+                  Let Company OS drive the coding CLIs you already use, like Claude Code and Codex.
                 </p>
               </div>
               <div className="settings-row-control">
@@ -458,7 +458,7 @@ export function AgentSettingsSection({
 /** Mirrors JUNE_CHARACTER_MAX_CHARS on the Rust side. */
 const CHARACTER_MAX_LENGTH = 4000;
 
-/** The character group: June's editable personality text, backed by
+/** The character group: Company OS's editable personality text, backed by
  * CHARACTER.md in the agent home. Only the personality is editable here;
  * identity, privacy, and tool instructions stay app-owned. The file link
  * keeps the direct-editing path discoverable. */
@@ -506,7 +506,7 @@ function CharacterGroup() {
         Character
       </h2>
       <p className="settings-group-description">
-        How June talks and behaves in agent sessions. Rewrite it freely; June's identity, privacy
+        How Company OS talks and behaves in agent sessions. Rewrite it freely; Company OS's identity, privacy
         rules, and tool instructions stay the same. Saved to CHARACTER.md, which you can also edit
         directly. Applies to new sessions.
       </p>
@@ -516,7 +516,7 @@ function CharacterGroup() {
           value={draft}
           rows={6}
           maxLength={CHARACTER_MAX_LENGTH}
-          aria-label="June's character"
+          aria-label="Company OS's character"
           disabled={status === null}
           onChange={(event) => setDraft(event.currentTarget.value)}
         />

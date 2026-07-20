@@ -8,9 +8,9 @@
  * A small always-on-top overlay pinned to the top right of the screen
  * (agent_hud.rs owns the window position and sizes the window to the
  * layout the controller requests). Collapsed it is a single quiet pill:
- * the June mark, tinted by the aggregate state, plus "2 running". Click,
+ * the Company OS mark, tinted by the aggregate state, plus "2 running". Click,
  * keyboard focus, or a session needing input expands it into a compact
- * list of sessions, each opening its context in June when clicked.
+ * list of sessions, each opening its context in Company OS when clicked.
  *
  * Forced dark regardless of system theme, like the dictation HUD: a
  * transient overlay has to read consistently against any wallpaper or
@@ -34,7 +34,7 @@
    * it when the accent changes in the main window. */
   --brand: #b5551f;
   /* The accent lifted for legibility on the dark glass — derived from --brand
-   * so the June mark + shimmer track the selected accent. */
+   * so the Company OS mark + shimmer track the selected accent. */
   --attention: color-mix(in oklch, var(--brand) 62%, white);
   /* Shimmer highlight for the attention (needs-input) mark — a brighter lift of
    * the same accent so the sweep stays in the brand family rather than reading
@@ -234,7 +234,7 @@ body {
   transform: rotate(180deg);
 }
 
-/* June mark ------------------------------------------------------------- */
+/* Company OS mark ------------------------------------------------------------- */
 
 /* The agents mark carries the aggregate state through color alone:
  * neutral at rest, a white shimmer while working, a terracotta shimmer

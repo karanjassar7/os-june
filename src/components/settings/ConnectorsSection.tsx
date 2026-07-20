@@ -46,7 +46,7 @@ const PROVIDER_NAMES = {
 } satisfies Record<ConnectorProvider, string>;
 
 /** One-line capability blurb shown while a provider is not connected: what
- * connecting it lets June do, in the provider directory row. */
+ * connecting it lets Company OS do, in the provider directory row. */
 const PROVIDER_BLURBS = {
   google: "Mail and calendar for briefings, triage, and meeting prep.",
   linear: "Projects, cycles, and issues for planning briefs and status updates.",
@@ -101,7 +101,7 @@ function featureSummary(account: ConnectorAccount): string {
   return features.length > 0 ? `Can ${features.join(", ").toLowerCase()}.` : "";
 }
 
-/** The connected row's one-liner: who is connected, then what June may do,
+/** The connected row's one-liner: who is connected, then what Company OS may do,
  * then (Linear only) how many teams are selected. */
 function accountSubtitle(account: ConnectorAccount): string {
   const parts = [accountDisplayName(account)];
@@ -121,8 +121,8 @@ function accountSubtitle(account: ConnectorAccount): string {
 function connectDescription(provider: ConnectorProvider, target: ConnectorAccount | null): string {
   const isGoogle = provider === "google";
   const lead = target
-    ? `Add to what June may do with ${accountDisplayName(target)}.`
-    : `Pick what June may do with this ${isGoogle ? "account" : "workspace"}.`;
+    ? `Add to what Company OS may do with ${accountDisplayName(target)}.`
+    : `Pick what Company OS may do with this ${isGoogle ? "account" : "workspace"}.`;
   const contentPhrase = isGoogle
     ? "selected mail or calendar content"
     : "selected project and issue content";
@@ -133,7 +133,7 @@ function connectDescription(provider: ConnectorProvider, target: ConnectorAccoun
  * The Connectors settings page: a provider directory (one row per provider,
  * always listed) with a feature-bundle picker per provider, reconnect for
  * lapsed grants, and disconnect with optional provider-side revoke. A
- * connected Linear workspace also needs a team selection before June can
+ * connected Linear workspace also needs a team selection before Company OS can
  * read or write anything in it. Local mode only: tokens live in the Mac's
  * Keychain and provider calls originate on this device.
  */
@@ -156,7 +156,7 @@ export function ConnectorsSection() {
   const [reconnectingId, setReconnectingId] = useState<string | null>(null);
   const [disconnectTarget, setDisconnectTarget] = useState<ConnectorAccount | null>(null);
   // Revoke defaults ON: disconnecting without it leaves the grant alive at
-  // the provider AND deletes June's copy of its tokens, so June can never
+  // the provider AND deletes Company OS's copy of its tokens, so Company OS can never
   // revoke it afterward - the user is left cleaning up orphaned
   // authorizations in the provider's own settings. Opting out stays
   // available for a deliberate reconnect-soon disconnect.
@@ -184,7 +184,7 @@ export function ConnectorsSection() {
   // Previously selected teams the live listing no longer returns (archived,
   // visibility lost, or beyond the truncation cap). They must stay visible
   // and count toward the save payload, or an unrelated "Manage teams" save
-  // would silently narrow the stored selection - the selection is June's
+  // would silently narrow the stored selection - the selection is Company OS's
   // authorization boundary once Linear reads land.
   const teamsAccount = teamsAccountId
     ? ((accounts ?? []).find((account) => account.accountId === teamsAccountId) ?? null)
@@ -304,7 +304,7 @@ export function ConnectorsSection() {
       const toasts = CONNECT_TOASTS[connectProvider];
       toast.success(connectTarget ? toasts.add : toasts.connect);
       // A Linear connect that comes back with no teams yet — always true on a
-      // first connect — needs one more step before June can read or write
+      // first connect — needs one more step before Company OS can read or write
       // anything in the workspace, so walk straight into team selection.
       if (connectProvider === "linear" && account.selectedTeams.length === 0) {
         openTeamsDialog(account);
@@ -469,7 +469,7 @@ export function ConnectorsSection() {
             const subtitle = account ? accountSubtitle(account) : PROVIDER_BLURBS[provider];
             const reconnecting = account !== null && reconnectingId === account.accountId;
             // Linear only: a connected workspace with no teams picked yet
-            // still needs one more step before June can read or write
+            // still needs one more step before Company OS can read or write
             // anything in it.
             const needsTeams =
               account !== null && provider === "linear" && account.selectedTeams.length === 0;
@@ -627,7 +627,7 @@ export function ConnectorsSection() {
           if (!disconnecting) setDisconnectTarget(null);
         }}
         title={`Disconnect ${disconnectTarget ? accountDisplayName(disconnectTarget) : ""}?`}
-        description="June stops using this account and removes its tokens from your Keychain. Routines that rely on it will fail until you reconnect."
+        description="Company OS stops using this account and removes its tokens from your Keychain. Routines that rely on it will fail until you reconnect."
         footer={
           <>
             <button
@@ -657,7 +657,7 @@ export function ConnectorsSection() {
             disabled={disconnecting}
             onChange={(event) => setRevoke(event.currentTarget.checked)}
           />
-          Also revoke June's access with{" "}
+          Also revoke Company OS's access with{" "}
           {disconnectTarget ? PROVIDER_NAMES[disconnectTarget.provider] : "the provider"}
         </label>
       </Dialog>
@@ -666,7 +666,7 @@ export function ConnectorsSection() {
         open={teamsAccountId !== null}
         onClose={closeTeamsDialog}
         title="Select Linear teams"
-        description="June only reads and changes Linear data in the teams you select. You can change this any time."
+        description="Company OS only reads and changes Linear data in the teams you select. You can change this any time."
         footer={
           <>
             <button

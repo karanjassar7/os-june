@@ -5,9 +5,9 @@
   "bundle": {
     "targets": ["app", "dmg"],
     "resources": {
-      "../.tauri-helper/June.app": "native/bin/June.app",
-      "../.tauri-helper/June Dictation Helper.app": "native/bin/June Dictation Helper.app",
-      "../.tauri-helper/June Computer Use Driver.app": "native/bin/June Computer Use Driver.app",
+      "../.tauri-helper/Company OS.app": "native/bin/Company OS.app",
+      "../.tauri-helper/Company OS Dictation Helper.app": "native/bin/Company OS Dictation Helper.app",
+      "../.tauri-helper/Company OS Computer Use Driver.app": "native/bin/Company OS Computer Use Driver.app",
       "../.tauri-hermes/hermes": "native/hermes",
       "resources/hermes-skills": "native/hermes-skills"
     },
@@ -17,7 +17,8 @@
       "exceptionDomain": "",
       "frameworks": [],
       "infoPlist": "Info.plist",
-      "minimumSystemVersion": "14.0"
+      "minimumSystemVersion": "14.0",
+      "signingIdentity": "-"
     }
   }
 }

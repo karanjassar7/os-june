@@ -97,7 +97,7 @@ describe("skill install review — verdict + gating", () => {
   });
 
   it("never allows a force override for a dangerous verdict", () => {
-    // The fixture marks the dangerous result overridable: true — June ignores it.
+    // The fixture marks the dangerous result overridable: true — Company OS ignores it.
     expect(dangerous.scan?.overridable).toBe(true);
     expect(allowsForceOverride(dangerous)).toBe(false);
     expect(verdictMeta("dangerous").gate).toBe("blocked");
