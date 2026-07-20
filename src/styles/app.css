@@ -22857,6 +22857,27 @@ button.memory-project:hover {
   );
 }
 
+.welcome-loading-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-4);
+  color: var(--muted-foreground);
+  font-size: var(--fs-sm);
+}
+
+.welcome-loading-card p {
+  margin: 0;
+}
+
+.welcome-loading-mark {
+  margin-bottom: var(--sp-1);
+}
+
+.welcome-loading-spinner {
+  color: var(--brand);
+}
+
 .welcome-card {
   width: min(100%, 320px);
   display: flex;
