@@ -60,7 +60,7 @@ import {
   type AgentSessionsChangedDetail,
 } from "../agent/AgentWorkspace";
 import { CategoryIcon } from "../agent/composer/CategoryIcon";
-import { JuneWordmark } from "../brand/JuneWordmark";
+import { CompanyOsWordmark } from "../brand/CompanyOsWordmark";
 import { AccountAvatar, accountDisplayName } from "../account/AccountAvatar";
 import { type ReportCategory, reportCategoryDef } from "../agent/composer/reportCategory";
 import {
@@ -1127,7 +1127,7 @@ export function Sidebar({
       {inSettings ? null : (
         <header className="sidebar-header">
           <a className="sidebar-brand" href="#" aria-label="Company OS">
-            <JuneWordmark className="sidebar-brand-mark" />
+            <CompanyOsWordmark className="sidebar-brand-mark" />
           </a>
           {recordingStatus ? (
             <SidebarRecordingIndicator

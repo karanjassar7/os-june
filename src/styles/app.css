@@ -8363,10 +8363,9 @@ input:focus-visible,
   opacity: 0.38;
 }
 
-/* Two wordmarks ship side by side; CSS picks the right one per theme. */
-/* Inline wordmark: lettering rides on currentColor (the foreground), the mark
- * squircle derives from --brand, so one element covers light/dark AND every
- * accent. Replaces the old light/dark <img> swap. */
+/* Inline Company OS wordmark: real SVG text rides on currentColor while the
+ * squircle derives from --brand, so visual and accessibility branding cannot
+ * silently diverge again. */
 .sidebar-brand-mark {
   display: block;
   /* The wordmark is brand *text*, so it rides the text-size preference like
