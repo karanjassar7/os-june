@@ -19,6 +19,8 @@ use zeroize::Zeroizing;
 
 const KEYCHAIN_SERVICE: &str = "ai.goodads.companyos.desktop";
 const KEYCHAIN_USER: &str = "external-api-token";
+const KEYCHAIN_PROBE_SERVICE: &str = "ai.goodads.companyos.desktop.availability";
+const KEYCHAIN_PROBE_USER: &str = "preflight";
 const DEFAULT_COMPANY_OS_URL: &str = "http://127.0.0.1:3000";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(300);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(120);
@@ -157,6 +159,10 @@ pub async fn company_os_status() -> Result<AccountStatus, AppError> {
 pub async fn company_os_connect(
     flow: tauri::State<'_, ConnectFlow>,
 ) -> Result<AccountStatus, AppError> {
+    // Prove the credential store can accept and remove an item before the
+    // browser can mint a reusable bearer. Otherwise a locked Keychain leaves
+    // an orphaned server token that the desktop can neither retain nor revoke.
+    ensure_keychain_writable().await?;
     let attempt = PkceAttempt::new();
     let login_url = attempt.browser_url();
 
@@ -635,6 +641,25 @@ async fn store_token(token: &str) -> Result<(), AppError> {
     .map_err(|error| AppError::new("company_os_keychain_write_failed", error.to_string()))
 }
 
+async fn ensure_keychain_writable() -> Result<(), AppError> {
+    let probe = random_b64url(STATE_RANDOM_BYTES);
+    tokio::task::spawn_blocking(move || -> Result<(), keyring::Error> {
+        let entry = keyring::Entry::new(KEYCHAIN_PROBE_SERVICE, KEYCHAIN_PROBE_USER)?;
+        entry.set_password(&probe)?;
+        entry.delete_credential()
+    })
+    .await
+    .map_err(|_| keychain_unavailable_error())?
+    .map_err(|_| keychain_unavailable_error())
+}
+
+fn keychain_unavailable_error() -> AppError {
+    AppError::new(
+        "company_os_keychain_unavailable",
+        "macOS Keychain is unavailable. Unlock your login Keychain and try again.",
+    )
+}
+
 fn validate_keychain_token(token: &str) -> Result<(), AppError> {
     if valid_token(token) {
         Ok(())
@@ -833,6 +858,29 @@ mod tests {
         let error = validate_keychain_token(&authorization_code())
             .expect_err("authorization code must never enter keychain");
         assert_eq!(error.code, "company_os_keychain_write_failed");
+    }
+
+    #[test]
+    fn locked_keychain_has_a_stable_actionable_error() {
+        let error = keychain_unavailable_error();
+        assert_eq!(error.code, "company_os_keychain_unavailable");
+        assert_eq!(
+            error.message,
+            "macOS Keychain is unavailable. Unlock your login Keychain and try again."
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    #[ignore = "live macOS Keychain qualification; run explicitly on a release test host"]
+    async fn live_keychain_preflight_uses_the_production_credential_store() {
+        let result = ensure_keychain_writable().await;
+        if std::env::var_os("COMPANY_OS_EXPECT_KEYCHAIN_UNAVAILABLE").is_some() {
+            let error = result.expect_err("the locked Keychain break-wire must fail closed");
+            assert_eq!(error.code, "company_os_keychain_unavailable");
+        } else {
+            result.expect("an unlocked Keychain must accept and remove the preflight item");
+        }
     }
 
     #[tokio::test]
