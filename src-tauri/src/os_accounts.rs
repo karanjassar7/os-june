@@ -1011,41 +1011,42 @@ pub async fn os_accounts_referral_summary() -> Result<ReferralSummary, AppError>
 /// Safe to call in dev too; the loopback flow doesn't use the callback
 /// slot, so the handler just never fires there.
 pub fn setup_deep_link(app: &tauri::App) {
-    use tauri::Manager;
     use tauri_plugin_deep_link::DeepLinkExt;
 
-    let app_handle = app.app_handle().clone();
+    let app_handle = app.handle().clone();
     app.deep_link().on_open_url(move |event| {
-        let Some(url) = event.urls().first().cloned() else {
-            return;
-        };
-        if url.scheme() != "osjune" {
-            return;
-        }
-        // Match on the parsed URL components — `starts_with` would also
-        // accept `osjune://auth/callback-extra?...` and similar, letting
-        // an unrelated webpage drain the one-shot. CSRF would still reject
-        // downstream, but tightening the gate here keeps the in-flight
-        // login intact when a stray URL fires the handler.
-        if url.host_str() != Some("auth") || url.path() != "/callback" {
-            return;
-        }
-        let url_str = url.to_string();
-        let Some(flow) = app_handle.try_state::<LoginFlow>() else {
-            return;
-        };
-        // Clone the sender instead of draining it. A stray webpage can open a
-        // custom-scheme callback with the wrong OAuth state; the login flow
-        // ignores that URL and keeps waiting for the real provider callback.
-        let tx = flow
-            .callback
-            .lock()
-            .ok()
-            .and_then(|slot| slot.as_ref().cloned());
-        if let Some(tx) = tx {
-            let _ = tx.send(url_str);
+        for url in event.urls() {
+            dispatch_deep_link(&app_handle, &url);
         }
     });
+}
+
+/// Forward the legacy OS Accounts callback from either the deep-link plugin
+/// or the packaged-app single-instance argv handoff.
+pub fn dispatch_deep_link(app: &tauri::AppHandle, url: &reqwest::Url) -> bool {
+    use tauri::Manager;
+
+    if !is_auth_callback(url) {
+        return false;
+    }
+    let Some(flow) = app.try_state::<LoginFlow>() else {
+        return false;
+    };
+    // Clone the sender instead of draining it. A stray webpage can open a
+    // custom-scheme callback with the wrong OAuth state; the login flow
+    // ignores that URL and keeps waiting for the real provider callback.
+    let tx = flow
+        .callback
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().cloned());
+    tx.is_some_and(|tx| tx.send(url.to_string()).is_ok())
+}
+
+fn is_auth_callback(url: &reqwest::Url) -> bool {
+    // Parsed component matching avoids accepting callback-extra or a similar
+    // lookalike that could drain the in-flight one-shot.
+    url.scheme() == "osjune" && url.host_str() == Some("auth") && url.path() == "/callback"
 }
 
 /// Dispatch to the loopback (dev) or deep-link (release) variant. Opens

@@ -253,29 +253,41 @@ pub async fn transcribe_audio(
 }
 
 pub fn setup_deep_link(app: &tauri::App) {
-    use tauri::Manager;
     use tauri_plugin_deep_link::DeepLinkExt;
 
-    let app_handle = app.app_handle().clone();
+    let app_handle = app.handle().clone();
     app.deep_link().on_open_url(move |event| {
         for url in event.urls() {
-            if url.scheme() != "companyos" || url.host_str() != Some("connect") || url.path() != ""
-            {
-                continue;
-            }
-            let Some(flow) = app_handle.try_state::<ConnectFlow>() else {
-                return;
-            };
-            let sender = flow
-                .callback
-                .lock()
-                .ok()
-                .and_then(|slot| slot.as_ref().cloned());
-            if let Some(sender) = sender {
-                let _ = sender.send(url.to_string());
-            }
+            dispatch_deep_link(&app_handle, &url);
         }
     });
+}
+
+/// Forward a parsed Company OS callback to the in-flight PKCE exchange.
+///
+/// This is also called explicitly from the single-instance callback. Some
+/// packaged macOS launches deliver the URL only in the second process argv;
+/// relying exclusively on the deep-link plugin's forwarded event leaves the
+/// authorization minted but permanently unredeemed in that case.
+pub fn dispatch_deep_link(app: &tauri::AppHandle, url: &reqwest::Url) -> bool {
+    use tauri::Manager;
+
+    if !is_connect_callback(url) {
+        return false;
+    }
+    let Some(flow) = app.try_state::<ConnectFlow>() else {
+        return false;
+    };
+    let sender = flow
+        .callback
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().cloned());
+    sender.is_some_and(|sender| sender.send(url.to_string()).is_ok())
+}
+
+fn is_connect_callback(url: &reqwest::Url) -> bool {
+    url.scheme() == "companyos" && url.host_str() == Some("connect") && url.path().is_empty()
 }
 
 async fn await_authorization_code(

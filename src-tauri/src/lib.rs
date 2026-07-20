@@ -102,8 +102,9 @@ pub fn run() {
     #[cfg(desktop)]
     {
         if should_register_single_instance_plugin() {
-            builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
                 use tauri::Manager;
+                dispatch_single_instance_deep_links(app, &argv);
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.show();
                     let _ = window.unminimize();
@@ -455,9 +456,28 @@ fn single_instance_enabled_for_build(debug_assertions: bool, force_dev: bool) ->
     !debug_assertions || force_dev
 }
 
+#[cfg(desktop)]
+fn dispatch_single_instance_deep_links(app: &tauri::AppHandle, argv: &[String]) {
+    for url in single_instance_deep_link_urls(argv) {
+        let _ = os_accounts::dispatch_deep_link(app, &url);
+        let _ = company_os::dispatch_deep_link(app, &url);
+    }
+}
+
+#[cfg(desktop)]
+fn single_instance_deep_link_urls(argv: &[String]) -> Vec<reqwest::Url> {
+    argv.iter()
+        .filter_map(|argument| reqwest::Url::parse(argument).ok())
+        .filter(|url| matches!(url.scheme(), "companyos" | "osjune"))
+        .collect()
+}
+
 #[cfg(all(test, desktop))]
 mod tests {
-    use super::{should_emit_close_tab_event, single_instance_enabled_for_build};
+    use super::{
+        should_emit_close_tab_event, single_instance_deep_link_urls,
+        single_instance_enabled_for_build,
+    };
 
     #[test]
     fn single_instance_is_disabled_for_dev_builds_by_default() {
@@ -472,6 +492,21 @@ mod tests {
     #[test]
     fn single_instance_remains_enabled_for_release_builds() {
         assert!(single_instance_enabled_for_build(false, false));
+    }
+
+    #[test]
+    fn single_instance_callback_extracts_supported_deep_links_from_argv() {
+        let argv = vec![
+            "/Applications/Company OS.app/Contents/MacOS/os-june".to_string(),
+            "companyos://connect?state=expected#code=coauth_test".to_string(),
+            "osjune://auth/callback?code=test&state=expected".to_string(),
+            "https://attacker.example/callback".to_string(),
+            "not a url".to_string(),
+        ];
+        let urls = single_instance_deep_link_urls(&argv);
+        assert_eq!(urls.len(), 2);
+        assert_eq!(urls[0].scheme(), "companyos");
+        assert_eq!(urls[1].scheme(), "osjune");
     }
 
     #[test]
