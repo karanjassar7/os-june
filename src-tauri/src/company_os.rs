@@ -22,6 +22,8 @@ const KEYCHAIN_USER: &str = "external-api-token";
 const DEFAULT_COMPANY_OS_URL: &str = "http://127.0.0.1:3000";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(300);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(120);
+const REDEEM_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(20);
+const REDEEM_RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(250), Duration::from_secs(1)];
 const AUTHORIZATION_CODE_PREFIX: &str = "coauth_";
 const TOKEN_PREFIX: &str = "coext_";
 const STATE_RANDOM_BYTES: usize = 24;
@@ -367,20 +369,51 @@ async fn redeem_authorization_code_at(
     code: &str,
     verifier: &str,
 ) -> Result<String, AppError> {
-    let response = client
-        .post(format!(
-            "{}/api/ext/v1/connections/desktop/redeem",
-            base_url.trim_end_matches('/')
-        ))
-        .json(&RedeemRequest {
-            authorization_code: code,
-            code_verifier: verifier,
-        })
-        .send()
+    redeem_authorization_code_at_with_delays(client, base_url, code, verifier, &REDEEM_RETRY_DELAYS)
         .await
-        .map_err(|error| AppError::new("company_os_unavailable", error.to_string()))?;
-    let data: RedeemData = parse_response(response).await?;
-    validate_redeem_data(data)
+}
+
+async fn redeem_authorization_code_at_with_delays(
+    client: &reqwest::Client,
+    base_url: &str,
+    code: &str,
+    verifier: &str,
+    retry_delays: &[Duration],
+) -> Result<String, AppError> {
+    let endpoint = format!(
+        "{}/api/ext/v1/connections/desktop/redeem",
+        base_url.trim_end_matches('/')
+    );
+    for attempt in 0..=retry_delays.len() {
+        let response = client
+            .post(&endpoint)
+            .timeout(REDEEM_ATTEMPT_TIMEOUT)
+            .json(&RedeemRequest {
+                authorization_code: code,
+                code_verifier: verifier,
+            })
+            .send()
+            .await;
+        match response {
+            Ok(response)
+                if response.status() == reqwest::StatusCode::SERVICE_UNAVAILABLE
+                    && attempt < retry_delays.len() =>
+            {
+                tokio::time::sleep(retry_delays[attempt]).await;
+            }
+            Ok(response) => {
+                let data: RedeemData = parse_response(response).await?;
+                return validate_redeem_data(data);
+            }
+            Err(_) if attempt < retry_delays.len() => {
+                tokio::time::sleep(retry_delays[attempt]).await;
+            }
+            Err(error) => {
+                return Err(AppError::new("company_os_unavailable", error.to_string()));
+            }
+        }
+    }
+    unreachable!("the bounded redemption loop always returns on its final attempt")
 }
 
 fn validate_redeem_data(data: RedeemData) -> Result<String, AppError> {
@@ -619,6 +652,32 @@ mod tests {
         format!("{AUTHORIZATION_CODE_PREFIX}{}", "B".repeat(43))
     }
 
+    fn redeem_success_body() -> String {
+        format!(
+            r#"{{"data":{{"token":"{}","tokenPrefix":"{}","expiresAt":"2026-07-19T23:59:59Z","scopes":["ext.voice"]}}}}"#,
+            token(),
+            token().chars().take(14).collect::<String>()
+        )
+    }
+
+    async fn read_http_request(stream: &mut tokio::net::TcpStream) -> String {
+        let mut request = vec![0_u8; 8192];
+        let count = stream.read(&mut request).await.expect("read request");
+        String::from_utf8_lossy(&request[..count]).into_owned()
+    }
+
+    async fn write_json_response(stream: &mut tokio::net::TcpStream, status: &str, body: &str) {
+        let response = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        stream
+            .write_all(response.as_bytes())
+            .await
+            .expect("write response");
+    }
+
     #[test]
     fn pkce_attempt_uses_32_char_state_and_s256() {
         let attempt = PkceAttempt::new();
@@ -759,6 +818,140 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[tokio::test]
+    async fn redemption_retries_503_with_the_identical_payload() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("fixture bind");
+        let address = listener.local_addr().expect("fixture address");
+        let fixture = tokio::spawn(async move {
+            let mut requests = Vec::new();
+            for attempt in 0..2 {
+                let (mut stream, _) = listener.accept().await.expect("redeem request");
+                requests.push(read_http_request(&mut stream).await);
+                if attempt == 0 {
+                    write_json_response(
+                        &mut stream,
+                        "503 Service Unavailable",
+                        r#"{"error":{"code":"internal","message":"Temporarily unavailable."}}"#,
+                    )
+                    .await;
+                } else {
+                    write_json_response(&mut stream, "200 OK", &redeem_success_body()).await;
+                }
+            }
+            requests
+        });
+
+        let verifier = "C".repeat(43);
+        let redeemed = redeem_authorization_code_at_with_delays(
+            &reqwest::Client::new(),
+            &format!("http://{address}"),
+            &authorization_code(),
+            &verifier,
+            &[Duration::ZERO],
+        )
+        .await
+        .expect("503 recovery should return the bearer");
+        assert_eq!(redeemed, token());
+
+        let requests = fixture.await.expect("fixture result");
+        assert_eq!(requests.len(), 2);
+        let bodies = requests
+            .iter()
+            .map(|request| request.split("\r\n\r\n").nth(1).expect("request body"))
+            .collect::<Vec<_>>();
+        assert_eq!(bodies[0], bodies[1], "retry payload must be byte-identical");
+        assert!(bodies[0].contains(&format!(
+            r#""authorizationCode":"{}""#,
+            authorization_code()
+        )));
+        assert!(bodies[0].contains(&format!(r#""codeVerifier":"{verifier}""#)));
+    }
+
+    #[tokio::test]
+    async fn redemption_retries_transport_loss_with_the_identical_payload() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("fixture bind");
+        let address = listener.local_addr().expect("fixture address");
+        let fixture = tokio::spawn(async move {
+            let (mut lost_stream, _) = listener.accept().await.expect("lost request");
+            let first = read_http_request(&mut lost_stream).await;
+            drop(lost_stream);
+
+            let (mut recovery_stream, _) = listener.accept().await.expect("recovery request");
+            let second = read_http_request(&mut recovery_stream).await;
+            write_json_response(&mut recovery_stream, "200 OK", &redeem_success_body()).await;
+            vec![first, second]
+        });
+
+        let verifier = "C".repeat(43);
+        let redeemed = redeem_authorization_code_at_with_delays(
+            &reqwest::Client::new(),
+            &format!("http://{address}"),
+            &authorization_code(),
+            &verifier,
+            &[Duration::ZERO],
+        )
+        .await
+        .expect("transport recovery should return the bearer");
+        assert_eq!(redeemed, token());
+
+        let requests = fixture.await.expect("fixture result");
+        let bodies = requests
+            .iter()
+            .map(|request| request.split("\r\n\r\n").nth(1).expect("request body"))
+            .collect::<Vec<_>>();
+        assert_eq!(bodies[0], bodies[1], "retry payload must be byte-identical");
+    }
+
+    #[tokio::test]
+    async fn redemption_does_not_retry_terminal_403_or_422() {
+        for (status, error_code, expected_code) in [
+            ("403 Forbidden", "forbidden", "company_os_forbidden"),
+            (
+                "422 Unprocessable Entity",
+                "unprocessable",
+                "company_os_unprocessable",
+            ),
+        ] {
+            let listener = TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("fixture bind");
+            let address = listener.local_addr().expect("fixture address");
+            let status = status.to_string();
+            let error_code = error_code.to_string();
+            let fixture = tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.expect("one request");
+                let request = read_http_request(&mut stream).await;
+                let body = format!(
+                    r#"{{"error":{{"code":"{error_code}","message":"Terminal redemption error."}}}}"#
+                );
+                write_json_response(&mut stream, &status, &body).await;
+                request
+            });
+
+            let error = redeem_authorization_code_at_with_delays(
+                &reqwest::Client::new(),
+                &format!("http://{address}"),
+                &authorization_code(),
+                &"C".repeat(43),
+                &[Duration::ZERO, Duration::ZERO],
+            )
+            .await
+            .expect_err("terminal response must not be retried");
+            assert_eq!(error.code, expected_code);
+            let request = fixture.await.expect("fixture result");
+            assert_eq!(
+                request
+                    .matches("POST /api/ext/v1/connections/desktop/redeem ")
+                    .count(),
+                1
+            );
+        }
     }
 
     #[test]
