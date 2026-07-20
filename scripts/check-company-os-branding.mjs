@@ -28,6 +28,7 @@ const scannedExtensions = new Set([
 const sourceRoots = ["src", "src-tauri", "scripts", "june-api/crates"];
 const ignoredSegments = ["/node_modules/", "/target/", "/dist/", "/vendor/", "/.git/"];
 const legacyAnnotation = "BRANDING_LEGACY_COMPAT";
+const testFixtureAnnotation = "BRANDING_TEST_FIXTURE";
 const brandingGatePath = "scripts/check-company-os-branding.mjs";
 const visibleJune = /(^|[^A-Za-z0-9_-])June(?=$|[^A-Za-z0-9_-])/;
 const anyJune = /june/i;
@@ -55,10 +56,18 @@ function sourceFailures() {
       const explicitlyLegacy = lines
         .slice(Math.max(0, index - 3), index + 1)
         .some((candidate) => candidate.includes(legacyAnnotation));
+      const explicitlyTestFixture = lines
+        .slice(Math.max(0, index - 3), index + 1)
+        .some((candidate) => candidate.includes(testFixtureAnnotation));
       // This file contains the intentionally forbidden break-wire fixture and
       // diagnostic copy. It proves the matcher rejects that copy below; it is
       // not a product source or packaged resource.
-      if (path !== brandingGatePath && visibleJune.test(line) && !explicitlyLegacy) {
+      if (
+        path !== brandingGatePath &&
+        visibleJune.test(line) &&
+        !explicitlyLegacy &&
+        !explicitlyTestFixture
+      ) {
         failures.push(`${path}:${index + 1}: ${line.trim()}`);
       }
     });

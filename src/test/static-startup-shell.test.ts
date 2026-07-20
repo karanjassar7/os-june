@@ -9,6 +9,7 @@ describe("static startup shell", () => {
 
     expect(startupShell).toContain('aria-label="Starting Company OS"');
     expect(startupShell).toContain("Starting Company OS…");
+    // BRANDING_TEST_FIXTURE: negative assertion must contain the forbidden legacy name.
     expect(startupShell).not.toMatch(/June/i);
   });
 });
