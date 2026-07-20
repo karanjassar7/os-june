@@ -8,6 +8,7 @@ const root = resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
 const bundleArg = args.indexOf("--bundle");
 const bundlePath = bundleArg >= 0 ? resolve(args[bundleArg + 1] ?? "") : null;
+const frontendDistPath = resolve(root, "dist");
 const breakWire = args.includes("--break-wire");
 
 const scannedExtensions = new Set([
@@ -93,6 +94,22 @@ const bundleLegacyAllowlist = [
   /\[\/?June project context\]/,
 ];
 
+function stripBundleLegacyIdentifiers(line) {
+  let residual = line;
+  for (const allowed of bundleLegacyAllowlist) {
+    let previous;
+    do {
+      previous = residual;
+      residual = residual.replace(allowed, "");
+    } while (residual !== previous);
+  }
+  return residual;
+}
+
+function hasUnallowlistedVisibleJune(line) {
+  return visibleJune.test(stripBundleLegacyIdentifiers(line));
+}
+
 function bundleFailures(path) {
   const failures = [];
   let caseInsensitiveMatches = 0;
@@ -109,10 +126,7 @@ function bundleFailures(path) {
     for (const [index, line] of text.split(/\r?\n/).entries()) {
       if (!anyJune.test(line)) continue;
       caseInsensitiveMatches += 1;
-      if (
-        visibleJune.test(line) &&
-        !bundleLegacyAllowlist.some((allowed) => allowed.test(line))
-      ) {
+      if (hasUnallowlistedVisibleJune(line)) {
         failures.push(`${relative(root, file)}:${index + 1}: ${line.trim()}`);
       }
     }
@@ -125,7 +139,16 @@ function assertBreakWire() {
   if (!visibleJune.test(fixture)) {
     throw new Error("branding break-wire did not detect the injected user-visible June string");
   }
+  const mixedBundleFixture = `os-june ${fixture} co.opensoftware.june`;
+  if (!hasUnallowlistedVisibleJune(mixedBundleFixture)) {
+    throw new Error(
+      "branding break-wire allowed visible June copy because its minified line also contained legacy identifiers",
+    );
+  }
   console.log("branding break-wire: PASS (injected user-visible June copy was rejected)");
+  console.log(
+    "branding mixed-line break-wire: PASS (legacy identifiers cannot mask visible June copy)",
+  );
 }
 
 if (breakWire) assertBreakWire();
@@ -143,6 +166,23 @@ if (source.failures.length) {
 }
 
 if (bundlePath) {
+  if (!existsSync(frontendDistPath)) {
+    console.error(`branding frontend scan: FAIL (frontend dist not found: ${frontendDistPath})`);
+    process.exitCode = 1;
+  } else {
+    const frontend = bundleFailures(frontendDistPath);
+    console.log(
+      `branding frontend scan: ${frontend.caseInsensitiveMatches} case-insensitive internal/provenance matches inspected`,
+    );
+    if (frontend.failures.length) {
+      console.error("branding frontend scan: FAIL");
+      console.error(frontend.failures.join("\n"));
+      process.exitCode = 1;
+    } else {
+      console.log("branding frontend scan: PASS (zero unallowlisted user-visible June strings)");
+    }
+  }
+
   if (!existsSync(bundlePath)) {
     console.error(`branding bundle scan: FAIL (bundle not found: ${bundlePath})`);
     process.exitCode = 1;
