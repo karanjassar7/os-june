@@ -24,6 +24,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(300);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(120);
 const REDEEM_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(20);
 const REDEEM_RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(250), Duration::from_secs(1)];
+const REDEEM_RATE_LIMIT_DELAY: Duration = Duration::from_secs(60);
 const AUTHORIZATION_CODE_PREFIX: &str = "coauth_";
 const TOKEN_PREFIX: &str = "coext_";
 const STATE_RANDOM_BYTES: usize = 24;
@@ -380,10 +381,30 @@ async fn redeem_authorization_code_at_with_delays(
     verifier: &str,
     retry_delays: &[Duration],
 ) -> Result<String, AppError> {
+    redeem_authorization_code_at_with_retry_policy(
+        client,
+        base_url,
+        code,
+        verifier,
+        retry_delays,
+        REDEEM_RATE_LIMIT_DELAY,
+    )
+    .await
+}
+
+async fn redeem_authorization_code_at_with_retry_policy(
+    client: &reqwest::Client,
+    base_url: &str,
+    code: &str,
+    verifier: &str,
+    retry_delays: &[Duration],
+    rate_limit_fallback: Duration,
+) -> Result<String, AppError> {
     let endpoint = format!(
         "{}/api/ext/v1/connections/desktop/redeem",
         base_url.trim_end_matches('/')
     );
+    let mut rate_limit_retried = false;
     for attempt in 0..=retry_delays.len() {
         let response = client
             .post(&endpoint)
@@ -395,6 +416,15 @@ async fn redeem_authorization_code_at_with_delays(
             .send()
             .await;
         match response {
+            Ok(response)
+                if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
+                    && attempt < retry_delays.len()
+                    && !rate_limit_retried =>
+            {
+                rate_limit_retried = true;
+                let delay = retry_after_delay(response.headers(), rate_limit_fallback);
+                tokio::time::sleep(delay).await;
+            }
             Ok(response)
                 if response.status() == reqwest::StatusCode::SERVICE_UNAVAILABLE
                     && attempt < retry_delays.len() =>
@@ -414,6 +444,19 @@ async fn redeem_authorization_code_at_with_delays(
         }
     }
     unreachable!("the bounded redemption loop always returns on its final attempt")
+}
+
+fn retry_after_delay(headers: &reqwest::header::HeaderMap, fallback: Duration) -> Duration {
+    headers
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .map(Duration::from_secs)
+        // The authorization code has a three-minute lifetime. A server must
+        // not suspend this recovery attempt beyond the accepted 60-second
+        // capacity window.
+        .map(|delay| delay.min(REDEEM_RATE_LIMIT_DELAY))
+        .unwrap_or(fallback)
 }
 
 fn validate_redeem_data(data: RedeemData) -> Result<String, AppError> {
@@ -667,8 +710,17 @@ mod tests {
     }
 
     async fn write_json_response(stream: &mut tokio::net::TcpStream, status: &str, body: &str) {
+        write_json_response_with_headers(stream, status, body, "").await;
+    }
+
+    async fn write_json_response_with_headers(
+        stream: &mut tokio::net::TcpStream,
+        status: &str,
+        body: &str,
+        headers: &str,
+    ) {
         let response = format!(
-            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{headers}Connection: close\r\n\r\n{}",
             body.len(),
             body
         );
@@ -869,6 +921,105 @@ mod tests {
             authorization_code()
         )));
         assert!(bodies[0].contains(&format!(r#""codeVerifier":"{verifier}""#)));
+    }
+
+    #[test]
+    fn retry_after_honors_the_accepted_sixty_second_capacity_window() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(reqwest::header::RETRY_AFTER, "60".parse().unwrap());
+        assert_eq!(
+            retry_after_delay(&headers, Duration::from_secs(1)),
+            Duration::from_secs(60)
+        );
+    }
+
+    #[tokio::test]
+    async fn redemption_retries_429_with_the_identical_payload() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("fixture bind");
+        let address = listener.local_addr().expect("fixture address");
+        let fixture = tokio::spawn(async move {
+            let mut requests = Vec::new();
+            for attempt in 0..2 {
+                let (mut stream, _) = listener.accept().await.expect("redeem request");
+                requests.push(read_http_request(&mut stream).await);
+                if attempt == 0 {
+                    write_json_response_with_headers(
+                        &mut stream,
+                        "429 Too Many Requests",
+                        r#"{"error":{"code":"internal","message":"Capacity is temporarily exhausted."}}"#,
+                        "Retry-After: 0\r\n",
+                    )
+                    .await;
+                } else {
+                    write_json_response(&mut stream, "200 OK", &redeem_success_body()).await;
+                }
+            }
+            requests
+        });
+
+        let verifier = "C".repeat(43);
+        let redeemed = redeem_authorization_code_at_with_retry_policy(
+            &reqwest::Client::new(),
+            &format!("http://{address}"),
+            &authorization_code(),
+            &verifier,
+            &[Duration::ZERO],
+            Duration::ZERO,
+        )
+        .await
+        .expect("429 recovery should return the bearer");
+        assert_eq!(redeemed, token());
+
+        let requests = fixture.await.expect("fixture result");
+        let bodies = requests
+            .iter()
+            .map(|request| request.split("\r\n\r\n").nth(1).expect("request body"))
+            .collect::<Vec<_>>();
+        assert_eq!(bodies.len(), 2);
+        assert_eq!(bodies[0], bodies[1], "retry payload must be byte-identical");
+        assert!(bodies[0].contains(&format!(
+            r#""authorizationCode":"{}""#,
+            authorization_code()
+        )));
+        assert!(bodies[0].contains(&format!(r#""codeVerifier":"{verifier}""#)));
+    }
+
+    #[tokio::test]
+    async fn redemption_retries_429_only_once_within_the_code_lifetime() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("fixture bind");
+        let address = listener.local_addr().expect("fixture address");
+        let fixture = tokio::spawn(async move {
+            let mut requests = Vec::new();
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().await.expect("redeem request");
+                requests.push(read_http_request(&mut stream).await);
+                write_json_response_with_headers(
+                    &mut stream,
+                    "429 Too Many Requests",
+                    r#"{"error":{"code":"internal","message":"Capacity is temporarily exhausted."}}"#,
+                    "Retry-After: 0\r\n",
+                )
+                .await;
+            }
+            requests
+        });
+
+        let error = redeem_authorization_code_at_with_retry_policy(
+            &reqwest::Client::new(),
+            &format!("http://{address}"),
+            &authorization_code(),
+            &"C".repeat(43),
+            &[Duration::ZERO, Duration::ZERO],
+            Duration::ZERO,
+        )
+        .await
+        .expect_err("a repeated 429 must restart authorization instead of waiting again");
+        assert_eq!(error.code, "company_os_internal");
+        assert_eq!(fixture.await.expect("fixture result").len(), 2);
     }
 
     #[tokio::test]
