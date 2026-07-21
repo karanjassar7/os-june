@@ -241,10 +241,24 @@ function hermesCandidatePaths(): string[] {
   const venvBin = (root: string) =>
     windows ? join(root, "Scripts", "hermes.exe") : join(root, "bin", "hermes");
   const candidates: string[] = [];
-  // Managed runtime under the worktree-local app data is not knowable here, so
-  // probe common developer-local install locations for this standalone smoke.
   const home = homedir();
   if (home) {
+    const managedDataRoot =
+      process.platform === "darwin"
+        ? join(home, "Library", "Application Support")
+        : windows
+          ? process.env.APPDATA?.trim()
+          : process.env.XDG_DATA_HOME?.trim() || join(home, ".local", "share");
+    if (managedDataRoot) {
+      candidates.push(
+        venvBin(
+          join(managedDataRoot, "ai.goodads.companyos", "hermes-runtime", "hermes-agent", "venv"),
+        ),
+      );
+    }
+
+    // The generic user install is useful for upstream compatibility work, but
+    // release proof must prefer the Company OS-managed patched runtime above.
     candidates.push(venvBin(join(home, ".hermes", "hermes-agent", "venv")));
     candidates.push(
       windows ? join(home, ".local", "bin", "hermes.exe") : join(home, ".local", "bin", "hermes"),

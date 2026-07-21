@@ -3,6 +3,7 @@ pub mod app_paths;
 pub mod audio;
 pub mod commands;
 pub mod company_os;
+pub mod company_os_conversation;
 pub mod computer_use;
 mod computer_use_permission_drag;
 pub mod connectors;
@@ -325,6 +326,16 @@ pub fn run() {
             company_os::company_os_connect,
             company_os::company_os_cancel_connect,
             company_os::company_os_disconnect,
+            company_os::company_os_connection_metadata,
+            company_os_conversation::company_os_copilot_register_device,
+            company_os_conversation::company_os_copilot_list_sessions,
+            company_os_conversation::company_os_copilot_create_session,
+            company_os_conversation::company_os_copilot_list_messages,
+            company_os_conversation::company_os_copilot_submit_turn,
+            company_os_conversation::company_os_copilot_resume_submissions,
+            company_os_conversation::company_os_copilot_get_turn,
+            company_os_conversation::company_os_copilot_pending_turns,
+            company_os_conversation::company_os_copilot_execute_turn,
             connectors::commands::connectors_list,
             connectors::commands::connectors_connect,
             connectors::commands::connectors_cancel_connect,
@@ -361,6 +372,7 @@ pub fn run() {
         .manage(computer_use::ComputerUseState::default())
         .manage(os_accounts::LoginFlow::default())
         .manage(company_os::ConnectFlow::default())
+        .manage(company_os_conversation::ConversationOutboxState::default())
         .manage(connectors::ConnectFlow::default())
         .setup(|app| {
             setup_app_menu(app)?;

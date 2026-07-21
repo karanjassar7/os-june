@@ -894,6 +894,6 @@ fn configure_swift_command(
     command
         .arg("-target")
         .arg(format!("{swift_arch}-apple-macosx{macos_version}"));
-    std::fs::create_dir_all(&module_cache).expect("swift module cache dir should be created");
+    std::fs::create_dir_all(module_cache).expect("swift module cache dir should be created");
     command.arg("-module-cache-path").arg(module_cache);
 }

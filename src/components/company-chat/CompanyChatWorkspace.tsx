@@ -1,0 +1,377 @@
+import { IconArrowUp } from "central-icons/IconArrowUp";
+import { IconBubble3 } from "central-icons/IconBubble3";
+import { IconPlusMedium } from "central-icons/IconPlusMedium";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { messageFromError } from "../../lib/errors";
+import {
+  companyOsCopilotCreateSession,
+  companyOsCopilotExecuteTurn,
+  companyOsCopilotListMessages,
+  companyOsCopilotListSessions,
+  companyOsCopilotPendingTurns,
+  companyOsCopilotRegisterDevice,
+  companyOsCopilotResumeSubmissions,
+  companyOsCopilotSubmitTurn,
+  type CompanyOsCopilotMessage,
+  type CompanyOsCopilotSession,
+  type CompanyOsPendingLocalTurn,
+} from "../../lib/tauri";
+import "./company-chat.css";
+
+const SELECTED_SESSION_KEY = "company-os:selected-company-chat-session";
+const REFRESH_INTERVAL_MS = 5_000;
+const MAX_MESSAGE_BYTES = 16_000;
+
+export type CompanyChatClient = {
+  registerDevice: () => Promise<unknown>;
+  listSessions: () => Promise<{ data: CompanyOsCopilotSession[] }>;
+  createSession: (title?: string) => Promise<CompanyOsCopilotSession>;
+  listMessages: (sessionId: string) => Promise<CompanyOsCopilotMessage[]>;
+  submitTurn: typeof companyOsCopilotSubmitTurn;
+  resumeSubmissions: () => ReturnType<typeof companyOsCopilotResumeSubmissions>;
+  executeTurn: typeof companyOsCopilotExecuteTurn;
+  pendingTurns: () => Promise<CompanyOsPendingLocalTurn[]>;
+};
+
+const defaultClient: CompanyChatClient = {
+  registerDevice: companyOsCopilotRegisterDevice,
+  listSessions: () => companyOsCopilotListSessions(100),
+  createSession: companyOsCopilotCreateSession,
+  listMessages: companyOsCopilotListMessages,
+  submitTurn: companyOsCopilotSubmitTurn,
+  resumeSubmissions: companyOsCopilotResumeSubmissions,
+  executeTurn: companyOsCopilotExecuteTurn,
+  pendingTurns: companyOsCopilotPendingTurns,
+};
+
+type CompanyChatWorkspaceProps = {
+  client?: CompanyChatClient;
+};
+
+function titleForSession(session: CompanyOsCopilotSession) {
+  return session.title?.trim() || session.summary?.trim() || "New conversation";
+}
+
+function titleForMessage(text: string) {
+  const singleLine = text.replace(/\s+/g, " ").trim();
+  return singleLine.length > 64 ? `${singleLine.slice(0, 61)}...` : singleLine;
+}
+
+function sessionTime(session: CompanyOsCopilotSession) {
+  const value = session.lastMessageAt || session.updatedAt || session.createdAt;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
+export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWorkspaceProps) {
+  const [sessions, setSessions] = useState<CompanyOsCopilotSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string>();
+  const [messages, setMessages] = useState<CompanyOsCopilotMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [initializing, setInitializing] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string>();
+  const activeSessionRef = useRef(activeSessionId);
+  const messageRequestRef = useRef(0);
+  const transcriptEndRef = useRef<HTMLDivElement>(null);
+  activeSessionRef.current = activeSessionId;
+
+  const loadMessages = useCallback(
+    async (sessionId: string) => {
+      const request = ++messageRequestRef.current;
+      const next = await client.listMessages(sessionId);
+      if (request === messageRequestRef.current && activeSessionRef.current === sessionId) {
+        setMessages(
+          next.filter(
+            (message) =>
+              message.status !== "deleted" &&
+              (message.role === "user" || message.role === "assistant"),
+          ),
+        );
+      }
+    },
+    [client],
+  );
+
+  const loadSessions = useCallback(async () => {
+    const response = await client.listSessions();
+    setSessions(response.data);
+    const current = activeSessionRef.current;
+    const retained = current && response.data.some((session) => session.id === current);
+    if (retained) return current;
+    const remembered = localStorage.getItem(SELECTED_SESSION_KEY) || undefined;
+    const selected =
+      response.data.find((session) => session.id === remembered)?.id || response.data[0]?.id;
+    setActiveSessionId(selected);
+    activeSessionRef.current = selected;
+    if (selected) localStorage.setItem(SELECTED_SESSION_KEY, selected);
+    return selected;
+  }, [client]);
+
+  const refresh = useCallback(async () => {
+    const selected = await loadSessions();
+    if (selected) await loadMessages(selected);
+  }, [loadMessages, loadSessions]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        await client.registerDevice();
+        let recoveryError: string | undefined;
+        try {
+          await client.resumeSubmissions();
+        } catch (cause) {
+          recoveryError = messageFromError(cause);
+        }
+        const pending = await client.pendingTurns();
+        for (const entry of pending) {
+          try {
+            await client.executeTurn(entry.sessionId, entry.turnId);
+          } catch (cause) {
+            recoveryError ||= messageFromError(cause);
+          }
+        }
+        if (!cancelled) {
+          await refresh();
+          setError(recoveryError);
+        }
+      } catch (cause) {
+        if (!cancelled) setError(messageFromError(cause));
+      } finally {
+        if (!cancelled) setInitializing(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [client, refresh]);
+
+  useEffect(() => {
+    const refreshVisibleConversation = () => {
+      if (document.visibilityState === "hidden" || sending) return;
+      void refresh().catch((cause) => setError(messageFromError(cause)));
+    };
+    const timer = window.setInterval(refreshVisibleConversation, REFRESH_INTERVAL_MS);
+    window.addEventListener("focus", refreshVisibleConversation);
+    document.addEventListener("visibilitychange", refreshVisibleConversation);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshVisibleConversation);
+      document.removeEventListener("visibilitychange", refreshVisibleConversation);
+    };
+  }, [refresh, sending]);
+
+  useEffect(() => {
+    transcriptEndRef.current?.scrollIntoView({ block: "end" });
+  }, [messages, sending]);
+
+  const selectSession = useCallback(
+    async (sessionId: string) => {
+      setActiveSessionId(sessionId);
+      activeSessionRef.current = sessionId;
+      localStorage.setItem(SELECTED_SESSION_KEY, sessionId);
+      setMessages([]);
+      setError(undefined);
+      try {
+        await loadMessages(sessionId);
+      } catch (cause) {
+        setError(messageFromError(cause));
+      }
+    },
+    [loadMessages],
+  );
+
+  const createConversation = useCallback(async () => {
+    if (creating || sending) return undefined;
+    setCreating(true);
+    setError(undefined);
+    try {
+      const session = await client.createSession("New conversation");
+      setSessions((current) => [session, ...current.filter((item) => item.id !== session.id)]);
+      setActiveSessionId(session.id);
+      activeSessionRef.current = session.id;
+      localStorage.setItem(SELECTED_SESSION_KEY, session.id);
+      setMessages([]);
+      return session.id;
+    } catch (cause) {
+      setError(messageFromError(cause));
+      return undefined;
+    } finally {
+      setCreating(false);
+    }
+  }, [client, creating, sending]);
+
+  const sendMessage = useCallback(async () => {
+    const text = draft.trim();
+    if (!text || sending || new TextEncoder().encode(text).length > MAX_MESSAGE_BYTES) return;
+    setSending(true);
+    setError(undefined);
+    try {
+      let sessionId = activeSessionRef.current;
+      if (!sessionId) {
+        const session = await client.createSession(titleForMessage(text));
+        sessionId = session.id;
+        setSessions((current) => [session, ...current]);
+        setActiveSessionId(sessionId);
+        activeSessionRef.current = sessionId;
+        localStorage.setItem(SELECTED_SESSION_KEY, sessionId);
+      }
+      setDraft("");
+      const turn = await client.submitTurn({
+        sessionId,
+        text,
+        clientCreatedAt: new Date().toISOString(),
+      });
+      await loadMessages(sessionId);
+      await client.executeTurn(sessionId, turn.id);
+      await refresh();
+    } catch (cause) {
+      setError(messageFromError(cause));
+      setDraft((current) => current || text);
+      const sessionId = activeSessionRef.current;
+      if (sessionId) {
+        await loadMessages(sessionId).catch(() => undefined);
+      }
+    } finally {
+      setSending(false);
+    }
+  }, [client, draft, loadMessages, refresh, sending]);
+
+  const onComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void sendMessage();
+    }
+  };
+
+  const draftBytes = useMemo(() => new TextEncoder().encode(draft.trim()).length, [draft]);
+  const activeSession = sessions.find((session) => session.id === activeSessionId);
+  const syncLabel = initializing
+    ? "Connecting..."
+    : sending
+      ? "Working..."
+      : error
+        ? "Needs attention"
+        : "Synced";
+
+  return (
+    <section className="company-chat" aria-label="Donna">
+      <aside className="company-chat-sessions" aria-label="Donna conversations">
+        <div className="company-chat-sessions-header">
+          <h2>Donna</h2>
+          <button
+            type="button"
+            className="company-chat-icon-button"
+            aria-label="New conversation"
+            title="New conversation"
+            disabled={creating || sending}
+            onClick={() => void createConversation()}
+          >
+            <IconPlusMedium size={15} />
+          </button>
+        </div>
+        <div className="company-chat-session-list">
+          {sessions.map((session) => (
+            <button
+              key={session.id}
+              type="button"
+              className="company-chat-session"
+              data-active={session.id === activeSessionId || undefined}
+              aria-current={session.id === activeSessionId ? "page" : undefined}
+              onClick={() => void selectSession(session.id)}
+            >
+              <span className="company-chat-session-title">{titleForSession(session)}</span>
+              <span className="company-chat-session-time">{sessionTime(session)}</span>
+            </button>
+          ))}
+          {!initializing && sessions.length === 0 ? (
+            <p className="company-chat-empty-list">No conversations yet</p>
+          ) : null}
+        </div>
+      </aside>
+
+      <div className="company-chat-conversation">
+        <header className="company-chat-header">
+          <div>
+            <h1>{activeSession ? titleForSession(activeSession) : "Donna"}</h1>
+            <span className="company-chat-sync-state">{syncLabel}</span>
+          </div>
+        </header>
+
+        <div className="company-chat-transcript" role="log" aria-live="polite">
+          {initializing ? (
+            <div className="company-chat-centered-state" role="status">
+              Loading conversation...
+            </div>
+          ) : messages.length === 0 ? (
+            <div className="company-chat-empty">
+              <IconBubble3 size={24} />
+              <h2>Donna</h2>
+            </div>
+          ) : (
+            messages.map((message) => (
+              <article key={message.id} className="company-chat-message" data-role={message.role}>
+                <span className="company-chat-message-role">
+                  {message.role === "user"
+                    ? "You"
+                    : message.role === "assistant"
+                      ? "Donna"
+                      : message.role}
+                </span>
+                <p>{message.content || ""}</p>
+              </article>
+            ))
+          )}
+          {sending ? (
+            <div className="company-chat-working" role="status">
+              <span />
+              <span />
+              <span />
+            </div>
+          ) : null}
+          <div ref={transcriptEndRef} />
+        </div>
+
+        <div className="company-chat-composer-wrap">
+          {error ? (
+            <p className="company-chat-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {draftBytes > MAX_MESSAGE_BYTES ? (
+            <p className="company-chat-error" role="alert">
+              Message is too long
+            </p>
+          ) : null}
+          <div className="company-chat-composer">
+            <textarea
+              value={draft}
+              aria-label="Message Donna"
+              placeholder="Message Donna"
+              rows={1}
+              disabled={initializing || sending}
+              onChange={(event) => setDraft(event.currentTarget.value)}
+              onKeyDown={onComposerKeyDown}
+            />
+            <button
+              type="button"
+              className="company-chat-send"
+              aria-label="Send message"
+              title="Send message"
+              disabled={!draft.trim() || draftBytes > MAX_MESSAGE_BYTES || initializing || sending}
+              onClick={() => void sendMessage()}
+            >
+              <IconArrowUp size={16} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

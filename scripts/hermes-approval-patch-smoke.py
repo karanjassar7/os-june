@@ -1700,6 +1700,75 @@ def exercise(approval) -> None:
         )
 
 
+def verify_contained_message_authority(root: Path) -> None:
+    """Lock the fail-closed server-authoritative Hermes compatibility path."""
+    server = (root / "tui_gateway" / "server.py").read_text(encoding="utf-8")
+    turn_context = (root / "agent" / "turn_context.py").read_text(encoding="utf-8")
+    conversation_loop = (root / "agent" / "conversation_loop.py").read_text(
+        encoding="utf-8"
+    )
+
+    required_server = (
+        '_COMPANY_OS_CONTAINED_SESSION_TOKEN = os.environ.pop(',
+        'contained_message_authority = params.get("contained_message_authority", False)',
+        'contained_capability = params.pop("company_os_contained_session_token", None)',
+        'contained_local_runtime = params.pop("company_os_local_runtime", None)',
+        'hmac.compare_digest(',
+        'route_provider != "local_openai_compat"',
+        'local_model_id != route_model.removeprefix("local/")',
+        'params.get("enabled_toolsets") != [] or params.get("fallback_models") != []',
+        'return _err(rid, 4002, "contained sessions require empty tools and fallbacks")',
+        'kw["enabled_toolsets_override"] = []',
+        'kw["max_tokens_override"] = current["contained_max_output_tokens"]',
+        'current.pop("contained_local_runtime", None)',
+        'requested="custom"',
+        '_pr = {} if contained_message_authority else _load_provider_routing()',
+        'fallback_model=[] if contained_message_authority else _load_fallback_model()',
+        'if agent.tools or agent.valid_tool_names:',
+        'agent._cached_system_prompt = ""',
+        'agent.compression_enabled = False',
+        'agent._skip_mcp_refresh = True',
+        'agent._company_os_contained_message_authority = True',
+        'agent._company_os_route_provider = contained_route_provider',
+        'agent._company_os_route_model = contained_route_model',
+        'agent._company_os_endpoint_model = model',
+        'if contained_message_authority and session.get("contained_turn_submitted"):',
+        'if not current.get("contained_message_authority"):',
+    )
+
+    def assert_server_contract(candidate: str) -> None:
+        for snippet in required_server:
+            assert snippet in candidate, "missing contained server contract: %s" % snippet
+
+    assert_server_contract(server)
+    assert (
+        'if not getattr(agent, "_company_os_contained_message_authority", False):'
+        in turn_context
+    ), "pre-LLM plugin context is not contained"
+    assert (
+        'if getattr(agent, "_company_os_contained_message_authority", False):'
+        in conversation_loop
+    ), "request middleware is not bypassed for contained turns"
+    assert conversation_loop.count(
+        'if not getattr(agent, "_company_os_contained_message_authority", False):'
+    ) >= 1, "pre-API plugin hook is not contained"
+
+    # Break-wires: native authority, exact route translation, and zero-tools
+    # construction are independent release seams. Cutting any one must fail.
+    for needle, replacement in (
+        ('hmac.compare_digest(', 'bool('),
+        ('route_provider != "local_openai_compat"', 'False'),
+        ('if agent.tools or agent.valid_tool_names:', 'if False:'),
+    ):
+        broken = server.replace(needle, replacement)
+        try:
+            assert_server_contract(broken)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("contained authority break-wire did not fail: %s" % needle)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path, help="Patched hermes-agent source root")
@@ -1718,6 +1787,7 @@ def main() -> int:
         verify_memory_lifecycle_deny(root)
         verify_cross_process_config_writer(root)
         verify_model_deny_wins(root)
+        verify_contained_message_authority(root)
         exercise(load_approval(root))
     except Exception as exc:
         print("patched Hermes compatibility protocol: FAIL: %s" % exc, file=sys.stderr)

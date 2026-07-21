@@ -118,6 +118,7 @@ export type SidebarView =
   | "folders"
   | "dictation"
   | "routines"
+  | "company-chat"
   | "agent"
   | "agent-sessions";
 
@@ -1188,6 +1189,18 @@ export function Sidebar({
             <button
               type="button"
               className="sidebar-nav-item"
+              data-active={activeView === "company-chat" || undefined}
+              aria-current={activeView === "company-chat" ? "page" : undefined}
+              onClick={() => onChangeView("company-chat")}
+            >
+              <span className="sidebar-nav-icon">
+                <IconBubble3 size={15} />
+              </span>
+              <span className="sidebar-nav-label">Donna</span>
+            </button>
+            <button
+              type="button"
+              className="sidebar-nav-item"
               data-active={activeView === "meetings" || activeView === "notes"}
               aria-current={
                 activeView === "meetings" || activeView === "notes" ? "page" : undefined
@@ -1931,7 +1944,8 @@ function ReferralDialog({
           </span>
           <p className="referral-hero-title">Give a month, get a month</p>
           <p className="referral-hero-copy">
-            Share Company OS with a friend. They get a free month, and when they subscribe, so do you.
+            Share Company OS with a friend. They get a free month, and when they subscribe, so do
+            you.
           </p>
         </div>
         <div className="referral-panel">

@@ -166,7 +166,7 @@ function BuilderShell({
       </h2>
       <p className="settings-group-description">
         Create a specialized profile with its own model, skills, MCP servers, and instructions. A
-        profile keeps Company OS's identity unless you give it its own.{" "}
+        profile keeps Donna's identity unless you give it its own.{" "}
         {show ? (
           <span className="profile-builder-mode-note">
             New profiles target the {modeLabel} runtime
@@ -447,8 +447,8 @@ function ModelStep({ state }: { state: ProfileBuilderState }) {
       )}
       {support && !support.supportsTools ? (
         <p className="profile-builder-field-meta">
-          Provider: {support.model.provider}. Company OS needs tool calling, so this model cannot be used
-          for an agent profile.
+          Provider: {support.model.provider}. Company OS needs tool calling, so this model cannot be
+          used for an agent profile.
         </p>
       ) : null}
     </div>

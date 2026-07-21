@@ -23,6 +23,7 @@ import {
 } from "../components/agent/AgentWorkspace";
 import { AgentSessionsList } from "../components/agent/AgentSessionsList";
 import type { AgentSessionsListHandle } from "../components/agent/AgentSessionsList";
+import { CompanyChatWorkspace } from "../components/company-chat/CompanyChatWorkspace";
 import type { ReportCategory } from "../components/agent/composer/reportCategory";
 import { DictationHistoryView } from "../components/dictation/DictationHistoryView";
 import { FoldersWorkspace } from "../components/folders/FoldersWorkspace";
@@ -347,6 +348,11 @@ function tabMeta(
     case "agent-sessions":
       return {
         title: "Sessions",
+        icon: <IconBubble3 size={TAB_ICON_SIZE} />,
+      };
+    case "company-chat":
+      return {
+        title: "Donna",
         icon: <IconBubble3 size={TAB_ICON_SIZE} />,
       };
     case "all-notes":
@@ -1032,7 +1038,7 @@ export function App() {
     selectedNote?.sourceTranscripts ?? [],
   );
   const selectedNoteId = selectedNote?.id;
-  // The contextual Ask Company OS panel next to the open note. Scoped to one note:
+  // The contextual Ask Donna panel next to the open note. Scoped to one note:
   // it only renders while a note is the active view, and closes whenever the
   // open note changes (below) so it never flies out onto a different or
   // brand-new note the user didn't open it on.
@@ -1048,9 +1054,9 @@ export function App() {
     setConfirmDeleteNote(false);
     setShareNoteOpen(false);
   }, [selectedNoteId]);
-  // The note's Ask Company OS chat is owned here, not inside the panel, so its
+  // The note's Ask Donna chat is owned here, not inside the panel, so its
   // session and working state survive the panel closing: a fired-off question
-  // keeps running in the background and the toolbar's Ask Company OS button shows a
+  // keeps running in the background and the toolbar's Ask Donna button shows a
   // working dot until the reply lands.
   const noteChat = useNoteChat(
     selectedNote ? { id: selectedNote.id, title: selectedNote.title } : null,
@@ -1514,6 +1520,10 @@ export function App() {
 
   const handleAccountChanged = useCallback(
     (nextAccount: AccountStatus) => {
+      // A successful account transition supersedes any earlier connection or
+      // revocation failure. Keeping that stale error visible after reconnect
+      // makes a healthy session look broken.
+      setError(null);
       if (signInRequired && !shouldBlockOnSignIn(nextAccount)) {
         // The launch handshake armed at state init has likely expired (15s
         // TTL) while the user sat on the sign-in gate — re-arm it so clearing
@@ -3915,6 +3925,8 @@ export function App() {
                     setActiveView("agent");
                   }}
                 />
+              ) : activeView === "company-chat" ? (
+                <CompanyChatWorkspace />
               ) : activeView === "agent" ? (
                 // The origin crumbs render inside the workspace's own sticky
                 // session bar, so they persist while the chat scrolls beneath.
@@ -4151,7 +4163,7 @@ export function App() {
               ) : selectedNote ? (
                 <div className="note-shell">
                   {/* Every note gets the toolbar so its content starts at a
-                      consistent height (aligning with the Ask Company OS panel) and
+                      consistent height (aligning with the Ask Donna panel) and
                       the note actions live in one predictable spot. The left
                       shows breadcrumb nav when there's a parent, else a quiet
                       "Notes" root. */}
@@ -4455,8 +4467,8 @@ export function App() {
       >
         <div className="dialog-body">
           <p className="recording-inactivity-copy">
-            Company OS will pause this recording in {recordingInactivitySecondsRemaining} seconds if you
-            do not answer.
+            Company OS will pause this recording in {recordingInactivitySecondsRemaining} seconds if
+            you do not answer.
           </p>
         </div>
       </Dialog>

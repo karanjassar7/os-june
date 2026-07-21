@@ -2267,8 +2267,8 @@ fn is_valid_agent_session_title_candidate(value: &str) -> bool {
     ];
     let ambiguous_question_auxiliaries = ["can", "will", "may", "might"];
     let question_subjects = [
-        "i", "you", "we", "he", "she", "it", "they", "june", "this", "that", "these", "those",
-        "there", "the", "a", "an", "my", "your", "our", "his", "her", "their",
+        "i", "you", "we", "he", "she", "it", "they", "donna", "company", "june", "this", "that",
+        "these", "those", "there", "the", "a", "an", "my", "your", "our", "his", "her", "their",
     ];
     let is_how_to_title = first == "how" && second == "to";
     !(first == "which"
@@ -2559,7 +2559,10 @@ where
             Err(error) => return Err(error),
         }
     }
-    Err(AppError::new("june_request_failed", "Couldn't reach Company OS."))
+    Err(AppError::new(
+        "june_request_failed",
+        "Couldn't reach Company OS.",
+    ))
 }
 
 fn image_retryable_status(status: reqwest::StatusCode) -> bool {
@@ -3555,8 +3558,8 @@ data: \"data\":{\"content\":\"Joined\",\"titleSuggestion\":null,\"provider\":\"v
             None
         );
         assert_eq!(clean_agent_session_title("Would/you clarify"), None);
-        assert_eq!(clean_agent_session_title("Can Company OS access the note"), None);
-        assert_eq!(clean_agent_session_title("Will Company OS rename this"), None);
+        assert_eq!(clean_agent_session_title("Can Donna access the note"), None);
+        assert_eq!(clean_agent_session_title("Will Donna rename this"), None);
         assert_eq!(
             clean_agent_session_title("Which email service should I use"),
             None

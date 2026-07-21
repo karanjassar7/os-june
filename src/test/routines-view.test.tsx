@@ -401,7 +401,7 @@ describe("RoutinesView templates and creation", () => {
     expect(within(composer).getByRole("button", { name: /sandboxed/i })).toBeInTheDocument();
 
     await userEvent.type(within(composer).getByRole("textbox"), "watch the weather and message me");
-    await userEvent.click(within(composer).getByRole("button", { name: "Ask Company OS to set it up" }));
+    await userEvent.click(within(composer).getByRole("button", { name: "Ask Donna to set it up" }));
 
     const prompt = onCreateRoutine.mock.calls[0][0] as string;
     expect(prompt).toContain("watch the weather and message me");
@@ -471,7 +471,7 @@ describe("RoutinesView templates and creation", () => {
       within(composer).getByRole("textbox"),
       "clean up my downloads folder nightly",
     );
-    await userEvent.click(within(composer).getByRole("button", { name: "Ask Company OS to set it up" }));
+    await userEvent.click(within(composer).getByRole("button", { name: "Ask Donna to set it up" }));
 
     const prompt = onCreateRoutine.mock.calls[0][0] as string;
     expect(prompt).toContain(
@@ -1005,7 +1005,7 @@ describe("RoutinesView detail", () => {
     const draft = await screen.findByRole("textbox", { name: "Describe a routine" });
     await userEvent.type(draft, "Summarize my mornings");
 
-    const send = screen.getByRole("button", { name: "Ask Company OS to set it up" });
+    const send = screen.getByRole("button", { name: "Ask Donna to set it up" });
     expect(send).toBeDisabled();
     expect(send).toHaveAttribute("title", "Add credits before running a routine.");
 

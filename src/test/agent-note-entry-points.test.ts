@@ -120,7 +120,7 @@ describe("agent note entry point pending request", () => {
 });
 
 describe("note header actions", () => {
-  it("calls the Ask Company OS handler from the note toolbar", async () => {
+  it("calls the Ask Donna handler from the note toolbar", async () => {
     const user = userEvent.setup();
     const onAskJune = vi.fn();
     render(
@@ -131,7 +131,7 @@ describe("note header actions", () => {
       }),
     );
 
-    await user.click(screen.getByRole("button", { name: "Ask Company OS" }));
+    await user.click(screen.getByRole("button", { name: "Ask Donna" }));
 
     expect(onAskJune).toHaveBeenCalledTimes(1);
   });
@@ -145,9 +145,9 @@ describe("note header actions", () => {
       }),
     );
 
-    // The button name stays clean ("Ask Company OS"); the working state rides on a
+    // The button name stays clean ("Ask Donna"); the working state rides on a
     // data attribute + a decorative dot, not the accessible name.
-    expect(screen.getByRole("button", { name: "Ask Company OS" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Ask Donna" })).toHaveAttribute(
       "data-working",
       "true",
     );
@@ -193,7 +193,7 @@ describe("composer note reference trigger", () => {
 
     render(
       createElement(ComposerEditor, {
-        placeholder: "Message Company OS",
+        placeholder: "Message Donna",
         onChange: vi.fn(),
         onSubmit: vi.fn(),
         onReady: (readyEditor: Editor) => {
@@ -219,7 +219,7 @@ describe("composer note reference trigger", () => {
 
     render(
       createElement(ComposerEditor, {
-        placeholder: "Message Company OS",
+        placeholder: "Message Donna",
         onChange: vi.fn(),
         onSubmit: vi.fn(),
         onReady: (readyEditor: Editor) => {

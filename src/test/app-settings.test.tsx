@@ -4434,7 +4434,7 @@ describe("AppSettings", () => {
     expect(localStorage.getItem(AGENT_SOUNDS_ENABLED_KEY)).toBe("true");
   });
 
-  it("edits Company OS's character from Agent settings", async () => {
+  it("edits Donna's character from Agent settings", async () => {
     const user = userEvent.setup();
     render(
       <AppSettings
@@ -4450,7 +4450,7 @@ describe("AppSettings", () => {
     );
 
     await user.click(screen.getByRole("tab", { name: "Agent" }));
-    const editor = await screen.findByRole("textbox", { name: "Company OS's character" });
+    const editor = await screen.findByRole("textbox", { name: "Donna's character" });
     await waitFor(() => expect(editor).toHaveValue("You are helpful, knowledgeable, and direct."));
 
     // Save stays locked until the text actually changes.

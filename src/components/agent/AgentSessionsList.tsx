@@ -263,7 +263,7 @@ export const AgentSessionsList = forwardRef<AgentSessionsListHandle, AgentSessio
             label="Start your first session"
             icon={<IconBubble3 size={28} />}
             title="Put Company OS to work"
-            description="Ask Company OS to check on your computer, dig through your files, or research a topic. Each session keeps one task's conversation and everything it produces in one place."
+            description="Ask Donna to check on your computer, dig through your files, or research a topic. Each session keeps one task's conversation and everything it produces in one place."
             action={
               <button type="button" className="primary-action primary-solid" onClick={onNewSession}>
                 <IconPlusMedium size={13} />

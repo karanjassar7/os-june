@@ -38,9 +38,9 @@ On a bump, set the new version here, in the matrix constant, and in a new pin
 note (copy `docs/hermes-upstream-template.md` to
 `docs/hermes-upstream-v<version>.md`), then re-run `pnpm hermes:upgrade-check`.
 
-## June compatibility patch set
+## Company OS compatibility patch set
 
-The current pin also carries the checksum-gated `june-approval-memory-v13` patch set
+The current pin also carries the checksum-gated `company-os-hermes-contained-v16` patch set
 documented in `docs/hermes-upstream-v2026.6.19.md`. Its targeted-approval portion
 follows ADR 0025. On every pin bump:
 

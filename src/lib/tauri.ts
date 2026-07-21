@@ -1773,6 +1773,164 @@ export async function osAccountsLogout(options: AccountsLogoutOptions = {}) {
   return invoke<void>("company_os_disconnect");
 }
 
+export type CompanyOsConnectionMetadata = {
+  tokenPrefix: string;
+  expiresAt: string;
+  scopes: ["ext.voice", "copilot.use"];
+  clientProfile: "conversation-v1";
+  deviceId: string;
+};
+
+export type CompanyOsCopilotSession = {
+  id: string;
+  title: string | null;
+  summary: string | null;
+  status: "active";
+  lastMessageAt: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+};
+
+export type CompanyOsCopilotSessionList = {
+  data: CompanyOsCopilotSession[];
+  nextCursor: string | null;
+};
+
+export type CompanyOsCopilotMessage = {
+  id: string;
+  sessionId: string;
+  role: "user" | "assistant" | "system" | "tool";
+  content: string | null;
+  status?: "active" | "deleted";
+  revision?: number;
+  createdAt: string;
+};
+
+export type CompanyOsLocalModelMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+};
+
+export type CompanyOsDesktopLocalExecutionProfile = {
+  contractVersion: "company-os.desktop-local-turn.v1";
+  profile: "company-os.hermes-text-no-tools.v1";
+  taskKey: "brain.synthesize";
+  route: {
+    providerId: string;
+    modelId: string;
+    reasoningEffort: string | null;
+    maxOutputTokens: number;
+    routeProfileSha256: string;
+  };
+  context: {
+    snapshotId: string;
+    packetSha256: string;
+    contextPolicySha256: string;
+    activeSummaryId: string | null;
+  };
+  runtime: {
+    engine: "hermes";
+    sessionMode: "fresh-contained-session";
+    toolPolicy: "none";
+    enabledToolsets: never[];
+  };
+};
+
+export type CompanyOsDesktopLocalTurn = {
+  id: string;
+  sessionId: string;
+  deviceId: string;
+  clientEventId: string;
+  completionEventId: string | null;
+  status: "prepared" | "running" | "completed" | "failed";
+  replayed: boolean;
+  contractVersion: "company-os.desktop-local-turn.v1";
+  executionProfile: CompanyOsDesktopLocalExecutionProfile;
+  executionProfileSha256: string;
+  contextSnapshotId: string;
+  packetSha256: string;
+  compiledMessages: CompanyOsLocalModelMessage[];
+  compiledMessagesSha256: string;
+  userMessageId: string;
+  assistantMessageId: string | null;
+  executionAttemptId: string | null;
+  leaseExpiresAt: string | null;
+  outputSha256: string | null;
+  errorCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+};
+
+export type CompanyOsRuntimeBinding = {
+  sessionId: string;
+  turnId: string;
+  runtimeSessionId: string;
+  runtimeStoredSessionId: string;
+  runtimeTurnId: string;
+};
+
+export type CompanyOsPendingLocalTurn = {
+  sessionId: string;
+  turnId: string;
+  clientEventId: string;
+  stage: "prepared" | "running" | "runtime_bound" | "completion_pending";
+  turn: CompanyOsDesktopLocalTurn;
+  runtimeBinding: CompanyOsRuntimeBinding | null;
+  pendingCompletion: unknown | null;
+  updatedAt: string;
+};
+
+export async function companyOsConnectionMetadata() {
+  return invoke<CompanyOsConnectionMetadata | null>("company_os_connection_metadata");
+}
+
+export async function companyOsCopilotRegisterDevice() {
+  return invoke<unknown>("company_os_copilot_register_device");
+}
+
+export async function companyOsCopilotListSessions(limit = 50) {
+  return invoke<CompanyOsCopilotSessionList>("company_os_copilot_list_sessions", { limit });
+}
+
+export async function companyOsCopilotCreateSession(title?: string) {
+  return invoke<CompanyOsCopilotSession>("company_os_copilot_create_session", {
+    input: { title },
+  });
+}
+
+export async function companyOsCopilotListMessages(sessionId: string) {
+  return invoke<CompanyOsCopilotMessage[]>("company_os_copilot_list_messages", { sessionId });
+}
+
+export async function companyOsCopilotSubmitTurn(input: {
+  sessionId: string;
+  text: string;
+  clientCreatedAt?: string;
+}) {
+  return invoke<CompanyOsDesktopLocalTurn>("company_os_copilot_submit_turn", { input });
+}
+
+export async function companyOsCopilotResumeSubmissions() {
+  return invoke<CompanyOsDesktopLocalTurn[]>("company_os_copilot_resume_submissions");
+}
+
+export async function companyOsCopilotGetTurn(sessionId: string, turnId: string) {
+  return invoke<CompanyOsDesktopLocalTurn>("company_os_copilot_get_turn", {
+    input: { sessionId, turnId },
+  });
+}
+
+export async function companyOsCopilotExecuteTurn(sessionId: string, turnId: string) {
+  return invoke<CompanyOsDesktopLocalTurn>("company_os_copilot_execute_turn", {
+    input: { sessionId, turnId },
+  });
+}
+
+export async function companyOsCopilotPendingTurns() {
+  return invoke<CompanyOsPendingLocalTurn[]>("company_os_copilot_pending_turns");
+}
+
 /** Persist an explicit Avatar v1 selection on the signed-in OS Accounts User. */
 export async function osAccountsSetAvatarSeed(seed: string) {
   return invoke<AccountUser>("os_accounts_set_avatar_seed", { seed });

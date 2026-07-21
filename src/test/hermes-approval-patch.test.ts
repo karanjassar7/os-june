@@ -14,6 +14,8 @@ import protocolSmoke from "../../scripts/hermes-approval-patch-smoke.py?raw";
 describe("Company OS Hermes compatibility patch", () => {
   it("seals upstream and patched hashes for every protocol file", () => {
     for (const path of [
+      "agent/conversation_loop.py",
+      "agent/turn_context.py",
       "tools/approval.py",
       "tools/mcp_tool.py",
       "tui_gateway/server.py",
@@ -28,7 +30,7 @@ describe("Company OS Hermes compatibility patch", () => {
       expect(patcher.match(new RegExp(`"${escaped}": "[a-f0-9]{64}"`, "g"))).toHaveLength(1);
       expect(bridge).toContain(`"${path}",`);
     }
-    expect(patcher).toContain('PATCH_SET = "june-approval-memory-v13"');
+    expect(patcher).toContain('PATCH_SET = "company-os-hermes-contained-v16"');
     for (const provenanceSource of [
       bridge,
       compatibilityMatrix,
@@ -36,7 +38,7 @@ describe("Company OS Hermes compatibility patch", () => {
       pinNote,
       upgradeChecklist,
     ]) {
-      expect(provenanceSource).toContain("june-approval-memory-v13");
+      expect(provenanceSource).toContain("company-os-hermes-contained-v16");
     }
     expect(patcher).toContain("session, err = _sess_nowait(params, rid)");
     expect(patcher).toContain('upstream_request_id = getattr(context, "request_id", None)');
@@ -51,11 +53,33 @@ describe("Company OS Hermes compatibility patch", () => {
     expect(patcher).toContain('"disabled_toolsets": (cfg.get("agent") or {}).get');
     expect(patcher).toContain('user_disabled = agent_cfg.get("disabled_toolsets") or []');
     expect(patcher).toContain("tools_to_include.difference_update(resolved)");
+    expect(patcher).toContain(
+      'contained_message_authority = params.get("contained_message_authority", False)',
+    );
+    expect(patcher).toContain(
+      'contained_capability = params.pop("company_os_contained_session_token", None)',
+    );
+    expect(patcher).toContain(
+      'contained_local_runtime = params.pop("company_os_local_runtime", None)',
+    );
+    expect(patcher).toContain("hmac.compare_digest(");
+    expect(patcher).toContain('route_provider != "local_openai_compat"');
+    expect(patcher).toContain('requested="custom"');
+    expect(patcher).toContain("agent._company_os_contained_message_authority = True");
+    expect(patcher).toContain("agent._company_os_route_provider = contained_route_provider");
+    expect(patcher).toContain("agent._company_os_route_model = contained_route_model");
+    expect(patcher).toContain("agent._company_os_endpoint_model = model");
+    expect(patcher).toContain("fallback_model=[] if contained_message_authority");
+    expect(patcher).toContain("if agent.tools or agent.valid_tool_names");
+    expect(patcher).toContain(
+      'if not getattr(agent, "_company_os_contained_message_authority", False)',
+    );
     expect(protocolSmoke).toContain("verify_patch_state_machine");
     expect(protocolSmoke).toContain("verify_new_session_image_attach_is_immediate");
     expect(protocolSmoke).toContain("verify_tui_memory_deny_propagation");
     expect(protocolSmoke).toContain("verify_cross_process_config_writer");
     expect(protocolSmoke).toContain("verify_model_deny_wins");
+    expect(protocolSmoke).toContain("verify_contained_message_authority");
     expect(protocolSmoke).toContain("tampered Hermes source passed sealed patch verification");
   });
 
@@ -70,7 +94,9 @@ describe("Company OS Hermes compatibility patch", () => {
   });
 
   it("pins managed installs to the patch set and verifies them before launch", () => {
-    expect(bridge).toContain('const HERMES_RUNTIME_PATCH_SET: &str = "june-approval-memory-v13"');
+    expect(bridge).toContain(
+      'const HERMES_RUNTIME_PATCH_SET: &str = "company-os-hermes-contained-v16"',
+    );
     expect(bridge).toContain('include_str!("hermes/apply_june_patches.py")');
     expect(bridge).toContain("verify_managed_hermes_runtime_patch(&managed_install_dir)?");
     for (const mapName of ["PATCHED_SHA256", "POLICY_SHA256"]) {

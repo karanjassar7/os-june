@@ -10,13 +10,16 @@ import argparse
 import hashlib
 from pathlib import Path
 import sys
+import textwrap
 from typing import Callable, Dict
 
 
-PATCH_SET = "june-approval-memory-v13"
+PATCH_SET = "company-os-hermes-contained-v16"
 
 UPSTREAM_SHA256: Dict[str, str] = {
     "agent/agent_init.py": "7e90d8202794bec74c05285018a211e596abdf66b75b662d1b6b1618da2a7f7b",
+    "agent/conversation_loop.py": "ecc7d7b35361b0a4067e346e04fd2955563e40ce7e6fd9d15be9ac8e20feb34d",
+    "agent/turn_context.py": "fb75869bec92072e337302e61734a092da1b506dd0535bccc55dbb4d039ae93d",
     "tools/approval.py": "e31abc88357afa28c05f3a4753ea9908b540b0dfef8dab2fa62960ae19a63c85",
     "tools/mcp_tool.py": "3f0aca90d076a1b0aa5daffd7bb39b0d1a4fee83265f855e68d556e5c8a29d01",
     "tui_gateway/server.py": "1743cec5c6684651d2b7cb18b7b73a37ea99538a4f56bcd8476700ce23d4f01a",
@@ -27,11 +30,13 @@ UPSTREAM_SHA256: Dict[str, str] = {
 # Filled after applying the transformations to the exact upstream files. These
 # hashes are part of the runtime provenance contract, not best-effort checks.
 PATCHED_SHA256: Dict[str, str] = {
-    "agent/agent_init.py": "58e0f7294cea8d778b15827af4e0a1d5c2d9e0a2db27b2a6697f30811053629e",
+    "agent/agent_init.py": "96f249524cb3c73728145f5daa3576f049de0f1d43008560d4a9fa7f9614be4c",
+    "agent/conversation_loop.py": "6439f1ab8ee7eee92a8fc21754c2d619531cfee83cdeb6515260551d98d092bb",
+    "agent/turn_context.py": "5b7c8874557f2ded89efd3f8a6a4c697a6587a53163bdcd56ab3c80d22603cc7",
     "tools/approval.py": "56e88034ebcac8cff8c579c56345e4cb3fe2fe597360687d40b68daefd402e3d",
     "tools/mcp_tool.py": "48a2fddfee5d5a8c33723e27639907e9f2cf062c82e7beeb844f457e6a372cfa",
-    "tui_gateway/server.py": "f375627e61af5e61434592d4d17d39c20e7ba1a7e1280715b0e5a7387a0f26a1",
-    "utils.py": "08a0a0203bdee74eb8bc4f8bc31e97eb7621913deca2d087fb56c722b1304ef5",
+    "tui_gateway/server.py": "7c67fe01c7a65407e8b38ed4fcf4b8b73d7e96929eb37173e4c43d6a91f1f8fc",
+    "utils.py": "051597bc8ce8ca7054e4999dcc4e88e065739d0da2245162b36d56fcbfd027ca",
     "gateway/platforms/telegram.py": "fd996e2deaebe3ca2856167876f8ff498735744ff7c884eedd85736a7fd2c318",
 }
 
@@ -1311,13 +1316,602 @@ def _(rid, params: dict) -> dict:
 
 
 '''
-    return replace_region(
+    source = replace_region(
         source,
         "def _save_cfg(cfg: dict):\n",
         "def _cwd_for_session_key(session_key: str) -> str:\n",
         save_config,
         "TUI config writer lock",
     )
+    return patch_server_contained_mode(source)
+
+
+def patch_server_contained_mode(source: str) -> str:
+    """Add the opt-in Company OS server-authoritative, no-tools turn mode."""
+    source = replace_once(
+        source,
+        "import inspect\n",
+        "import hmac\nimport inspect\n",
+        "contained capability constant-time comparison import",
+    )
+    source = replace_once(
+        source,
+        '''load_hermes_dotenv(
+    hermes_home=_hermes_home, project_env=Path(__file__).parent.parent / ".env"
+)
+
+
+# ── Panic logger''',
+        '''load_hermes_dotenv(
+    hermes_home=_hermes_home, project_env=Path(__file__).parent.parent / ".env"
+)
+
+# The webview receives the ordinary dashboard token. This second capability is
+# minted by Rust, consumed at process import, and never inherited by tools.
+_COMPANY_OS_CONTAINED_SESSION_TOKEN = os.environ.pop(
+    "COMPANY_OS_HERMES_CONTAINED_SESSION_TOKEN", ""
+)
+
+
+# ── Panic logger''',
+        "contained native capability capture",
+    )
+    source = replace_once(
+        source,
+        '''                if (tier := current.get("create_service_tier_override")) is not None:
+                    kw["service_tier_override"] = tier
+                agent = _make_agent(sid, key, **kw)
+''',
+        '''                if (tier := current.get("create_service_tier_override")) is not None:
+                    kw["service_tier_override"] = tier
+                if current.get("contained_message_authority"):
+                    kw["contained_message_authority"] = True
+                    kw["enabled_toolsets_override"] = []
+                    kw["max_tokens_override"] = current["contained_max_output_tokens"]
+                    kw["contained_route_provider"] = current["contained_route_provider"]
+                    kw["contained_route_model"] = current["contained_route_model"]
+                    kw["contained_local_runtime"] = current["contained_local_runtime"]
+                try:
+                    agent = _make_agent(sid, key, **kw)
+                finally:
+                    current.pop("contained_local_runtime", None)
+''',
+        "contained agent build arguments",
+    )
+    source = replace_once(
+        source,
+        '''    try:
+        from tui_gateway.entry import mcp_discovery_in_flight, join_mcp_discovery
+''',
+        '''    if getattr(agent, "_company_os_contained_message_authority", False):
+        return
+    try:
+        from tui_gateway.entry import mcp_discovery_in_flight, join_mcp_discovery
+''',
+        "contained MCP late refresh disabled",
+    )
+    source = replace_once(
+        source,
+        '''    service_tier_override: str | None = None,
+):
+''',
+        '''    service_tier_override: str | None = None,
+    contained_message_authority: bool = False,
+    enabled_toolsets_override: list | None = None,
+    max_tokens_override: int | None = None,
+    contained_route_provider: str | None = None,
+    contained_route_model: str | None = None,
+    contained_local_runtime: dict | None = None,
+):
+''',
+        "contained agent constructor arguments",
+    )
+    discovery = '''    try:
+        from hermes_cli.mcp_startup import wait_for_mcp_discovery
+
+        wait_for_mcp_discovery()
+    except Exception:
+        pass
+    try:
+        from tui_gateway.entry import wait_for_mcp_discovery
+
+        wait_for_mcp_discovery()
+    except Exception:
+        pass
+'''
+    source = replace_once(
+        source,
+        discovery,
+        '''    if not contained_message_authority:
+''' + textwrap.indent(discovery, "    "),
+        "contained MCP startup discovery disabled",
+    )
+    source = replace_once(
+        source,
+        '''    system_prompt = _prompt_text(agent_cfg.get("system_prompt", ""))
+    startup_skills = _parse_tui_skills_env()
+''',
+        '''    system_prompt = (
+        "" if contained_message_authority
+        else _prompt_text(agent_cfg.get("system_prompt", ""))
+    )
+    startup_skills = [] if contained_message_authority else _parse_tui_skills_env()
+''',
+        "contained system prompt and skills disabled",
+    )
+    source = replace_once(
+        source,
+        '''    if isinstance(model_override, dict) and model_override.get("model"):
+''',
+        '''    if contained_message_authority:
+        if (
+            contained_route_provider != "local_openai_compat"
+            or not isinstance(contained_route_model, str)
+            or not contained_route_model.startswith("local/")
+            or not isinstance(contained_local_runtime, dict)
+            or set(contained_local_runtime) != {"base_url", "model_id", "api_key"}
+        ):
+            raise RuntimeError("contained Company OS local route is invalid")
+        endpoint_model = contained_route_model.removeprefix("local/")
+        if (
+            not endpoint_model
+            or contained_local_runtime.get("model_id") != endpoint_model
+            or not isinstance(contained_local_runtime.get("base_url"), str)
+            or not contained_local_runtime.get("base_url")
+            or not isinstance(contained_local_runtime.get("api_key"), str)
+        ):
+            raise RuntimeError("contained Company OS local endpoint does not match route")
+        model = endpoint_model
+        runtime = resolve_runtime_provider(
+            requested="custom",
+            explicit_base_url=contained_local_runtime["base_url"],
+            explicit_api_key=contained_local_runtime["api_key"],
+            target_model=endpoint_model,
+        )
+    elif isinstance(model_override, dict) and model_override.get("model"):
+''',
+        "contained local route provider translation",
+    )
+    source = replace_once(
+        source,
+        '''    _pr = _load_provider_routing()
+    return AIAgent(
+''',
+        '''    _pr = {} if contained_message_authority else _load_provider_routing()
+    agent = AIAgent(
+''',
+        "contained agent post-construction validation",
+    )
+    source = replace_once(
+        source,
+        '''        enabled_toolsets=_load_enabled_toolsets(),
+        disabled_toolsets=agent_cfg.get("disabled_toolsets") or [],
+''',
+        '''        enabled_toolsets=(
+            enabled_toolsets_override
+            if enabled_toolsets_override is not None
+            else _load_enabled_toolsets()
+        ),
+        disabled_toolsets=agent_cfg.get("disabled_toolsets") or [],
+        max_tokens=max_tokens_override,
+''',
+        "contained empty toolsets and output cap",
+    )
+    source = replace_once(
+        source,
+        '''        skip_context_files=is_truthy_value(os.environ.get("HERMES_IGNORE_RULES")),
+        skip_memory=is_truthy_value(os.environ.get("HERMES_IGNORE_RULES")),
+        fallback_model=_load_fallback_model(),
+        **_agent_cbs(sid),
+    )
+
+
+def _init_session(
+''',
+        '''        skip_context_files=(
+            contained_message_authority
+            or is_truthy_value(os.environ.get("HERMES_IGNORE_RULES"))
+        ),
+        skip_memory=(
+            contained_message_authority
+            or is_truthy_value(os.environ.get("HERMES_IGNORE_RULES"))
+        ),
+        fallback_model=[] if contained_message_authority else _load_fallback_model(),
+        **_agent_cbs(sid),
+    )
+    if contained_message_authority:
+        if not isinstance(reasoning_config_override, dict):
+            raise RuntimeError("contained Company OS reasoning policy is missing")
+        # Re-assert the frozen value after construction. Some Hermes model
+        # initialization paths normalize from profile defaults; a contained
+        # session must never regain that ambient state.
+        agent.reasoning_config = dict(reasoning_config_override)
+        if agent.tools or agent.valid_tool_names:
+            raise RuntimeError("contained Company OS session resolved callable tools")
+        agent._cached_system_prompt = ""
+        agent.compression_enabled = False
+        agent._skip_mcp_refresh = True
+        agent._company_os_contained_message_authority = True
+        agent._company_os_route_provider = contained_route_provider
+        agent._company_os_route_model = contained_route_model
+        agent._company_os_endpoint_model = model
+        agent._fallback_chain = []
+        agent._fallback_model = None
+        agent._fallback_index = 0
+    return agent
+
+
+def _init_session(
+''',
+        "contained agent fail-closed state",
+    )
+
+    source = replace_once(
+        source,
+        '''    cols = int(params.get("cols", 80))
+    history = _coerce_seed_history(params.get("messages"))
+    title = str(params.get("title") or "").strip()
+''',
+        '''    cols = int(params.get("cols", 80))
+    contained_message_authority = params.get("contained_message_authority", False)
+    if not isinstance(contained_message_authority, bool):
+        return _err(rid, 4002, "contained_message_authority must be boolean")
+    contained_capability = params.pop("company_os_contained_session_token", None)
+    contained_local_runtime = params.pop("company_os_local_runtime", None)
+    if not contained_message_authority and (
+        contained_capability is not None or contained_local_runtime is not None
+    ):
+        return _err(rid, 4003, "contained session authority rejected")
+    raw_seed_history = params.get("messages")
+    if contained_message_authority:
+        if (
+            not _COMPANY_OS_CONTAINED_SESSION_TOKEN
+            or not isinstance(contained_capability, str)
+            or len(contained_capability) != 43
+            or not hmac.compare_digest(
+                contained_capability, _COMPANY_OS_CONTAINED_SESSION_TOKEN
+            )
+        ):
+            return _err(rid, 4003, "contained session authority rejected")
+        if (
+            not isinstance(raw_seed_history, list)
+            or not raw_seed_history
+            or any(
+                not isinstance(item, dict)
+                or set(item) != {"role", "content"}
+                or item.get("role") not in ("system", "user", "assistant")
+                or not isinstance(item.get("content"), str)
+                or not item.get("content")
+                for item in raw_seed_history
+            )
+            or raw_seed_history[0].get("role") != "system"
+        ):
+            return _err(rid, 4002, "contained messages must be exact non-empty text history")
+        if params.get("enabled_toolsets") != [] or params.get("fallback_models") != []:
+            return _err(rid, 4002, "contained sessions require empty tools and fallbacks")
+        if params.get("close_on_disconnect") is not True:
+            return _err(rid, 4002, "contained sessions must close on disconnect")
+        if params.get("profile") or params.get("cwd"):
+            return _err(rid, 4002, "contained sessions cannot select profile or workspace")
+        route_provider = str(params.get("provider") or "").strip()
+        route_model = str(params.get("model") or "").strip()
+        if route_provider != "local_openai_compat" or not route_model.startswith("local/"):
+            return _err(rid, 4002, "contained local route is invalid")
+        if not isinstance(contained_local_runtime, dict) or set(contained_local_runtime) != {
+            "base_url", "model_id", "api_key"
+        }:
+            return _err(rid, 4002, "contained local runtime is invalid")
+        local_base_url = contained_local_runtime.get("base_url")
+        local_model_id = contained_local_runtime.get("model_id")
+        local_api_key = contained_local_runtime.get("api_key")
+        if (
+            not isinstance(local_base_url, str)
+            or not local_base_url
+            or local_base_url != local_base_url.strip().rstrip("/")
+            or not isinstance(local_model_id, str)
+            or local_model_id != route_model.removeprefix("local/")
+            or not local_model_id
+            or not isinstance(local_api_key, str)
+        ):
+            return _err(rid, 4002, "contained local runtime does not match route")
+        from urllib.parse import urlparse
+
+        parsed_local_url = urlparse(local_base_url)
+        if (
+            parsed_local_url.scheme not in ("http", "https")
+            or not parsed_local_url.hostname
+            or parsed_local_url.username is not None
+            or parsed_local_url.password is not None
+            or parsed_local_url.query
+            or parsed_local_url.fragment
+        ):
+            return _err(rid, 4002, "contained local endpoint is invalid")
+        max_output_tokens = params.get("max_output_tokens")
+        if (
+            isinstance(max_output_tokens, bool)
+            or not isinstance(max_output_tokens, int)
+            or max_output_tokens < 1
+            or max_output_tokens > 1_000_000
+        ):
+            return _err(rid, 4002, "contained max_output_tokens is invalid")
+        if "reasoning_effort" not in params or params.get("reasoning_effort") is not None and not isinstance(params.get("reasoning_effort"), str):
+            return _err(rid, 4002, "contained reasoning_effort is invalid")
+    history = _coerce_seed_history(raw_seed_history)
+    if contained_message_authority and len(history) != len(raw_seed_history):
+        return _err(rid, 4002, "contained message coercion changed the server history")
+    title = str(params.get("title") or "").strip()
+''',
+        "contained session creation validation",
+    )
+    source = replace_once(
+        source,
+        '''            "close_on_disconnect": is_truthy_value(params.get("close_on_disconnect", False)),
+            "active_session_lease": lease,
+''',
+        '''            "close_on_disconnect": is_truthy_value(params.get("close_on_disconnect", False)),
+            "contained_message_authority": contained_message_authority,
+            "contained_max_output_tokens": (
+                params.get("max_output_tokens") if contained_message_authority else None
+            ),
+            "contained_route_provider": (
+                route_provider if contained_message_authority else None
+            ),
+            "contained_route_model": route_model if contained_message_authority else None,
+            "contained_local_runtime": (
+                contained_local_runtime if contained_message_authority else None
+            ),
+            "contained_turn_submitted": False,
+            "active_session_lease": lease,
+''',
+        "contained session state",
+    )
+    source = replace_once(
+        source,
+        '''    create_reasoning_override = None
+    if effort := str(params.get("reasoning_effort") or "").strip():
+        try:
+            from hermes_constants import parse_reasoning_effort
+
+            create_reasoning_override = parse_reasoning_effort(effort)
+        except Exception:
+            create_reasoning_override = None
+''',
+        '''    create_reasoning_override = None
+    raw_reasoning_effort = params.get("reasoning_effort")
+    if contained_message_authority and raw_reasoning_effort is None:
+        # A null Company OS route means reasoning is disabled. Never inherit a
+        # profile default into a server-frozen contained execution profile.
+        create_reasoning_override = {"enabled": False}
+    elif effort := str(raw_reasoning_effort or "").strip():
+        try:
+            from hermes_constants import parse_reasoning_effort
+
+            create_reasoning_override = parse_reasoning_effort(effort)
+        except Exception:
+            create_reasoning_override = None
+    if contained_message_authority and create_reasoning_override is None:
+        return _err(rid, 4002, "contained reasoning_effort is invalid")
+''',
+        "contained reasoning override is explicit",
+    )
+    source = replace_once(
+        source,
+        '''                "lazy": True,
+                "desktop_contract": DESKTOP_BACKEND_CONTRACT,
+''',
+        '''                "lazy": True,
+                "contained_message_authority": contained_message_authority,
+                "company_os_route_provider": (
+                    route_provider if contained_message_authority else None
+                ),
+                "company_os_route_model": (
+                    route_model if contained_message_authority else None
+                ),
+                "company_os_endpoint_model": (
+                    contained_local_runtime["model_id"]
+                    if contained_message_authority else None
+                ),
+                "desktop_contract": DESKTOP_BACKEND_CONTRACT,
+''',
+        "contained immediate session attestation",
+    )
+    source = replace_once(
+        source,
+        '''        "running": bool((session or {}).get("running")),
+        "desktop_contract": DESKTOP_BACKEND_CONTRACT,
+''',
+        '''        "running": bool((session or {}).get("running")),
+        "contained_message_authority": bool(
+            (session or {}).get("contained_message_authority")
+        ),
+        "company_os_route_provider": getattr(
+            agent, "_company_os_route_provider", None
+        ),
+        "company_os_route_model": getattr(agent, "_company_os_route_model", None),
+        "company_os_endpoint_model": getattr(
+            agent, "_company_os_endpoint_model", None
+        ),
+        "desktop_contract": DESKTOP_BACKEND_CONTRACT,
+''',
+        "contained session info attestation",
+    )
+    source = replace_once(
+        source,
+        '''    if err:
+        return err
+    # Re-bind to the current client transport for this request. This keeps
+''',
+        '''    if err:
+        return err
+    contained_message_authority = bool(session.get("contained_message_authority"))
+    if contained_message_authority and (
+        not isinstance(text, str)
+        or not text
+        or truncate_user_ordinal is not None
+        or session.get("attached_images")
+    ):
+        return _err(rid, 4002, "contained prompt must be one exact text turn")
+    # Re-bind to the current client transport for this request. This keeps
+''',
+        "contained prompt validation",
+    )
+    source = replace_once(
+        source,
+        '''        if session.get("running"):
+            return _err(rid, 4009, "session busy")
+''',
+        '''        if session.get("running"):
+            return _err(rid, 4009, "session busy")
+        if contained_message_authority and session.get("contained_turn_submitted"):
+            return _err(rid, 4009, "contained session already executed its turn")
+''',
+        "contained single-turn lease",
+    )
+    source = replace_once(
+        source,
+        '''        session["running"] = True
+        session["last_active"] = time.time()
+        session["prompt_generation"] = int(session.get("prompt_generation", 0)) + 1
+''',
+        '''        session["running"] = True
+        session["last_active"] = time.time()
+        if contained_message_authority:
+            session["contained_turn_submitted"] = True
+        session["prompt_generation"] = int(session.get("prompt_generation", 0)) + 1
+''',
+        "contained turn consumption",
+    )
+    source = replace_once(
+        source,
+        '''            _wire_callbacks(sid)
+            _sync_agent_model_with_config(sid, session)
+            cwd = _session_cwd(session)
+''',
+        '''            if not contained_message_authority:
+                _wire_callbacks(sid)
+                _sync_agent_model_with_config(sid, session)
+            cwd = _session_cwd(session)
+''',
+        "contained model route frozen",
+    )
+    source = replace_once(
+        source,
+        '''            if isinstance(prompt, str) and "@" in prompt:
+''',
+        '''            if (
+                not contained_message_authority
+                and isinstance(prompt, str)
+                and "@" in prompt
+            ):
+''',
+        "contained context reference preprocessing disabled",
+    )
+    source = replace_once(
+        source,
+        '''            if images:
+''',
+        '''            if images and not contained_message_authority:
+''',
+        "contained image routing disabled",
+    )
+    source = replace_once(
+        source,
+        '''        agent = session["agent"]
+    _emit("message.start", sid)
+''',
+        '''        agent = session["agent"]
+        contained_message_authority = bool(
+            session.get("contained_message_authority")
+        )
+    _emit("message.start", sid)
+''',
+        "contained prompt runtime scope",
+    )
+    extras_start = '''            try:
+                worker = _SlashWorker(key, getattr(agent, "model", _resolve_model()))
+'''
+    extras_end = '''
+            info = _session_info(agent, current)
+'''
+    start_index = source.find(extras_start)
+    end_index = source.find(extras_end, start_index)
+    if start_index < 0 or end_index < 0 or source.find(extras_start, start_index + 1) >= 0:
+        raise RuntimeError("contained background-service markers changed")
+    extras = source[start_index:end_index]
+    replacement = (
+        '''            if not current.get("contained_message_authority"):
+'''
+        + textwrap.indent(extras, "    ")
+    )
+    source = source[:start_index] + replacement + source[end_index:]
+    return source
+
+
+def patch_turn_context(source: str) -> str:
+    """Prevent plugins from adding hidden context to contained turns."""
+    start = '''    try:
+        from hermes_cli.plugins import invoke_hook as _invoke_hook
+        _pre_results = _invoke_hook(
+            "pre_llm_call",
+'''
+    end = "\n    # Per-turn file-mutation verifier state."
+    start_index = source.find(start)
+    end_index = source.find(end, start_index)
+    if start_index < 0 or end_index < 0 or source.find(start, start_index + 1) >= 0:
+        raise RuntimeError("contained pre-LLM plugin hook markers changed")
+    hook = source[start_index:end_index]
+    replacement = (
+        '''    if not getattr(agent, "_company_os_contained_message_authority", False):
+'''
+        + textwrap.indent(hook, "    ")
+    )
+    return source[:start_index] + replacement + source[end_index:]
+
+
+def patch_conversation_loop(source: str) -> str:
+    """Bypass mutable request middleware and hooks for contained turns."""
+    middleware_start = '''                try:
+                    from hermes_cli.middleware import apply_llm_request_middleware
+'''
+    middleware_end = '''
+                try:
+                    from hermes_cli.plugins import (
+                        has_hook,
+                        invoke_hook as _invoke_hook,
+                    )
+                    if has_hook("pre_api_request"):
+'''
+    start_index = source.find(middleware_start)
+    end_index = source.find(middleware_end, start_index)
+    if start_index < 0 or end_index < 0 or source.find(middleware_start, start_index + 1) >= 0:
+        raise RuntimeError("contained request middleware markers changed")
+    middleware = source[start_index:end_index]
+    replacement = (
+        '''                if getattr(agent, "_company_os_contained_message_authority", False):
+                    _original_api_kwargs = dict(api_kwargs)
+                    _llm_middleware_trace = []
+                else:
+'''
+        + textwrap.indent(middleware, "    ")
+    )
+    source = source[:start_index] + replacement + source[end_index:]
+
+    pre_hook_needle = '                    if has_hook("pre_api_request"):\n'
+    hook_needle_index = source.find(pre_hook_needle)
+    hook_start = source.rfind("                try:\n", 0, hook_needle_index)
+    hook_end = source.find(
+        '\n                if env_var_enabled("HERMES_DUMP_REQUESTS"):',
+        hook_needle_index,
+    )
+    if hook_needle_index < 0 or hook_start < 0 or hook_end < 0:
+        raise RuntimeError("contained pre-API plugin hook markers changed")
+    hook = source[hook_start:hook_end]
+    replacement = (
+        '''                if not getattr(agent, "_company_os_contained_message_authority", False):
+'''
+        + textwrap.indent(hook, "    ")
+    )
+    return source[:hook_start] + replacement + source[hook_end:]
 
 
 def patch_agent_init(source: str) -> str:
@@ -1678,6 +2272,8 @@ def patch_telegram(source: str) -> str:
 
 PATCHERS: Dict[str, Callable[[str], str]] = {
     "agent/agent_init.py": patch_agent_init,
+    "agent/conversation_loop.py": patch_conversation_loop,
+    "agent/turn_context.py": patch_turn_context,
     "tools/approval.py": patch_approval,
     "tools/mcp_tool.py": patch_mcp_tool,
     "tui_gateway/server.py": patch_server,

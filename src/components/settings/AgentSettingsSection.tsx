@@ -389,8 +389,8 @@ export function AgentSettingsSection({
                         Sandboxed sessions gain write access to those CLIs' own settings and session
                         folders. Some CLIs (Codex among them) will not even start without it; others
                         lose their login. Those folders configure software that also runs outside
-                        Company OS's sandbox, so leave this off unless you want Company OS operating your CLIs.
-                        Applies to new sessions.
+                        Company OS's sandbox, so leave this off unless you want Company OS operating
+                        your CLIs. Applies to new sessions.
                       </>
                     }
                     width={320}
@@ -506,7 +506,7 @@ function CharacterGroup() {
         Character
       </h2>
       <p className="settings-group-description">
-        How Company OS talks and behaves in agent sessions. Rewrite it freely; Company OS's identity, privacy
+        How Donna talks and behaves in agent sessions. Rewrite it freely; Donna's identity, privacy
         rules, and tool instructions stay the same. Saved to CHARACTER.md, which you can also edit
         directly. Applies to new sessions.
       </p>
@@ -516,7 +516,7 @@ function CharacterGroup() {
           value={draft}
           rows={6}
           maxLength={CHARACTER_MAX_LENGTH}
-          aria-label="Company OS's character"
+          aria-label="Donna's character"
           disabled={status === null}
           onChange={(event) => setDraft(event.currentTarget.value)}
         />

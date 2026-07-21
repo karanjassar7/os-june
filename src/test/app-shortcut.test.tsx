@@ -79,6 +79,14 @@ const mocks = vi.hoisted(() => ({
   osAccountsCancelLogin: vi.fn(),
   osAccountsLogout: vi.fn(),
   osAccountsUpgrade: vi.fn(),
+  companyOsCopilotRegisterDevice: vi.fn(),
+  companyOsCopilotListSessions: vi.fn(),
+  companyOsCopilotCreateSession: vi.fn(),
+  companyOsCopilotListMessages: vi.fn(),
+  companyOsCopilotSubmitTurn: vi.fn(),
+  companyOsCopilotResumeSubmissions: vi.fn(),
+  companyOsCopilotExecuteTurn: vi.fn(),
+  companyOsCopilotPendingTurns: vi.fn(),
   agentHudShow: vi.fn(),
   agentOpenReady: vi.fn().mockResolvedValue(null),
   agentHudHide: vi.fn(),
@@ -214,6 +222,14 @@ vi.mock("../lib/tauri", () => ({
   osAccountsCancelLogin: mocks.osAccountsCancelLogin,
   osAccountsLogout: mocks.osAccountsLogout,
   osAccountsUpgrade: mocks.osAccountsUpgrade,
+  companyOsCopilotRegisterDevice: mocks.companyOsCopilotRegisterDevice,
+  companyOsCopilotListSessions: mocks.companyOsCopilotListSessions,
+  companyOsCopilotCreateSession: mocks.companyOsCopilotCreateSession,
+  companyOsCopilotListMessages: mocks.companyOsCopilotListMessages,
+  companyOsCopilotSubmitTurn: mocks.companyOsCopilotSubmitTurn,
+  companyOsCopilotResumeSubmissions: mocks.companyOsCopilotResumeSubmissions,
+  companyOsCopilotExecuteTurn: mocks.companyOsCopilotExecuteTurn,
+  companyOsCopilotPendingTurns: mocks.companyOsCopilotPendingTurns,
   agentHudShow: mocks.agentHudShow,
   agentOpenReady: mocks.agentOpenReady,
   agentHudHide: mocks.agentHudHide,
@@ -370,6 +386,11 @@ describe("App shortcuts", () => {
     mocks.osAccountsLogout.mockResolvedValue(undefined);
     mocks.osAccountsCancelLogin.mockResolvedValue(undefined);
     mocks.osAccountsUpgrade.mockResolvedValue(undefined);
+    mocks.companyOsCopilotRegisterDevice.mockResolvedValue({});
+    mocks.companyOsCopilotListSessions.mockResolvedValue({ data: [] });
+    mocks.companyOsCopilotListMessages.mockResolvedValue([]);
+    mocks.companyOsCopilotResumeSubmissions.mockResolvedValue([]);
+    mocks.companyOsCopilotPendingTurns.mockResolvedValue([]);
     mocks.ensureHermesBridgeSession.mockResolvedValue({});
     mocks.hermesAgentCliAccess.mockResolvedValue({ enabled: false });
     mocks.hermesBridgeFilesystemSnapshot.mockResolvedValue({ roots: [] });
@@ -466,6 +487,29 @@ describe("App shortcuts", () => {
     ).toBeInTheDocument();
   });
 
+  it("clears a failed sign-out error after the next successful account transition", async () => {
+    const user = userEvent.setup();
+    mocks.osAccountsLogout
+      .mockRejectedValueOnce(new Error("Company OS is temporarily unreachable"))
+      .mockResolvedValueOnce(undefined);
+
+    render(<App />);
+
+    await waitFor(() => expect(mocks.getNote).toHaveBeenCalledWith("note-1"));
+    await user.click(screen.getByRole("button", { name: "alex@example.com, account menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    expect(await screen.findByText("Company OS is temporarily unreachable")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Welcome to Company OS" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "alex@example.com, account menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Welcome to Company OS" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Company OS is temporarily unreachable")).toBeNull();
+  });
+
   it("keeps notes, session history, and sign out available while funding is required", async () => {
     const user = userEvent.setup();
     mocks.osAccountsStatus.mockResolvedValue({
@@ -511,8 +555,11 @@ describe("App shortcuts", () => {
     // The copy renders on the composer notice and inside the sidebar chip's
     // (collapsed) reveal.
     expect(
-      (await screen.findAllByText("Your starter credits are used up. Upgrade to keep using Company OS."))
-        .length,
+      (
+        await screen.findAllByText(
+          "Your starter credits are used up. Upgrade to keep using Company OS.",
+        )
+      ).length,
     ).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: "Upgrade to Pro" }).length).toBeGreaterThan(0);
     // The notice is not a dialog and offers no dismissal.
@@ -587,11 +634,12 @@ describe("App shortcuts", () => {
 
     await waitFor(() => expect(mocks.getNote).toHaveBeenCalledWith("note-1"));
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "Summarize my notes");
     expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
     expect(
-      screen.getAllByText("Your starter credits are used up. Upgrade to keep using Company OS.").length,
+      screen.getAllByText("Your starter credits are used up. Upgrade to keep using Company OS.")
+        .length,
     ).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Dictate" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Dictate" })).toHaveAttribute(
@@ -608,14 +656,15 @@ describe("App shortcuts", () => {
     // The editor footer docks the same funding notice the composers use
     // (plus the copy inside the sidebar chip's collapsed reveal).
     expect(
-      screen.getAllByText("Your starter credits are used up. Upgrade to keep using Company OS.").length,
+      screen.getAllByText("Your starter credits are used up. Upgrade to keep using Company OS.")
+        .length,
     ).toBeGreaterThan(1);
     expect(screen.getByRole("button", { name: /Retry/i })).toBeDisabled();
     expect(screen.getByText(/Add credits before retrying note generation\./)).toBeInTheDocument();
     expect(mocks.startRecording).not.toHaveBeenCalled();
     expect(mocks.retryProcessing).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Ask Company OS" }));
+    await user.click(screen.getByRole("button", { name: "Ask Donna" }));
     expect(screen.getByRole("button", { name: "Dictate" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Dictate" })).toHaveAttribute(
       "title",
@@ -659,7 +708,7 @@ describe("App shortcuts", () => {
     });
 
     await waitFor(() =>
-      expect(screen.getByRole("textbox", { name: "Message Company OS" })).toHaveTextContent(
+      expect(screen.getByRole("textbox", { name: "Message Donna" })).toHaveTextContent(
         "Summarize the launch plan",
       ),
     );

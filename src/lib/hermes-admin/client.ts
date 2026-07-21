@@ -140,7 +140,7 @@ export type HermesInstallCatalogPayload = {
 
 /** Payload for `POST /api/profiles`, matching the dashboard's `ProfileCreate`
  * schema (v2026.6.19). `name` is the only required field. `clone_from_default`
- * seeds the new profile from Company OS's default (so it inherits Company OS's identity and
+ * seeds the new profile from Company OS's default (so it inherits Donna's identity and
  * bundled skills unless `no_skills` is set); `keep_skills` narrows which bundled
  * skills survive; `hub_skills` installs optional hub skills at create time;
  * `mcp_servers` attaches MCP servers. `provider`/`model` set the generation

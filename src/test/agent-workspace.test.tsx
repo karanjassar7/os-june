@@ -862,7 +862,7 @@ describe("AgentWorkspace", () => {
 
     render(<AgentWorkspace />);
 
-    expect(await screen.findByRole("textbox", { name: "Message Company OS" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Message Donna" })).toBeInTheDocument();
     await waitFor(() => expect(mocks.listHermesSessions).toHaveBeenCalled());
     expect(screen.queryByText("Existing session")).toBeNull();
     expect(screen.queryByText("Existing task")).toBeNull();
@@ -1109,7 +1109,7 @@ describe("AgentWorkspace", () => {
 
     render(<AgentWorkspace />);
 
-    expect(await screen.findByRole("textbox", { name: "Message Company OS" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Message Donna" })).toBeInTheDocument();
     await user.type(screen.getByRole("textbox"), "stale hero draft");
 
     act(() => {
@@ -1121,7 +1121,7 @@ describe("AgentWorkspace", () => {
     });
 
     expect(await screen.findByRole("dialog", { name: "Issue report" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Message Company OS" })).not.toHaveTextContent(
+    expect(screen.getByRole("textbox", { name: "Message Donna" })).not.toHaveTextContent(
       "stale hero draft",
     );
   });
@@ -1210,7 +1210,7 @@ describe("AgentWorkspace", () => {
     render(<AgentWorkspace initialSession={existingSession} />);
 
     expect(await screen.findByText("Existing session")).toBeInTheDocument();
-    await user.type(screen.getByRole("textbox", { name: "Message Company OS" }), "start carefully");
+    await user.type(screen.getByRole("textbox", { name: "Message Donna" }), "start carefully");
     await user.click(screen.getByRole("button", { name: "Send message" }));
 
     const stopWhileStarting = await screen.findByRole("button", { name: "Stop Company OS" });
@@ -1235,7 +1235,7 @@ describe("AgentWorkspace", () => {
     render(<AgentWorkspace initialSession={existingSession} />);
 
     expect(await screen.findByText("Existing session")).toBeInTheDocument();
-    const composer = screen.getByRole("textbox", { name: "Message Company OS" });
+    const composer = screen.getByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1286,7 +1286,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1364,7 +1364,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1423,7 +1423,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     const first = render(<AgentWorkspace initialSession={existingSession} />);
 
-    let composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    let composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1438,7 +1438,7 @@ describe("AgentWorkspace", () => {
 
     first.unmount();
     render(<AgentWorkspace initialSession={existingSession} />);
-    composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    composer = await screen.findByRole("textbox", { name: "Message Donna" });
     expect(await screen.findByText("first queued message")).toBeInTheDocument();
     await waitFor(() =>
       expect(mocks.listen).toHaveBeenCalledWith("tauri://drag-drop", expect.any(Function)),
@@ -1485,7 +1485,7 @@ describe("AgentWorkspace", () => {
       .mockResolvedValue(skillDocument);
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1547,7 +1547,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1606,7 +1606,7 @@ describe("AgentWorkspace", () => {
     );
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1657,7 +1657,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1714,7 +1714,7 @@ describe("AgentWorkspace", () => {
     );
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "/repo-build-pr pending deletion");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(mocks.getHermesBridgeSkill).toHaveBeenCalledTimes(1));
@@ -1780,7 +1780,7 @@ describe("AgentWorkspace", () => {
     mocks.imagePromptMayBeExplicit.mockResolvedValue(true);
     const view = render(<AgentWorkspace initialSession={existingSession} />);
 
-    let composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    let composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1800,7 +1800,7 @@ describe("AgentWorkspace", () => {
     await waitFor(() => expect(mocks.getHermesBridgeSkill).toHaveBeenCalledTimes(1));
 
     view.rerender(<AgentWorkspace initialSession={secondSession} />);
-    composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await waitFor(() => expect(composer).toHaveTextContent(""));
     await user.type(composer, "/image explicit prompt in session B");
     fireEvent.submit(document.querySelector(".agent-composer") as HTMLFormElement);
@@ -1826,7 +1826,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1871,7 +1871,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -1946,7 +1946,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -2023,7 +2023,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -2070,7 +2070,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -2136,7 +2136,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -2188,7 +2188,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -2252,7 +2252,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -2300,7 +2300,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "start the audit");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() =>
@@ -2343,7 +2343,7 @@ describe("AgentWorkspace", () => {
 
     render(<AgentWorkspace />);
 
-    expect(await screen.findByRole("textbox", { name: "Message Company OS" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Message Donna" })).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", {
         name: "Add files, notes, or reports",
@@ -2369,7 +2369,7 @@ describe("AgentWorkspace", () => {
 
     render(<AgentWorkspace />);
 
-    expect(await screen.findByRole("textbox", { name: "Message Company OS" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Message Donna" })).toBeInTheDocument();
 
     // Open a Bug report and stage a draft: a description plus a dropped file.
     await user.click(screen.getByRole("button", { name: "Add files, notes, or reports" }));
@@ -2485,7 +2485,9 @@ describe("AgentWorkspace", () => {
         sessionId: "session-2",
       }),
     );
-    expect(await screen.findByText(/Your report was sent to the Company OS team/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Your report was sent to the Company OS team/),
+    ).toBeInTheDocument();
     // Drain the post-terminal refresh timer before the test ends so its
     // session refetch cannot land inside a later test's render.
     await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
@@ -2849,7 +2851,9 @@ describe("AgentWorkspace", () => {
         sessionId: "session-2",
       }),
     );
-    expect(await screen.findByText(/Your report was sent to the Company OS team/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Your report was sent to the Company OS team/),
+    ).toBeInTheDocument();
     await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
   });
 
@@ -3839,7 +3843,9 @@ describe("AgentWorkspace", () => {
 
     await user.click(screen.getByRole("button", { name: "Send report" }));
 
-    expect(await screen.findByText(/Your report was sent to the Company OS team/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Your report was sent to the Company OS team/),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/The issue report could not be sent/)).toBeNull();
     expect(screen.queryByText(/upstream_provider_failed/)).toBeNull();
     await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
@@ -4052,7 +4058,7 @@ describe("AgentWorkspace", () => {
     render(<AgentWorkspace initialSession={existingSession} />);
 
     const composer = await screen.findByRole("textbox", {
-      name: "Message Company OS",
+      name: "Message Donna",
     });
     await user.type(composer, "/model anonymous");
     await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -4114,7 +4120,7 @@ describe("AgentWorkspace", () => {
     const user = userEvent.setup();
     const { rerender } = render(<AgentWorkspace initialSession={existingSession} />);
 
-    const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
     await user.type(composer, "/model kimi");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(mocks.listVeniceModels).toHaveBeenCalled());
@@ -4928,7 +4934,7 @@ describe("AgentWorkspace", () => {
       render(<AgentWorkspace initialSession={titlelessSession} />);
 
       await user.type(
-        await screen.findByRole("textbox", { name: "Message Company OS" }),
+        await screen.findByRole("textbox", { name: "Message Donna" }),
         "Check the signing step too",
       );
       await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -4970,7 +4976,7 @@ describe("AgentWorkspace", () => {
     try {
       render(<AgentWorkspace initialSessionId="session-cold-start" />);
 
-      await user.type(await screen.findByRole("textbox", { name: "Message Company OS" }), prompt);
+      await user.type(await screen.findByRole("textbox", { name: "Message Donna" }), prompt);
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
       await waitFor(() =>
@@ -7273,7 +7279,7 @@ describe("AgentWorkspace", () => {
     // session also renders the feature 06 steer input (another textbox), so a
     // bare textbox query would be ambiguous here.
     await waitFor(() =>
-      expect(screen.getByRole("textbox", { name: "Message Company OS" }).textContent).toBe(""),
+      expect(screen.getByRole("textbox", { name: "Message Donna" }).textContent).toBe(""),
     );
   });
 
@@ -7332,7 +7338,7 @@ describe("AgentWorkspace", () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByRole("textbox", { name: "Message Company OS" })).toHaveTextContent(prompt),
+      expect(screen.getByRole("textbox", { name: "Message Donna" })).toHaveTextContent(prompt),
     );
     expect(window.sessionStorage.getItem("june:agent:new-session-draft")).toContain(prompt);
     expect(mocks.gatewayRequest).not.toHaveBeenCalledWith("session.create", expect.anything());
@@ -7356,7 +7362,7 @@ describe("AgentWorkspace", () => {
     });
 
     await waitFor(() =>
-      expect(screen.getByRole("textbox", { name: "Message Company OS" })).toHaveTextContent(prompt),
+      expect(screen.getByRole("textbox", { name: "Message Donna" })).toHaveTextContent(prompt),
     );
     expect(window.sessionStorage.getItem("june:agent:new-session-draft")).toContain(prompt);
     expect(mocks.gatewayRequest).not.toHaveBeenCalledWith("session.create", expect.anything());
@@ -7458,7 +7464,9 @@ describe("AgentWorkspace", () => {
     );
     // The working flag clears even before any gateway event arrives, so the
     // stop control goes away and the session no longer reads as thinking.
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop Company OS" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Stop Company OS" })).toBeNull(),
+    );
     // Stopping also tears down the per-session gateway listener, so a
     // straggler "running" event can't flip the session back to working.
     expect(mocks.gatewayEventHandlers.size).toBe(0);
@@ -7520,7 +7528,9 @@ describe("AgentWorkspace", () => {
     );
     // ...yet the Stop control is already gone and the listener torn down,
     // proving the stop did not block on the RPC.
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop Company OS" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Stop Company OS" })).toBeNull(),
+    );
     expect(mocks.gatewayEventHandlers.size).toBe(0);
   });
 
@@ -8473,7 +8483,9 @@ describe("AgentWorkspace", () => {
 
     expect(await screen.findByText("Approval expired")).toBeInTheDocument();
     expect(
-      await screen.findByText("This approval is no longer pending. Company OS did not approve anything."),
+      await screen.findByText(
+        "This approval is no longer pending. Company OS did not approve anything.",
+      ),
     ).toBeInTheDocument();
     expect(pendingActionStore.openRecords().some((row) => row.requestId === "mcp-stale")).toBe(
       false,
@@ -9022,7 +9034,9 @@ describe("AgentWorkspace", () => {
         { sessionId: "session-2", summary: "Company OS has a question." },
       ]),
     );
-    expect(statusDetails.some((detail) => detail.summary === "Company OS needs approval.")).toBe(false);
+    expect(statusDetails.some((detail) => detail.summary === "Company OS needs approval.")).toBe(
+      false,
+    );
     window.removeEventListener(AGENT_SESSION_STATUS_EVENT, handleStatus);
   });
 
@@ -13455,7 +13469,9 @@ describe("AgentWorkspace", () => {
     const rearmed = await screen.findByRole("button", { name: "Sandboxed" });
     await user.click(rearmed);
     await user.click(screen.getByRole("menuitemradio", { name: /^Unrestricted/ }));
-    expect(screen.queryByRole("menu", { name: "What can Company OS change?" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("menu", { name: "What can Company OS change?" }),
+    ).not.toBeInTheDocument();
     // Not armed until the dialog confirms.
     expect(screen.getByRole("button", { name: "Sandboxed" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Turn on Unrestricted" }));
@@ -13496,7 +13512,9 @@ describe("AgentWorkspace", () => {
     await user.keyboard("{Escape}");
 
     await waitFor(() =>
-      expect(screen.queryByRole("menu", { name: "What can Company OS change?" })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole("menu", { name: "What can Company OS change?" }),
+      ).not.toBeInTheDocument(),
     );
     expect(trigger).toHaveFocus();
   });
@@ -13763,7 +13781,9 @@ describe("AgentWorkspace", () => {
         sessionId: "session-1",
       }),
     );
-    expect(await screen.findByText(/Your report was sent to the Company OS team/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Your report was sent to the Company OS team/),
+    ).toBeInTheDocument();
   });
 
   it("confirms a no-session Hermes 5xx bug report after sending (JUN-167)", async () => {
@@ -13789,7 +13809,9 @@ describe("AgentWorkspace", () => {
         attachmentPaths: [],
       }),
     );
-    expect(await screen.findByText(/Your report was sent to the Company OS team/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Your report was sent to the Company OS team/),
+    ).toBeInTheDocument();
   });
 
   it("re-fetches the transcript when Try again is clicked on a Hermes 5xx banner (JUN-167)", async () => {
@@ -14166,7 +14188,7 @@ describe("AgentWorkspace", () => {
       render(<AgentWorkspace initialSession={existingSession} />);
 
       const composer = await screen.findByRole("textbox", {
-        name: "Message Company OS",
+        name: "Message Donna",
       });
       await user.type(composer, "Work through the current response");
       await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -14227,7 +14249,7 @@ describe("AgentWorkspace", () => {
       const user = userEvent.setup();
       render(<AgentWorkspace initialSession={existingSession} />);
 
-      const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+      const composer = await screen.findByRole("textbox", { name: "Message Donna" });
       await user.type(composer, "Start the active agent run");
       await user.click(screen.getByRole("button", { name: "Send message" }));
       await waitFor(() =>
@@ -14313,7 +14335,7 @@ describe("AgentWorkspace", () => {
       const user = userEvent.setup();
       render(<AgentWorkspace initialSession={existingSession} />);
 
-      const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+      const composer = await screen.findByRole("textbox", { name: "Message Donna" });
       await user.type(composer, "Start the active agent run");
       await user.click(screen.getByRole("button", { name: "Send message" }));
       await waitFor(() =>
@@ -14415,7 +14437,7 @@ describe("AgentWorkspace", () => {
         }
         return Promise.resolve({});
       });
-      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
+      const composer = screen.getByRole("textbox", { name: "Message Donna" });
       await user.type(composer, "Use the queued model");
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -14473,7 +14495,7 @@ describe("AgentWorkspace", () => {
         return Promise.resolve({});
       });
 
-      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
+      const composer = screen.getByRole("textbox", { name: "Message Donna" });
       await user.type(composer, "Send with Kimi");
       await user.click(screen.getByRole("button", { name: "Send message" }));
       await waitFor(() => expect(configAttempts).toBe(2));
@@ -14533,12 +14555,12 @@ describe("AgentWorkspace", () => {
       const user = userEvent.setup();
       render(<AgentWorkspace />);
 
-      let composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+      let composer = await screen.findByRole("textbox", { name: "Message Donna" });
       await user.type(composer, "Original new-session message");
       await user.click(screen.getByRole("button", { name: "Start session" }));
       await waitFor(() => expect(createAttempts).toBe(1));
 
-      composer = screen.getByRole("textbox", { name: "Message Company OS" });
+      composer = screen.getByRole("textbox", { name: "Message Donna" });
       await user.type(composer, "Newer draft stays here");
       await act(async () => {
         rejectFirstCreate(new Error("Session creation unavailable"));
@@ -14546,7 +14568,7 @@ describe("AgentWorkspace", () => {
 
       expect(await screen.findByText("Original new-session message")).toBeInTheDocument();
       expect(screen.getByRole("region", { name: "Up next" })).toBeInTheDocument();
-      composer = screen.getByRole("textbox", { name: "Message Company OS" });
+      composer = screen.getByRole("textbox", { name: "Message Donna" });
       expect(composer).toHaveTextContent("Newer draft stays here");
       expect(mocks.gatewayRequest).not.toHaveBeenCalledWith("prompt.submit", expect.anything());
 
@@ -14575,7 +14597,7 @@ describe("AgentWorkspace", () => {
 
       expect(mocks.setCostQuality).not.toHaveBeenCalled();
       expect(mocks.setVeniceModel).not.toHaveBeenCalled();
-      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
+      const composer = screen.getByRole("textbox", { name: "Message Donna" });
       await user.type(composer, "Use lower-cost Auto next");
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -14618,7 +14640,7 @@ describe("AgentWorkspace", () => {
       expect(dialog).toBeInTheDocument();
       expect(mocks.setCostQuality).not.toHaveBeenCalled();
       expect(mocks.setVeniceModel).not.toHaveBeenCalled();
-      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
+      const composer = screen.getByRole("textbox", { name: "Message Donna" });
       await user.type(composer, "Use the factory fallback next");
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -14696,7 +14718,7 @@ describe("AgentWorkspace", () => {
       expect(await screen.findByRole("button", { name: "Model: Kimi K2.6" })).toBeInTheDocument();
       expect(finishModelSave).toBeDefined();
 
-      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
+      const composer = screen.getByRole("textbox", { name: "Message Donna" });
       await user.type(composer, "Start before settings finish");
       await user.click(screen.getByRole("button", { name: "Start session" }));
 
@@ -14754,7 +14776,7 @@ describe("AgentWorkspace", () => {
       const user = userEvent.setup();
       render(<AgentWorkspace />);
 
-      const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+      const composer = await screen.findByRole("textbox", { name: "Message Donna" });
       await user.click(await screen.findByRole("button", { name: "Model: Auto (Higher)" }));
       const dialog = await screen.findByRole("dialog", { name: "Choose text model" });
       await user.click(within(dialog).getByRole("button", { name: /Preference/ }));
@@ -14833,7 +14855,7 @@ describe("AgentWorkspace", () => {
       const user = userEvent.setup();
       render(<AgentWorkspace />);
 
-      const composer = await screen.findByRole("textbox", { name: "Message Company OS" });
+      const composer = await screen.findByRole("textbox", { name: "Message Donna" });
       await screen.findByRole("button", { name: "Model: GLM 5.2" });
       await user.type(composer, command);
       fireEvent.submit(document.querySelector(".agent-composer") as HTMLFormElement);
@@ -14866,7 +14888,7 @@ describe("AgentWorkspace", () => {
       });
       await screen.findByRole(resultRole, { name: resultName });
 
-      await user.type(screen.getByRole("textbox", { name: "Message Company OS" }), "Use Kimi now");
+      await user.type(screen.getByRole("textbox", { name: "Message Donna" }), "Use Kimi now");
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
       await waitFor(() =>
@@ -15082,7 +15104,7 @@ describe("AgentWorkspace", () => {
       expect(mocks.setLocalGenerationEnabled).not.toHaveBeenCalled();
       expect(mocks.gatewayRequest).not.toHaveBeenCalledWith("config.set", expect.anything());
 
-      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
+      const composer = screen.getByRole("textbox", { name: "Message Donna" });
       await user.type(composer, "Use the local model next");
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -15132,7 +15154,7 @@ describe("AgentWorkspace", () => {
       ).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Model: Local: llama3.1:8b" })).toBeNull();
 
-      const composer = screen.getByRole("textbox", { name: "Message Company OS" });
+      const composer = screen.getByRole("textbox", { name: "Message Donna" });
       await user.type(composer, "Keep this route remote");
       await user.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -15171,7 +15193,7 @@ describe("AgentWorkspace", () => {
         name: "Model: Local: llama3.1:8b",
       });
       const composer = await screen.findByRole("textbox", {
-        name: "Message Company OS",
+        name: "Message Donna",
       });
       await user.type(composer, "hello local");
       await user.click(screen.getByRole("button", { name: "Start session" }));

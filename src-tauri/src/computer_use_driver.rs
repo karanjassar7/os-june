@@ -252,9 +252,11 @@ where
             "tools/list" => Response::ok(id, allowed_tool_list(&registry, &allowed)),
             "tools/call" => match request.tool_call() {
                 Err(error) => Response::error(id, -32602, format!("Invalid params: {error}")),
-                Ok(call) if !allowed.contains(call.name.as_str()) => {
-                    Response::error(id, -32601, "That driver tool is not available to Company OS.")
-                }
+                Ok(call) if !allowed.contains(call.name.as_str()) => Response::error(
+                    id,
+                    -32601,
+                    "That driver tool is not available to Company OS.",
+                ),
                 Ok(call) if !arguments_are_narrow(&call.name, &call.args) => Response::error(
                     id,
                     -32602,
@@ -308,10 +310,8 @@ fn process_is_june(pid: libc::pid_t) -> bool {
         .map(PathBuf::from)
         .collect();
     if let (Some(helper_app), Some(outer_app)) = (app_ancestors.first(), app_ancestors.get(1)) {
-        return same_file(
-            &process_path,
-            &packaged_host_executable_path(outer_app),
-        ) && packaged_signatures_match(outer_app, helper_app);
+        return same_file(&process_path, &packaged_host_executable_path(outer_app))
+            && packaged_signatures_match(outer_app, helper_app);
     }
 
     // Development builds are not nested yet. Accept only the Cargo binary or

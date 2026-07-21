@@ -2956,7 +2956,8 @@ async fn park_app_authorization(
         action_id,
         action: "use_app".to_string(),
         target_app: sanitize_line(target_app),
-        summary: "Company OS can inspect and operate this app until the current task ends.".to_string(),
+        summary: "Company OS can inspect and operate this app until the current task ends."
+            .to_string(),
         capture_path: None,
         requested_at_ms: now,
         expires_at_ms: now.saturating_add(APPROVAL_TIMEOUT.as_millis() as u64),
@@ -3001,7 +3002,10 @@ fn validate_sensitive_action(
     if blocked_target(&target.app_name, &target.identity) {
         return Err(AppError::new(
             "computer_use_target_blocked",
-            format!("Company OS cannot operate {} with Computer use.", target.app_name),
+            format!(
+                "Company OS cannot operate {} with Computer use.",
+                target.app_name
+            ),
         ));
     }
     let references = referenced_elements(action, arguments);
@@ -3479,6 +3483,7 @@ fn blocked_app(app: &str) -> bool {
         .flat_map(char::to_lowercase)
         .collect();
     [
+        "companyos",
         "june",
         "terminal",
         "iterm",
@@ -4000,8 +4005,9 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn permission_drag_publishes_the_real_helper_app_bundle() {
-        let executable =
-            Path::new("/tmp/Company OS Computer Use Driver.app/Contents/MacOS/june-computer-use-driver");
+        let executable = Path::new(
+            "/tmp/Company OS Computer Use Driver.app/Contents/MacOS/june-computer-use-driver",
+        );
         assert_eq!(
             permission_drag_bundle_path(executable),
             Some(PathBuf::from("/tmp/Company OS Computer Use Driver.app"))
@@ -4011,8 +4017,9 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn driver_launch_uses_launch_services_and_the_helper_bundle() {
-        let executable =
-            Path::new("/tmp/Company OS Computer Use Driver.app/Contents/MacOS/june-computer-use-driver");
+        let executable = Path::new(
+            "/tmp/Company OS Computer Use Driver.app/Contents/MacOS/june-computer-use-driver",
+        );
         let launch = driver_launch_spec(
             executable,
             Path::new("/tmp/june-cua-test/driver.sock"),

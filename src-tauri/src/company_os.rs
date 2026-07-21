@@ -3,9 +3,9 @@
 //! The browser mints a short-lived, single-use authorization code for the
 //! signed-in user and hands it back through the `companyos://connect` deep
 //! link. This module proves possession of the PKCE verifier, redeems the code
-//! for an `ext.voice` bearer, and stores only that bearer in macOS Keychain.
-//! The browser and webview never receive the bearer, and the webview receives
-//! status metadata only.
+//! for a server-selected desktop profile, and stores the bearer plus its safe
+//! device-binding metadata in separate macOS Keychain entries. The browser and
+//! webview never receive the bearer; the webview receives status metadata only.
 
 use crate::domain::types::AppError;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -19,6 +19,7 @@ use zeroize::Zeroizing;
 
 const KEYCHAIN_SERVICE: &str = "ai.goodads.companyos.desktop";
 const KEYCHAIN_USER: &str = "external-api-token";
+const KEYCHAIN_METADATA_USER: &str = "connection-metadata-v1";
 const KEYCHAIN_PROBE_SERVICE: &str = "ai.goodads.companyos.desktop.availability";
 const KEYCHAIN_PROBE_USER: &str = "preflight";
 const DEFAULT_COMPANY_OS_URL: &str = "http://127.0.0.1:3000";
@@ -29,6 +30,8 @@ const REDEEM_RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(250), Duration
 const REDEEM_RATE_LIMIT_DELAY: Duration = Duration::from_secs(60);
 const AUTHORIZATION_CODE_PREFIX: &str = "coauth_";
 const TOKEN_PREFIX: &str = "coext_";
+const CONVERSATION_CLIENT_PROFILE: &str = "conversation-v1";
+const CONVERSATION_SCOPES: [&str; 2] = ["ext.voice", "copilot.use"];
 const STATE_RANDOM_BYTES: usize = 24;
 const PKCE_RANDOM_BYTES: usize = 32;
 const BUILD_COMPANY_OS_WEB_URL: Option<&str> = option_env!("COMPANY_OS_WEB_URL");
@@ -92,6 +95,26 @@ struct RedeemData {
     token_prefix: String,
     expires_at: String,
     scopes: Vec<String>,
+    client_profile: String,
+    device_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RevokeData {
+    revoked: bool,
+    token_prefix: String,
+    revoked_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionMetadata {
+    pub token_prefix: String,
+    pub expires_at: String,
+    pub scopes: Vec<String>,
+    pub client_profile: String,
+    pub device_id: String,
 }
 
 struct PkceAttempt {
@@ -120,8 +143,9 @@ impl PkceAttempt {
 
     fn browser_url(&self) -> String {
         format!(
-            "{}/settings/extension-connect?client=desktop&redirect_uri={}&code_challenge={}",
+            "{}/settings/extension-connect?client=desktop&client_profile={}&redirect_uri={}&code_challenge={}",
             web_url(),
+            CONVERSATION_CLIENT_PROFILE,
             urlencoding::encode(&self.redirect_uri()),
             urlencoding::encode(&self.challenge),
         )
@@ -197,9 +221,9 @@ pub async fn company_os_connect(
     clear_flow(&flow);
 
     let authorization_code = Zeroizing::new(outcome?);
-    let token =
-        Zeroizing::new(redeem_authorization_code(&authorization_code, &attempt.verifier).await?);
-    store_token(&token).await?;
+    let credential = redeem_authorization_code(&authorization_code, &attempt.verifier).await?;
+    let token = Zeroizing::new(credential.token.clone());
+    store_credential(&credential).await?;
     fetch_status(&token).await
 }
 
@@ -211,7 +235,16 @@ pub fn company_os_cancel_connect(flow: tauri::State<'_, ConnectFlow>) -> Result<
 
 #[tauri::command]
 pub async fn company_os_disconnect() -> Result<(), AppError> {
-    delete_token().await
+    let Some(token) = load_token().await? else {
+        return delete_credential().await;
+    };
+    revoke_token_at(http_client(), &api_url(), &token).await?;
+    delete_credential().await
+}
+
+#[tauri::command]
+pub async fn company_os_connection_metadata() -> Result<Option<ConnectionMetadata>, AppError> {
+    load_connection_metadata().await
 }
 
 pub async fn access_token() -> Result<String, AppError> {
@@ -378,7 +411,7 @@ fn valid_prefixed_b64url(value: &str, prefix: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
 }
 
-async fn redeem_authorization_code(code: &str, verifier: &str) -> Result<String, AppError> {
+async fn redeem_authorization_code(code: &str, verifier: &str) -> Result<RedeemData, AppError> {
     redeem_authorization_code_at(http_client(), &api_url(), code, verifier).await
 }
 
@@ -387,7 +420,7 @@ async fn redeem_authorization_code_at(
     base_url: &str,
     code: &str,
     verifier: &str,
-) -> Result<String, AppError> {
+) -> Result<RedeemData, AppError> {
     redeem_authorization_code_at_with_delays(client, base_url, code, verifier, &REDEEM_RETRY_DELAYS)
         .await
 }
@@ -398,7 +431,7 @@ async fn redeem_authorization_code_at_with_delays(
     code: &str,
     verifier: &str,
     retry_delays: &[Duration],
-) -> Result<String, AppError> {
+) -> Result<RedeemData, AppError> {
     redeem_authorization_code_at_with_retry_policy(
         client,
         base_url,
@@ -417,7 +450,7 @@ async fn redeem_authorization_code_at_with_retry_policy(
     verifier: &str,
     retry_delays: &[Duration],
     rate_limit_fallback: Duration,
-) -> Result<String, AppError> {
+) -> Result<RedeemData, AppError> {
     let endpoint = format!(
         "{}/api/ext/v1/connections/desktop/redeem",
         base_url.trim_end_matches('/')
@@ -477,25 +510,61 @@ fn retry_after_delay(headers: &reqwest::header::HeaderMap, fallback: Duration) -
         .unwrap_or(fallback)
 }
 
-fn validate_redeem_data(data: RedeemData) -> Result<String, AppError> {
+fn validate_redeem_data(data: RedeemData) -> Result<RedeemData, AppError> {
     let valid_prefix = data.token_prefix.chars().count() == 14
         && data.token.starts_with(&data.token_prefix)
         && data
             .token_prefix
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'));
-    let valid_expiry = chrono::DateTime::parse_from_rfc3339(&data.expires_at).is_ok();
+    let valid_expiry = chrono::DateTime::parse_from_rfc3339(&data.expires_at)
+        .is_ok_and(|expires_at| expires_at > chrono::Utc::now());
+    let valid_device_id = uuid::Uuid::parse_str(&data.device_id).is_ok();
     if !valid_token(&data.token)
         || !valid_prefix
         || !valid_expiry
-        || data.scopes.as_slice() != ["ext.voice"]
+        || !valid_device_id
+        || data.client_profile != CONVERSATION_CLIENT_PROFILE
+        || data.scopes.iter().map(String::as_str).collect::<Vec<_>>() != CONVERSATION_SCOPES
     {
         return Err(AppError::new(
             "company_os_response_invalid",
             "Company OS returned invalid connection credentials.",
         ));
     }
-    Ok(data.token)
+    Ok(data)
+}
+
+async fn revoke_token_at(
+    client: &reqwest::Client,
+    base_url: &str,
+    token: &str,
+) -> Result<(), AppError> {
+    let response = client
+        .post(format!(
+            "{}/api/ext/v2/token/revoke",
+            base_url.trim_end_matches('/')
+        ))
+        .timeout(REDEEM_ATTEMPT_TIMEOUT)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| AppError::new("company_os_unavailable", error.to_string()))?;
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        // The token is already expired, revoked, or otherwise unusable. There is
+        // no remaining server authority to preserve for another revocation try.
+        return Ok(());
+    }
+    let data: RevokeData = parse_response(response).await?;
+    let expected_prefix = token.chars().take(14).collect::<String>();
+    let valid_revocation_time = chrono::DateTime::parse_from_rfc3339(&data.revoked_at).is_ok();
+    if !data.revoked || data.token_prefix != expected_prefix || !valid_revocation_time {
+        return Err(AppError::new(
+            "company_os_response_invalid",
+            "Company OS returned an invalid token revocation response.",
+        ));
+    }
+    Ok(())
 }
 
 async fn fetch_status(token: &str) -> Result<AccountStatus, AppError> {
@@ -508,7 +577,7 @@ async fn fetch_status(token: &str) -> Result<AccountStatus, AppError> {
     let health: HealthData = match parse_response(response).await {
         Ok(health) => health,
         Err(error) if error.code == "company_os_unauthorized" => {
-            delete_token().await?;
+            delete_credential().await?;
             return Ok(local_status(None));
         }
         Err(error) => return Err(error),
@@ -533,7 +602,7 @@ async fn fetch_status(token: &str) -> Result<AccountStatus, AppError> {
     })
 }
 
-async fn parse_response<T: for<'de> Deserialize<'de>>(
+pub(crate) async fn parse_response<T: for<'de> Deserialize<'de>>(
     response: reqwest::Response,
 ) -> Result<T, AppError> {
     let status = response.status();
@@ -578,28 +647,47 @@ fn web_url() -> String {
     configured_url("COMPANY_OS_WEB_URL", BUILD_COMPANY_OS_WEB_URL)
 }
 
-fn api_url() -> String {
+pub(crate) fn api_url() -> String {
     configured_url("COMPANY_OS_API_URL", BUILD_COMPANY_OS_API_URL)
 }
 
 fn configured_url(key: &str, build_value: Option<&str>) -> String {
     crate::os_accounts::load_local_env();
-    std::env::var(key)
+    let runtime_value = std::env::var(key)
         .ok()
-        .map(|value| value.trim().trim_end_matches('/').to_string())
-        .filter(|value| !value.is_empty())
-        .or_else(|| {
-            build_value
-                .map(|value| value.trim().trim_end_matches('/').to_string())
-                .filter(|value| !value.is_empty())
-        })
-        .unwrap_or_else(|| {
-            if cfg!(debug_assertions) {
-                DEFAULT_COMPANY_OS_URL.to_string()
-            } else {
-                String::new()
-            }
-        })
+        .filter(|value| !value.trim().is_empty());
+    select_configured_url(
+        runtime_value.as_deref(),
+        build_value,
+        cfg!(debug_assertions),
+    )
+}
+
+fn select_configured_url(
+    runtime_value: Option<&str>,
+    build_value: Option<&str>,
+    debug_build: bool,
+) -> String {
+    let normalize = |value: &str| value.trim().trim_end_matches('/').to_string();
+    let runtime_value = runtime_value
+        .map(normalize)
+        .filter(|value| !value.is_empty());
+    let build_value = build_value.map(normalize).filter(|value| !value.is_empty());
+
+    if debug_build {
+        runtime_value.or(build_value)
+    } else {
+        // A release artifact is qualified against its baked endpoint. Do not
+        // let a launcher or inherited shell environment silently redirect it.
+        build_value.or(runtime_value)
+    }
+    .unwrap_or_else(|| {
+        if debug_build {
+            DEFAULT_COMPANY_OS_URL.to_string()
+        } else {
+            String::new()
+        }
+    })
 }
 
 fn random_b64url(bytes: usize) -> String {
@@ -608,7 +696,7 @@ fn random_b64url(bytes: usize) -> String {
     URL_SAFE_NO_PAD.encode(buffer)
 }
 
-fn http_client() -> &'static reqwest::Client {
+pub(crate) fn http_client() -> &'static reqwest::Client {
     HTTP_CLIENT.get_or_init(|| {
         reqwest::Client::builder()
             .timeout(HTTP_TIMEOUT)
@@ -641,6 +729,35 @@ async fn store_token(token: &str) -> Result<(), AppError> {
     .map_err(|error| AppError::new("company_os_keychain_write_failed", error.to_string()))
 }
 
+async fn store_connection_metadata(metadata: &ConnectionMetadata) -> Result<(), AppError> {
+    validate_connection_metadata(metadata)?;
+    let encoded = serde_json::to_string(metadata)
+        .map_err(|error| AppError::new("company_os_keychain_write_failed", error.to_string()))?;
+    tokio::task::spawn_blocking(move || {
+        keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_METADATA_USER)
+            .and_then(|entry| entry.set_password(&encoded))
+    })
+    .await
+    .map_err(|error| AppError::new("company_os_keychain_write_failed", error.to_string()))?
+    .map_err(|error| AppError::new("company_os_keychain_write_failed", error.to_string()))
+}
+
+async fn store_credential(credential: &RedeemData) -> Result<(), AppError> {
+    let metadata = ConnectionMetadata {
+        token_prefix: credential.token_prefix.clone(),
+        expires_at: credential.expires_at.clone(),
+        scopes: credential.scopes.clone(),
+        client_profile: credential.client_profile.clone(),
+        device_id: credential.device_id.clone(),
+    };
+    store_token(&credential.token).await?;
+    if let Err(error) = store_connection_metadata(&metadata).await {
+        let _ = delete_token().await;
+        return Err(error);
+    }
+    Ok(())
+}
+
 async fn ensure_keychain_writable() -> Result<(), AppError> {
     let probe = random_b64url(STATE_RANDOM_BYTES);
     tokio::task::spawn_blocking(move || -> Result<(), keyring::Error> {
@@ -667,6 +784,35 @@ fn validate_keychain_token(token: &str) -> Result<(), AppError> {
         Err(AppError::new(
             "company_os_keychain_write_failed",
             "Only a valid Company OS external bearer can be stored.",
+        ))
+    }
+}
+
+fn validate_connection_metadata(metadata: &ConnectionMetadata) -> Result<(), AppError> {
+    let valid_prefix = metadata.token_prefix.chars().count() == 14
+        && metadata
+            .token_prefix
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'));
+    let valid_expiry = chrono::DateTime::parse_from_rfc3339(&metadata.expires_at)
+        .is_ok_and(|expires_at| expires_at > chrono::Utc::now());
+    let valid_scopes = metadata
+        .scopes
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        == CONVERSATION_SCOPES;
+    if valid_prefix
+        && valid_expiry
+        && valid_scopes
+        && metadata.client_profile == CONVERSATION_CLIENT_PROFILE
+        && uuid::Uuid::parse_str(&metadata.device_id).is_ok()
+    {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            "company_os_keychain_read_failed",
+            "Stored Company OS connection metadata is invalid.",
         ))
     }
 }
@@ -702,6 +848,33 @@ async fn load_token() -> Result<Option<String>, AppError> {
     .map_err(|error| AppError::new("company_os_keychain_read_failed", error.to_string()))?
 }
 
+pub(crate) async fn load_connection_metadata() -> Result<Option<ConnectionMetadata>, AppError> {
+    tokio::task::spawn_blocking(|| {
+        match keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_METADATA_USER)
+            .and_then(|entry| entry.get_password())
+        {
+            Ok(encoded) => {
+                let metadata =
+                    serde_json::from_str::<ConnectionMetadata>(&encoded).map_err(|_| {
+                        AppError::new(
+                            "company_os_keychain_read_failed",
+                            "Stored Company OS connection metadata is invalid.",
+                        )
+                    })?;
+                validate_connection_metadata(&metadata)?;
+                Ok(Some(metadata))
+            }
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(error) => Err(AppError::new(
+                "company_os_keychain_read_failed",
+                error.to_string(),
+            )),
+        }
+    })
+    .await
+    .map_err(|error| AppError::new("company_os_keychain_read_failed", error.to_string()))?
+}
+
 async fn delete_token() -> Result<(), AppError> {
     tokio::task::spawn_blocking(|| {
         match keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER)
@@ -716,6 +889,28 @@ async fn delete_token() -> Result<(), AppError> {
     })
     .await
     .map_err(|error| AppError::new("company_os_keychain_delete_failed", error.to_string()))?
+}
+
+async fn delete_connection_metadata() -> Result<(), AppError> {
+    tokio::task::spawn_blocking(|| {
+        match keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_METADATA_USER)
+            .and_then(|entry| entry.delete_credential())
+        {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(error) => Err(AppError::new(
+                "company_os_keychain_delete_failed",
+                error.to_string(),
+            )),
+        }
+    })
+    .await
+    .map_err(|error| AppError::new("company_os_keychain_delete_failed", error.to_string()))?
+}
+
+pub(crate) async fn delete_credential() -> Result<(), AppError> {
+    let token_result = delete_token().await;
+    let metadata_result = delete_connection_metadata().await;
+    token_result.and(metadata_result)
 }
 
 #[cfg(test)]
@@ -734,8 +929,15 @@ mod tests {
 
     fn redeem_success_body() -> String {
         format!(
-            r#"{{"data":{{"token":"{}","tokenPrefix":"{}","expiresAt":"2026-07-19T23:59:59Z","scopes":["ext.voice"]}}}}"#,
+            r#"{{"data":{{"token":"{}","tokenPrefix":"{}","expiresAt":"2099-07-19T23:59:59Z","scopes":["ext.voice","copilot.use"],"clientProfile":"conversation-v1","deviceId":"123e4567-e89b-42d3-a456-426614174000"}}}}"#,
             token(),
+            token().chars().take(14).collect::<String>()
+        )
+    }
+
+    fn revoke_success_body() -> String {
+        format!(
+            r#"{{"data":{{"revoked":true,"tokenPrefix":"{}","revokedAt":"2026-07-20T18:00:00.000Z"}}}}"#,
             token().chars().take(14).collect::<String>()
         )
     }
@@ -785,6 +987,10 @@ mod tests {
         assert_eq!(
             query.get("client").map(|value| value.as_ref()),
             Some("desktop")
+        );
+        assert_eq!(
+            query.get("client_profile").map(|value| value.as_ref()),
+            Some(CONVERSATION_CLIENT_PROFILE)
         );
         assert_eq!(
             query.get("redirect_uri").map(|value| value.as_ref()),
@@ -967,7 +1173,8 @@ mod tests {
         )
         .await
         .expect("503 recovery should return the bearer");
-        assert_eq!(redeemed, token());
+        assert_eq!(redeemed.token, token());
+        assert_eq!(redeemed.client_profile, CONVERSATION_CLIENT_PROFILE);
 
         let requests = fixture.await.expect("fixture result");
         assert_eq!(requests.len(), 2);
@@ -1030,7 +1237,8 @@ mod tests {
         )
         .await
         .expect("429 recovery should return the bearer");
-        assert_eq!(redeemed, token());
+        assert_eq!(redeemed.token, token());
+        assert_eq!(redeemed.scopes, CONVERSATION_SCOPES);
 
         let requests = fixture.await.expect("fixture result");
         let bodies = requests
@@ -1109,7 +1317,7 @@ mod tests {
         )
         .await
         .expect("transport recovery should return the bearer");
-        assert_eq!(redeemed, token());
+        assert_eq!(redeemed.token, token());
 
         let requests = fixture.await.expect("fixture result");
         let bodies = requests
@@ -1165,25 +1373,171 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn disconnect_revokes_the_exact_bearer_through_the_public_route() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("fixture bind");
+        let address = listener.local_addr().expect("fixture address");
+        let fixture = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("revoke request");
+            let request = read_http_request(&mut stream).await;
+            write_json_response(&mut stream, "200 OK", &revoke_success_body()).await;
+            request
+        });
+
+        revoke_token_at(
+            &reqwest::Client::new(),
+            &format!("http://{address}"),
+            &token(),
+        )
+        .await
+        .expect("revocation should succeed");
+
+        let request = fixture.await.expect("fixture result");
+        assert!(request.starts_with("POST /api/ext/v2/token/revoke "));
+        assert!(request.to_ascii_lowercase().contains(&format!(
+            "authorization: bearer {}",
+            token().to_ascii_lowercase()
+        )));
+        assert_eq!(request.matches("POST /api/ext/v2/token/revoke ").count(), 1);
+    }
+
+    #[tokio::test]
+    async fn disconnect_treats_an_already_invalid_bearer_as_revoked() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("fixture bind");
+        let address = listener.local_addr().expect("fixture address");
+        let fixture = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("revoke request");
+            let request = read_http_request(&mut stream).await;
+            write_json_response(
+                &mut stream,
+                "401 Unauthorized",
+                r#"{"error":{"code":"unauthorized","message":"Invalid, expired, or revoked bearer token"}}"#,
+            )
+            .await;
+            request
+        });
+
+        revoke_token_at(
+            &reqwest::Client::new(),
+            &format!("http://{address}"),
+            &token(),
+        )
+        .await
+        .expect("an unusable bearer has no live server authority");
+        assert!(fixture
+            .await
+            .expect("fixture result")
+            .starts_with("POST /api/ext/v2/token/revoke "));
+    }
+
+    #[tokio::test]
+    async fn disconnect_fails_closed_when_the_revocation_wire_is_broken() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("fixture bind");
+        let address = listener.local_addr().expect("fixture address");
+        let fixture = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("revoke request");
+            let request = read_http_request(&mut stream).await;
+            write_json_response(
+                &mut stream,
+                "404 Not Found",
+                r#"{"error":{"code":"not_found","message":"Revocation route is missing."}}"#,
+            )
+            .await;
+            request
+        });
+
+        let error = revoke_token_at(
+            &reqwest::Client::new(),
+            &format!("http://{address}"),
+            &token(),
+        )
+        .await
+        .expect_err("a missing revocation route must block local disconnect");
+        assert_eq!(error.code, "company_os_not_found");
+        assert!(fixture
+            .await
+            .expect("fixture result")
+            .starts_with("POST /api/ext/v2/token/revoke "));
+    }
+
+    #[tokio::test]
+    async fn disconnect_rejects_a_mismatched_revocation_receipt() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("fixture bind");
+        let address = listener.local_addr().expect("fixture address");
+        let fixture = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("revoke request");
+            let request = read_http_request(&mut stream).await;
+            write_json_response(
+                &mut stream,
+                "200 OK",
+                r#"{"data":{"revoked":true,"tokenPrefix":"coext_ATTACKER","revokedAt":"2026-07-20T18:00:00.000Z"}}"#,
+            )
+            .await;
+            request
+        });
+
+        let error = revoke_token_at(
+            &reqwest::Client::new(),
+            &format!("http://{address}"),
+            &token(),
+        )
+        .await
+        .expect_err("the receipt must bind to the presented token prefix");
+        assert_eq!(error.code, "company_os_response_invalid");
+        fixture.await.expect("fixture result");
+    }
+
     #[test]
-    fn redemption_accepts_only_exact_ext_voice_contract() {
+    fn redemption_accepts_only_exact_conversation_contract() {
         let accepted = validate_redeem_data(RedeemData {
             token: token(),
             token_prefix: token().chars().take(14).collect(),
-            expires_at: "2026-07-19T23:59:59Z".to_string(),
-            scopes: vec!["ext.voice".to_string()],
+            expires_at: "2099-07-19T23:59:59Z".to_string(),
+            scopes: CONVERSATION_SCOPES.map(str::to_string).to_vec(),
+            client_profile: CONVERSATION_CLIENT_PROFILE.to_string(),
+            device_id: "123e4567-e89b-42d3-a456-426614174000".to_string(),
         })
         .expect("exact response contract");
-        assert_eq!(accepted, token());
+        assert_eq!(accepted.token, token());
 
         let error = validate_redeem_data(RedeemData {
             token: token(),
             token_prefix: token().chars().take(14).collect(),
-            expires_at: "2026-07-19T23:59:59Z".to_string(),
-            scopes: vec!["ext.voice".to_string(), "ext.connect".to_string()],
+            expires_at: "2099-07-19T23:59:59Z".to_string(),
+            scopes: vec!["ext.voice".to_string()],
+            client_profile: CONVERSATION_CLIENT_PROFILE.to_string(),
+            device_id: "123e4567-e89b-42d3-a456-426614174000".to_string(),
         })
-        .expect_err("additional scopes must fail closed");
+        .expect_err("narrower or broader scopes must fail closed");
         assert_eq!(error.code, "company_os_response_invalid");
+    }
+
+    #[test]
+    fn conversation_metadata_rejects_wrong_profile_or_device() {
+        let metadata = ConnectionMetadata {
+            token_prefix: token().chars().take(14).collect(),
+            expires_at: "2099-07-19T23:59:59Z".to_string(),
+            scopes: CONVERSATION_SCOPES.map(str::to_string).to_vec(),
+            client_profile: CONVERSATION_CLIENT_PROFILE.to_string(),
+            device_id: "123e4567-e89b-42d3-a456-426614174000".to_string(),
+        };
+        validate_connection_metadata(&metadata).expect("exact metadata");
+
+        let mut wrong_profile = metadata.clone();
+        wrong_profile.client_profile = "voice-v1".to_string();
+        assert!(validate_connection_metadata(&wrong_profile).is_err());
+
+        let mut wrong_device = metadata;
+        wrong_device.device_id = "caller-selected".to_string();
+        assert!(validate_connection_metadata(&wrong_device).is_err());
     }
 
     #[test]
@@ -1191,6 +1545,30 @@ mod tests {
         assert_eq!(
             configured_url("COMPANY_OS_TEST_URL_MISSING", Some("https://company.test/")),
             "https://company.test"
+        );
+    }
+
+    #[test]
+    fn release_url_ignores_an_inherited_override_when_build_is_pinned() {
+        assert_eq!(
+            select_configured_url(
+                Some("http://localhost:43177/"),
+                Some("http://127.0.0.1:3000/"),
+                false,
+            ),
+            "http://127.0.0.1:3000"
+        );
+    }
+
+    #[test]
+    fn debug_url_keeps_runtime_override_for_local_development() {
+        assert_eq!(
+            select_configured_url(
+                Some("http://localhost:43177/"),
+                Some("http://127.0.0.1:3000/"),
+                true,
+            ),
+            "http://localhost:43177"
         );
     }
 }

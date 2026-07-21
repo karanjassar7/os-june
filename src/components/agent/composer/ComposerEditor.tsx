@@ -226,7 +226,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         attributes: {
           class: "agent-composer-editor",
           role: "textbox",
-          "aria-label": "Message Company OS",
+          "aria-label": "Message Donna",
           "aria-multiline": "true",
         },
         handleScrollToSelection: (view) => {

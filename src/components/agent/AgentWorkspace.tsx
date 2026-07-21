@@ -2884,7 +2884,7 @@ export function AgentWorkspace({
   const composerBoxRef = useRef<HTMLDivElement | null>(null);
   const [composerClearance, setComposerClearance] = useState(0);
   // A note reference to seed once the editor is ready, set by startNewTask for
-  // note-level "Ask Company OS" entry points.
+  // note-level "Ask Donna" entry points.
   const pendingSeedNoteRefRef = useRef<{
     noteRef: NoteReferenceInput;
     prompt: string;
@@ -10690,7 +10690,7 @@ export function AgentWorkspace({
                         // rather than a queue that doesn't exist.
                         "Ask for follow-up changes"
                       : heroMode
-                        ? "Ask Company OS anything, run / commands"
+                        ? "Ask Donna anything, run / commands"
                         : "Send a message"
             }
             onChange={(text, nextCategory) => {
@@ -10812,7 +10812,9 @@ export function AgentWorkspace({
                           ? "Queue next message"
                           : "Send to steer Company OS"
                     }
-                    aria-label={attachments.length ? "Queue next message" : "Send to steer Company OS"}
+                    aria-label={
+                      attachments.length ? "Queue next message" : "Send to steer Company OS"
+                    }
                   >
                     <IconArrowUp size={18} />
                   </button>
@@ -14900,10 +14902,10 @@ export function AgentCliAccessCard({ cliAccess }: { cliAccess?: AgentCliAccessCa
 
   const description = (
     <p>
-      Company OS wants write access to the state folders of your coding CLIs (Claude Code, Codex, Gemini,
-      opencode) so they stay logged in and can save their work in sandboxed sessions. Those folders
-      configure software that also runs outside Company OS's sandbox. Enabling turns on "Agent CLI access"
-      in Settings and restarts the sandboxed runtime.
+      Company OS wants write access to the state folders of your coding CLIs (Claude Code, Codex,
+      Gemini, opencode) so they stay logged in and can save their work in sandboxed sessions. Those
+      folders configure software that also runs outside Company OS's sandbox. Enabling turns on
+      "Agent CLI access" in Settings and restarts the sandboxed runtime.
     </p>
   );
 
@@ -15019,8 +15021,8 @@ export function ApprovalPart({
         >
           {outcomeUnconfirmed ? (
             <p>
-              The connection closed before Company OS could confirm the response. This approval is no
-              longer actionable, but it may have already been applied. Check the agent activity
+              The connection closed before Company OS could confirm the response. This approval is
+              no longer actionable, but it may have already been applied. Check the agent activity
               before retrying.
             </p>
           ) : (
@@ -16802,11 +16804,15 @@ function agentStatusSummaryFromHermesEvent(event: JuneHermesEvent, status: Agent
   if (status === "waitingForUser") {
     if (event.kind !== "pending_action") return "Company OS has a question.";
     // Sudo and secret deliberately keep the generic sentence for visible-copy parity with main.
-    return event.action.kind === "approval" ? "Company OS needs approval." : "Company OS has a question.";
+    return event.action.kind === "approval"
+      ? "Company OS needs approval."
+      : "Company OS has a question.";
   }
   if (status === "completed") return "Company OS finished.";
   if (status === "failed") {
-    return event.kind === "error" ? event.message || "Company OS hit a problem." : "Company OS hit a problem.";
+    return event.kind === "error"
+      ? event.message || "Company OS hit a problem."
+      : "Company OS hit a problem.";
   }
   if (event.kind === "lifecycle") {
     return event.text || "Company OS is working.";

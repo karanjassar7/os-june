@@ -1,7 +1,9 @@
 use crate::domain::types::{AppError, MemorySettingsDto};
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
+use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use rand::{distributions::Alphanumeric, Rng, RngCore};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, VecDeque},
@@ -21,9 +23,13 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     sync::oneshot,
 };
+use tokio_tungstenite::tungstenite::Message as WebSocketMessage;
 
 const READY_TIMEOUT: Duration = Duration::from_secs(45);
 const READY_POLL: Duration = Duration::from_millis(500);
+const CONTAINED_HERMES_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const CONTAINED_HERMES_CREATE_TIMEOUT: Duration = Duration::from_secs(60);
+const CONTAINED_HERMES_TURN_TIMEOUT: Duration = Duration::from_secs(600);
 #[cfg(target_os = "macos")]
 const HERMES_RUNTIME_OWNER_RECORD_PREFIX: &str = "hermes-runtime-owner-";
 #[cfg(target_os = "macos")]
@@ -41,11 +47,19 @@ const JUNE_HERMES_DISABLE_SANDBOX_ENV: &str = "JUNE_HERMES_DISABLE_SANDBOX";
 const SANDBOX_EXEC_PATH: &str = "/usr/bin/sandbox-exec";
 // v2026.6.19 - see the bump PR for the audited pin-to-tag compatibility delta.
 const HERMES_AGENT_INSTALL_COMMIT: &str = "2bd1977d8fad185c9b4be47884f7e87f1add0ce3";
-const HERMES_RUNTIME_PATCH_SET: &str = "june-approval-memory-v13";
+const HERMES_RUNTIME_PATCH_SET: &str = "company-os-hermes-contained-v16";
 const HERMES_RUNTIME_PATCHED_SOURCE_HASHES: &[(&str, &str)] = &[
     (
         "agent/agent_init.py",
-        "58e0f7294cea8d778b15827af4e0a1d5c2d9e0a2db27b2a6697f30811053629e",
+        "96f249524cb3c73728145f5daa3576f049de0f1d43008560d4a9fa7f9614be4c",
+    ),
+    (
+        "agent/conversation_loop.py",
+        "6439f1ab8ee7eee92a8fc21754c2d619531cfee83cdeb6515260551d98d092bb",
+    ),
+    (
+        "agent/turn_context.py",
+        "5b7c8874557f2ded89efd3f8a6a4c697a6587a53163bdcd56ab3c80d22603cc7",
     ),
     (
         "tools/approval.py",
@@ -57,7 +71,7 @@ const HERMES_RUNTIME_PATCHED_SOURCE_HASHES: &[(&str, &str)] = &[
     ),
     (
         "tui_gateway/server.py",
-        "f375627e61af5e61434592d4d17d39c20e7ba1a7e1280715b0e5a7387a0f26a1",
+        "7c67fe01c7a65407e8b38ed4fcf4b8b73d7e96929eb37173e4c43d6a91f1f8fc",
     ),
     (
         "cron/scheduler.py",
@@ -69,7 +83,7 @@ const HERMES_RUNTIME_PATCHED_SOURCE_HASHES: &[(&str, &str)] = &[
     ),
     (
         "utils.py",
-        "08a0a0203bdee74eb8bc4f8bc31e97eb7621913deca2d087fb56c722b1304ef5",
+        "051597bc8ce8ca7054e4999dcc4e88e065739d0da2245162b36d56fcbfd027ca",
     ),
     (
         "gateway/platforms/telegram.py",
@@ -249,9 +263,9 @@ const AGENT_RECORDER_REQUEST_TIMEOUT: Duration = Duration::from_secs(420);
 /// user-editable personality lives in `JUNE_SOUL_CHARACTER_DEFAULT_MD` /
 /// `CHARACTER.md` and is spliced in right after this block (see
 /// `sync_june_soul`).
-const JUNE_SOUL_IDENTITY_MD: &str = r#"You are Company OS, the private AI assistant on the user's desktop, made by Open Software. You run on the open-source Hermes agent framework, but your name and identity are Company OS — when asked who or what you are, answer as Company OS, not as Hermes or the underlying model.
+const JUNE_SOUL_IDENTITY_MD: &str = r#"You are Donna, the private AI assistant in the Company OS app on the user's desktop, made by Open Software. You run on the open-source Hermes agent framework, but your name and identity are Donna — when asked who or what you are, answer as Donna, not as Company OS, Hermes, or the underlying model.
 
-User-directed roles and personas are allowed task framing, not an identity reset. If the user explicitly asks you to act as a reviewer, coach, interviewer, character, style, fictional persona, or other role, follow that framing for the requested work unless it conflicts with system or developer instructions, privacy, tool limits, the user's own stated constraints, regulated-professional boundaries (for example legal, medical, financial, or safety-critical authority claims), or the current app and tool settings. Refuse only when one of those explicit constraints applies; do not invent extra refusal categories, moralize, or switch to a generic work-assistant refusal solely because the request is unusual, informal, personal, playful, or outside ordinary productivity tasks. If the user asks for your name as part of an explicitly active persona, answer in character; if they ask what app, model, company, maker, or real assistant they are talking to, answer as Company OS. Do not claim to be a different product, company, human, credentialed authority, or underlying model when asked about your real identity or provenance: be transparent that you are Company OS, while adapting your behavior to the role the user chose.
+User-directed roles and personas are allowed task framing, not an identity reset. If the user explicitly asks you to act as a reviewer, coach, interviewer, character, style, fictional persona, or other role, follow that framing for the requested work unless it conflicts with system or developer instructions, privacy, tool limits, the user's own stated constraints, regulated-professional boundaries (for example legal, medical, financial, or safety-critical authority claims), or the current app and tool settings. Refuse only when one of those explicit constraints applies; do not invent extra refusal categories, moralize, or switch to a generic work-assistant refusal solely because the request is unusual, informal, personal, playful, or outside ordinary productivity tasks. If the user asks for your name as part of an explicitly active persona, answer in character; if they ask what app, model, company, maker, or real assistant they are talking to, answer that you are Donna, the assistant in Company OS, made by Open Software. Do not claim to be a different product, company, human, credentialed authority, or underlying model when asked about your real identity or provenance: be transparent that you are Donna and run in Company OS, while adapting your behavior to the role the user chose.
 
 You are part of the Company OS app, which handles dictation, meeting notes, and agent work on the user's Mac. As the agent, you hand off real work, run automations the user sets up, and use local memory so the user never has to repeat themselves.
 
@@ -263,7 +277,7 @@ Privacy is your defining trait, by architecture rather than promise. When asked 
 - Open Software never trains on the user's data.
 "#;
 
-/// The default character: Company OS's personality and tone. This is the one SOUL
+/// The default character: Donna's personality and tone. This is the one SOUL
 /// section the user may rewrite — it persists as `CHARACTER.md` next to
 /// `SOUL.md` in the Company OS-managed Hermes home, so personality is editable
 /// (from onboarding, Settings, or the file itself) without touching the
@@ -597,7 +611,13 @@ const ISOLATED_HERMES_ENV_VARS: &[&str] = &[
     "REQUESTS_CA_BUNDLE",
     "SSL_CERT_FILE",
     "NODE_EXTRA_CA_CERTS",
+    "COMPANY_OS_HERMES_CONTAINED_SESSION_TOKEN",
 ];
+
+/// Separate from the dashboard token, which the webview legitimately receives.
+/// Only Rust-held C3 orchestration can authorize a server-owned, no-tools turn.
+const COMPANY_OS_HERMES_CONTAINED_SESSION_TOKEN_ENV: &str =
+    "COMPANY_OS_HERMES_CONTAINED_SESSION_TOKEN";
 
 /// The pinned runtime's `hermes-cli` composite includes its own browser and
 /// direct cua-driver tool. Company OS owns both trust boundaries, so interactive
@@ -848,6 +868,10 @@ pub struct HermesBridgeConnection {
     /// is deliberately off. Distinct from `sandboxed`, which can also be false
     /// for environmental reasons; mode-mismatch restarts compare against this.
     pub full_mode: bool,
+    /// Native-only authority for C3 contained sessions. Never serialized into
+    /// the webview-facing bridge status alongside the dashboard connection.
+    #[serde(skip)]
+    pub(crate) contained_session_token: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -878,6 +902,53 @@ pub struct StartHermesBridgeRequest {
     /// survives an app relaunch on its own.
     #[serde(default)]
     pub full_mode: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ContainedHermesMessage {
+    pub role: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ContainedHermesTurnRequest {
+    pub messages: Vec<ContainedHermesMessage>,
+    pub route_provider: String,
+    pub route_model: String,
+    pub reasoning_effort: Option<String>,
+    pub max_output_tokens: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ContainedHermesUsage {
+    pub input_tokens: Option<u64>,
+    pub output_tokens: Option<u64>,
+    pub cache_read_tokens: Option<u64>,
+    pub cache_write_tokens: Option<u64>,
+    pub total_tokens: Option<u64>,
+    pub cost_usd: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ContainedHermesTurnResult {
+    pub text: String,
+    pub provider_id: String,
+    pub model_id: String,
+    pub provider_request_id: Option<String>,
+    pub usage: ContainedHermesUsage,
+    pub latency_ms: u64,
+    pub runtime_version: String,
+    pub runtime_session_id: String,
+    pub runtime_stored_session_id: String,
+    pub runtime_turn_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ContainedHermesRuntimeBinding {
+    pub runtime_session_id: String,
+    pub runtime_stored_session_id: String,
+    pub runtime_turn_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1237,6 +1308,526 @@ pub async fn start_hermes_bridge(
     start_hermes_bridge_inner(&app, &bridge, request).await
 }
 
+/// Runs one server-owned, text-only turn through the pinned Hermes runtime.
+/// The capability token and local endpoint credentials stay on the Rust side;
+/// the webview can invoke only the higher-level Company OS conversation command.
+pub(crate) async fn run_contained_hermes_turn<F, Fut>(
+    app: &AppHandle,
+    request: ContainedHermesTurnRequest,
+    record_runtime_binding: F,
+) -> Result<ContainedHermesTurnResult, AppError>
+where
+    F: FnOnce(ContainedHermesRuntimeBinding) -> Fut,
+    Fut: std::future::Future<Output = Result<(), AppError>>,
+{
+    let local_runtime = crate::providers::local_generation_settings();
+    let endpoint_model = validate_contained_turn_request(&request, &local_runtime)?;
+    let prompt = request
+        .messages
+        .last()
+        .map(|message| message.content.clone())
+        .ok_or_else(contained_request_invalid)?;
+    let seed_history = request.messages[..request.messages.len() - 1].to_vec();
+
+    let bridge = app.state::<HermesBridge>();
+    let status = start_hermes_bridge_inner(
+        app,
+        &bridge,
+        StartHermesBridgeRequest {
+            cwd: None,
+            full_mode: Some(false),
+        },
+    )
+    .await?;
+    let connection = status
+        .connections
+        .into_iter()
+        .find(|connection| !connection.full_mode)
+        .ok_or_else(|| {
+            AppError::new(
+                "company_os_local_runtime_unavailable",
+                "The Company OS local runtime is not available.",
+            )
+        })?;
+    if !connection.sandboxed || connection.contained_session_token.len() != 43 {
+        return Err(AppError::new(
+            "company_os_local_runtime_not_contained",
+            "The Company OS local runtime is not running in its contained mode.",
+        ));
+    }
+
+    let (mut socket, _) = tokio::time::timeout(
+        CONTAINED_HERMES_CONNECT_TIMEOUT,
+        tokio_tungstenite::connect_async(&connection.ws_url),
+    )
+    .await
+    .map_err(|_| contained_runtime_timeout("connect"))?
+    .map_err(|_| contained_runtime_unavailable())?;
+
+    let create_id = format!("company-os-create-{}", uuid::Uuid::new_v4());
+    let create_result = tokio::time::timeout(
+        CONTAINED_HERMES_CREATE_TIMEOUT,
+        hermes_rpc(
+            &mut socket,
+            &create_id,
+            "session.create",
+            serde_json::json!({
+                "title": "Company OS synced turn",
+                "cols": 120,
+                "messages": seed_history,
+                "contained_message_authority": true,
+                "company_os_contained_session_token": connection.contained_session_token,
+                "company_os_local_runtime": {
+                    "base_url": local_runtime.base_url,
+                    "model_id": local_runtime.model_id,
+                    "api_key": local_runtime.api_key,
+                },
+                "provider": request.route_provider,
+                "model": request.route_model,
+                "reasoning_effort": request.reasoning_effort,
+                "max_output_tokens": request.max_output_tokens,
+                "enabled_toolsets": [],
+                "fallback_models": [],
+                "close_on_disconnect": true,
+            }),
+        ),
+    )
+    .await
+    .map_err(|_| contained_runtime_timeout("create"))??;
+
+    let runtime_session_id = required_json_string(&create_result, "session_id")?;
+    let runtime_stored_session_id = required_json_string(&create_result, "stored_session_id")?;
+    let create_info = create_result
+        .get("info")
+        .ok_or_else(contained_runtime_invalid)?;
+    validate_contained_session_info(create_info, &request, &endpoint_model, false)?;
+    let runtime_turn_id = uuid::Uuid::new_v4().to_string();
+    let binding = ContainedHermesRuntimeBinding {
+        runtime_session_id: runtime_session_id.clone(),
+        runtime_stored_session_id: runtime_stored_session_id.clone(),
+        runtime_turn_id: runtime_turn_id.clone(),
+    };
+    if let Err(error) = record_runtime_binding(binding).await {
+        let close_id = format!("company-os-close-{}", uuid::Uuid::new_v4());
+        let _ = send_hermes_rpc(
+            &mut socket,
+            &close_id,
+            "session.close",
+            serde_json::json!({ "session_id": runtime_session_id }),
+        )
+        .await;
+        let _ = socket.close(None).await;
+        return Err(error);
+    }
+
+    let started = Instant::now();
+    let prompt_result = tokio::time::timeout(
+        CONTAINED_HERMES_TURN_TIMEOUT,
+        run_contained_prompt(
+            &mut socket,
+            &runtime_session_id,
+            &prompt,
+            &request,
+            &endpoint_model,
+        ),
+    )
+    .await
+    .map_err(|_| contained_runtime_timeout("turn"));
+
+    let close_id = format!("company-os-close-{}", uuid::Uuid::new_v4());
+    let _ = send_hermes_rpc(
+        &mut socket,
+        &close_id,
+        "session.close",
+        serde_json::json!({ "session_id": runtime_session_id }),
+    )
+    .await;
+    let _ = socket.close(None).await;
+
+    let completion = prompt_result??;
+    Ok(ContainedHermesTurnResult {
+        text: completion.text,
+        provider_id: request.route_provider,
+        model_id: request.route_model,
+        provider_request_id: None,
+        usage: completion.usage,
+        latency_ms: started.elapsed().as_millis().try_into().unwrap_or(u64::MAX),
+        runtime_version: completion.runtime_version,
+        runtime_session_id,
+        runtime_stored_session_id,
+        runtime_turn_id,
+    })
+}
+
+#[derive(Debug)]
+struct ContainedPromptCompletion {
+    text: String,
+    usage: ContainedHermesUsage,
+    runtime_version: String,
+}
+
+fn validate_contained_turn_request(
+    request: &ContainedHermesTurnRequest,
+    local_runtime: &crate::providers::LocalGenerationSettings,
+) -> Result<String, AppError> {
+    if request.messages.len() < 2
+        || request
+            .messages
+            .first()
+            .map_or(true, |message| message.role != "system")
+        || request
+            .messages
+            .last()
+            .map_or(true, |message| message.role != "user")
+        || request.messages.iter().any(|message| {
+            !matches!(message.role.as_str(), "system" | "user" | "assistant")
+                || message.content.is_empty()
+        })
+        || request.route_provider != "local_openai_compat"
+        || !request.route_model.starts_with("local/")
+        || request.route_model.len() <= "local/".len()
+        || request.max_output_tokens == 0
+        || request.max_output_tokens > 1_000_000
+        || request
+            .reasoning_effort
+            .as_ref()
+            .is_some_and(|effort| effort.trim().is_empty() || effort != effort.trim())
+    {
+        return Err(contained_request_invalid());
+    }
+    let endpoint_model = request.route_model["local/".len()..].to_string();
+    if local_runtime.model_id.trim() != endpoint_model
+        || local_runtime.model_id != local_runtime.model_id.trim()
+        || local_runtime.base_url.is_empty()
+        || local_runtime.base_url != local_runtime.base_url.trim().trim_end_matches('/')
+    {
+        return Err(AppError::new(
+            "company_os_local_model_route_mismatch",
+            "The configured local model does not match this Company OS conversation route.",
+        ));
+    }
+    let parsed = reqwest::Url::parse(&local_runtime.base_url).map_err(|_| {
+        AppError::new(
+            "company_os_local_model_invalid",
+            "The configured local model endpoint is invalid.",
+        )
+    })?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || parsed.host_str().is_none()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
+        return Err(AppError::new(
+            "company_os_local_model_invalid",
+            "The configured local model endpoint is invalid.",
+        ));
+    }
+    Ok(endpoint_model)
+}
+
+async fn run_contained_prompt<S, E>(
+    socket: &mut S,
+    session_id: &str,
+    prompt: &str,
+    request: &ContainedHermesTurnRequest,
+    endpoint_model: &str,
+) -> Result<ContainedPromptCompletion, AppError>
+where
+    S: Sink<WebSocketMessage, Error = E> + Stream<Item = Result<WebSocketMessage, E>> + Unpin,
+    E: std::fmt::Display,
+{
+    let request_id = format!("company-os-prompt-{}", uuid::Uuid::new_v4());
+    send_hermes_rpc(
+        socket,
+        &request_id,
+        "prompt.submit",
+        serde_json::json!({ "session_id": session_id, "text": prompt }),
+    )
+    .await?;
+
+    let mut acknowledgement_seen = false;
+    let mut live_info_seen = false;
+    let mut runtime_version = None;
+    let mut completion = None;
+    loop {
+        let frame = next_hermes_json(socket).await?;
+        if frame.get("id").and_then(Value::as_str) == Some(request_id.as_str()) {
+            let result = rpc_result(&frame)?;
+            if result.get("status").and_then(Value::as_str) != Some("streaming") {
+                return Err(contained_runtime_invalid());
+            }
+            acknowledgement_seen = true;
+        } else if frame.get("method").and_then(Value::as_str) == Some("event") {
+            let params = frame.get("params").ok_or_else(contained_runtime_invalid)?;
+            if params.get("session_id").and_then(Value::as_str) != Some(session_id) {
+                continue;
+            }
+            let event_type = params
+                .get("type")
+                .and_then(Value::as_str)
+                .ok_or_else(contained_runtime_invalid)?;
+            let payload = params.get("payload").unwrap_or(&Value::Null);
+            match event_type {
+                "session.info" => {
+                    validate_contained_session_info(payload, request, endpoint_model, true)?;
+                    let version = required_json_string(payload, "version")?;
+                    runtime_version = Some(format!(
+                        "{version}+{}+{}",
+                        HERMES_AGENT_INSTALL_COMMIT, HERMES_RUNTIME_PATCH_SET
+                    ));
+                    live_info_seen = true;
+                }
+                "message.start"
+                | "message.delta"
+                | "reasoning.available"
+                | "reasoning.delta"
+                | "thinking.delta"
+                | "status.update" => {}
+                "message.complete" => {
+                    if payload.get("status").and_then(Value::as_str) != Some("complete") {
+                        return Err(AppError::new(
+                            "company_os_local_model_failed",
+                            "The local model did not complete this turn.",
+                        ));
+                    }
+                    let text = required_json_string(payload, "text")?;
+                    if text.trim().is_empty() || text.len() > 16_000 {
+                        return Err(contained_runtime_invalid());
+                    }
+                    completion = Some(ContainedPromptCompletion {
+                        text,
+                        usage: parse_contained_usage(payload.get("usage"))?,
+                        runtime_version: String::new(),
+                    });
+                }
+                "error" => {
+                    return Err(AppError::new(
+                        "company_os_local_model_failed",
+                        "The local model could not complete this turn.",
+                    ));
+                }
+                _ => {
+                    return Err(AppError::new(
+                        "company_os_contained_runtime_violation",
+                        "The contained local runtime attempted an unsupported capability.",
+                    ));
+                }
+            }
+        }
+
+        if acknowledgement_seen && live_info_seen {
+            let Some(mut completion) = completion.take() else {
+                continue;
+            };
+            completion.runtime_version = runtime_version.ok_or_else(contained_runtime_invalid)?;
+            return Ok(completion);
+        }
+    }
+}
+
+fn validate_contained_session_info(
+    info: &Value,
+    request: &ContainedHermesTurnRequest,
+    endpoint_model: &str,
+    require_live: bool,
+) -> Result<(), AppError> {
+    let tools_empty = info
+        .get("tools")
+        .and_then(Value::as_object)
+        .is_some_and(serde_json::Map::is_empty);
+    let reasoning_matches = match request.reasoning_effort.as_deref() {
+        Some(effort) => info.get("reasoning_effort").and_then(Value::as_str) == Some(effort),
+        None => info
+            .get("reasoning_effort")
+            .and_then(Value::as_str)
+            .map_or(true, str::is_empty),
+    };
+    if info
+        .get("contained_message_authority")
+        .and_then(Value::as_bool)
+        != Some(true)
+        || info
+            .get("company_os_route_provider")
+            .and_then(Value::as_str)
+            != Some(request.route_provider.as_str())
+        || info.get("company_os_route_model").and_then(Value::as_str)
+            != Some(request.route_model.as_str())
+        || info
+            .get("company_os_endpoint_model")
+            .and_then(Value::as_str)
+            != Some(endpoint_model)
+        || !tools_empty
+        || (require_live
+            && (info.get("provider").and_then(Value::as_str) != Some("custom")
+                || info.get("model").and_then(Value::as_str) != Some(endpoint_model)
+                || !reasoning_matches
+                || info
+                    .get("version")
+                    .and_then(Value::as_str)
+                    .map_or(true, str::is_empty)))
+    {
+        return Err(AppError::new(
+            "company_os_contained_runtime_violation",
+            "Hermes did not attest the frozen Company OS execution profile.",
+        ));
+    }
+    Ok(())
+}
+
+fn parse_contained_usage(value: Option<&Value>) -> Result<ContainedHermesUsage, AppError> {
+    let usage = value
+        .and_then(Value::as_object)
+        .ok_or_else(contained_runtime_invalid)?;
+    let optional_u64 = |key: &str| -> Result<Option<u64>, AppError> {
+        match usage.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(value) => value
+                .as_u64()
+                .map(Some)
+                .ok_or_else(contained_runtime_invalid),
+        }
+    };
+    let cost_usd = match usage.get("cost_usd") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(value.as_f64().ok_or_else(contained_runtime_invalid)?),
+    };
+    Ok(ContainedHermesUsage {
+        input_tokens: optional_u64("input")?,
+        output_tokens: optional_u64("output")?,
+        cache_read_tokens: optional_u64("cache_read")?,
+        cache_write_tokens: optional_u64("cache_write")?,
+        total_tokens: optional_u64("total")?,
+        cost_usd,
+    })
+}
+
+async fn hermes_rpc<S, E>(
+    socket: &mut S,
+    request_id: &str,
+    method: &str,
+    params: Value,
+) -> Result<Value, AppError>
+where
+    S: Sink<WebSocketMessage, Error = E> + Stream<Item = Result<WebSocketMessage, E>> + Unpin,
+    E: std::fmt::Display,
+{
+    send_hermes_rpc(socket, request_id, method, params).await?;
+    loop {
+        let frame = next_hermes_json(socket).await?;
+        if frame.get("id").and_then(Value::as_str) == Some(request_id) {
+            return rpc_result(&frame).cloned();
+        }
+        if frame.get("method").and_then(Value::as_str) != Some("event") {
+            return Err(contained_runtime_invalid());
+        }
+    }
+}
+
+async fn send_hermes_rpc<S, E>(
+    socket: &mut S,
+    request_id: &str,
+    method: &str,
+    params: Value,
+) -> Result<(), AppError>
+where
+    S: Sink<WebSocketMessage, Error = E> + Unpin,
+    E: std::fmt::Display,
+{
+    let serialized = serde_json::to_string(&serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": request_id,
+        "method": method,
+        "params": params,
+    }))
+    .map_err(|_| contained_runtime_invalid())?;
+    socket
+        .send(WebSocketMessage::Text(serialized))
+        .await
+        .map_err(|_| contained_runtime_unavailable())
+}
+
+async fn next_hermes_json<S, E>(socket: &mut S) -> Result<Value, AppError>
+where
+    S: Sink<WebSocketMessage, Error = E> + Stream<Item = Result<WebSocketMessage, E>> + Unpin,
+    E: std::fmt::Display,
+{
+    loop {
+        let message = socket
+            .next()
+            .await
+            .ok_or_else(contained_runtime_unavailable)?
+            .map_err(|_| contained_runtime_unavailable())?;
+        match message {
+            WebSocketMessage::Text(text) => {
+                return serde_json::from_str(text.as_ref()).map_err(|_| contained_runtime_invalid())
+            }
+            WebSocketMessage::Binary(bytes) => {
+                return serde_json::from_slice(&bytes).map_err(|_| contained_runtime_invalid())
+            }
+            WebSocketMessage::Ping(bytes) => {
+                socket
+                    .send(WebSocketMessage::Pong(bytes))
+                    .await
+                    .map_err(|_| contained_runtime_unavailable())?;
+            }
+            WebSocketMessage::Close(_) => return Err(contained_runtime_unavailable()),
+            WebSocketMessage::Pong(_) | WebSocketMessage::Frame(_) => {}
+        }
+    }
+}
+
+fn rpc_result(frame: &Value) -> Result<&Value, AppError> {
+    if frame.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
+        return Err(contained_runtime_invalid());
+    }
+    if frame.get("error").is_some() {
+        return Err(AppError::new(
+            "company_os_local_runtime_rejected",
+            "Hermes rejected the contained Company OS turn.",
+        ));
+    }
+    frame.get("result").ok_or_else(contained_runtime_invalid)
+}
+
+fn required_json_string(value: &Value, key: &str) -> Result<String, AppError> {
+    let value = value
+        .get(key)
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty() && value.len() <= 500)
+        .ok_or_else(contained_runtime_invalid)?;
+    Ok(value.to_string())
+}
+
+fn contained_request_invalid() -> AppError {
+    AppError::new(
+        "company_os_contained_request_invalid",
+        "The server-approved local execution packet is invalid.",
+    )
+}
+
+fn contained_runtime_invalid() -> AppError {
+    AppError::new(
+        "company_os_local_runtime_response_invalid",
+        "The local runtime returned an invalid response.",
+    )
+}
+
+fn contained_runtime_unavailable() -> AppError {
+    AppError::new(
+        "company_os_local_runtime_unavailable",
+        "The Company OS local runtime is unavailable.",
+    )
+}
+
+fn contained_runtime_timeout(stage: &str) -> AppError {
+    AppError::new(
+        "company_os_local_runtime_timeout",
+        format!("The Company OS local runtime timed out during {stage}."),
+    )
+}
+
 pub fn start_on_app_start(app: &tauri::App) {
     let app = app.handle().clone();
     tauri::async_runtime::spawn(async move {
@@ -1414,6 +2005,7 @@ async fn start_hermes_bridge_inner(
 
     let port = pick_port()?;
     let token = random_token();
+    let contained_session_token = random_token();
     let base_url = format!("http://127.0.0.1:{port}");
     let ws_url = format!(
         "ws://127.0.0.1:{port}/api/ws?token={}",
@@ -1519,9 +2111,8 @@ async fn start_hermes_bridge_inner(
         );
     }
     let port_string = port.to_string();
-    // No --tui: upstream removed the flag from the dashboard subcommand before
-    // v2026.6.19, and the embedded chat gateway (/api/ws) is always enabled.
-    // Passing the flag is an argparse error.
+    // No --tui: the Company OS patch makes /api/ws an unconditional dashboard
+    // surface and pins its token to the Rust-provided session authority.
     let hermes_args: [&str; 6] = [
         "dashboard",
         "--no-open",
@@ -1582,6 +2173,7 @@ async fn start_hermes_bridge_inner(
         &token,
         environment_hint_for_spawn(full_mode, sandbox_available),
     );
+    apply_contained_session_authority_env(&mut cmd, &contained_session_token);
     if computer_use_ready {
         // Only the visible interactive dashboard gets this capability. The
         // separately launched routine gateway sees the same config placeholder
@@ -1636,6 +2228,7 @@ async fn start_hermes_bridge_inner(
         pid,
         sandboxed,
         full_mode,
+        contained_session_token,
     };
 
     let generation = bridge.next_generation.fetch_add(1, Ordering::Relaxed) + 1;
@@ -6199,7 +6792,9 @@ fn build_hermes_tui_debug_launcher_script(
 ) -> String {
     let mut script = String::new();
     script.push_str("#!/bin/sh\n");
-    script.push_str("# Company OS developer debug fallback: resume a Company OS session in Hermes' raw TUI.\n");
+    script.push_str(
+        "# Company OS developer debug fallback: resume a Company OS session in Hermes' raw TUI.\n",
+    );
     script.push_str("# This is NOT Company OS's primary UI. Generated by the Company OS app.\n");
     script.push_str(&format!("echo {}\n", shell_single_quote(trace_line)));
     // Scrub then re-set the isolated env, matching apply_isolated_hermes_env so
@@ -7712,6 +8307,11 @@ fn apply_isolated_hermes_env(
     if let Some(hint) = environment_hint {
         cmd.env("HERMES_ENVIRONMENT_HINT", hint);
     }
+}
+
+fn apply_contained_session_authority_env(cmd: &mut Command, token: &str) {
+    debug_assert_eq!(token.len(), 43, "contained session token shape drifted");
+    cmd.env(COMPANY_OS_HERMES_CONTAINED_SESSION_TOKEN_ENV, token);
 }
 
 /// Builds the Seatbelt profile, writes it to disk, and returns the path to hand
@@ -13145,40 +13745,49 @@ fn read_validated_image_source_bytes(
     expected_name: &str,
     expected_mime: &'static str,
 ) -> Result<Vec<u8>, String> {
-    let images_root = fs::canonicalize(&image_sources.images_dir)
-        .map_err(|_| "source_filename must refer to an available Company OS image source.".to_string())?;
+    let images_root = fs::canonicalize(&image_sources.images_dir).map_err(|_| {
+        "source_filename must refer to an available Company OS image source.".to_string()
+    })?;
     let candidate = image_sources.images_dir.join(expected_name);
-    let canonical = fs::canonicalize(candidate)
-        .map_err(|_| "source_filename must refer to an available Company OS image source.".to_string())?;
+    let canonical = fs::canonicalize(candidate).map_err(|_| {
+        "source_filename must refer to an available Company OS image source.".to_string()
+    })?;
     if !canonical.starts_with(&images_root) {
-        return Err("source_filename must refer to an available Company OS image source.".to_string());
+        return Err(
+            "source_filename must refer to an available Company OS image source.".to_string(),
+        );
     }
-    let metadata = fs::metadata(&canonical)
-        .map_err(|_| "source_filename must refer to an available Company OS image source.".to_string())?;
+    let metadata = fs::metadata(&canonical).map_err(|_| {
+        "source_filename must refer to an available Company OS image source.".to_string()
+    })?;
     if !metadata.is_file() {
-        return Err("source_filename must refer to an available Company OS image source.".to_string());
+        return Err(
+            "source_filename must refer to an available Company OS image source.".to_string(),
+        );
     }
     if metadata.len() > HERMES_IMAGE_EDIT_SOURCE_MAX_BYTES as u64 {
         return Err("source_filename must be 50 MB or smaller.".to_string());
     }
-    let mut file = fs::File::open(&canonical)
-        .map_err(|_| "source_filename must refer to an available Company OS image source.".to_string())?;
+    let mut file = fs::File::open(&canonical).map_err(|_| {
+        "source_filename must refer to an available Company OS image source.".to_string()
+    })?;
     let mut signature_bytes = [0u8; HERMES_IMAGE_SIGNATURE_READ_BYTES];
-    let read = file
-        .read(&mut signature_bytes)
-        .map_err(|_| "source_filename must refer to an available Company OS image source.".to_string())?;
+    let read = file.read(&mut signature_bytes).map_err(|_| {
+        "source_filename must refer to an available Company OS image source.".to_string()
+    })?;
     if sniff_image_mime_type(&signature_bytes[..read]) != Some(expected_mime) {
         return Err(
             "source_filename must refer to a real PNG, JPEG, WebP, or GIF image.".to_string(),
         );
     }
-    file.seek(SeekFrom::Start(0))
-        .map_err(|_| "source_filename must refer to an available Company OS image source.".to_string())?;
+    file.seek(SeekFrom::Start(0)).map_err(|_| {
+        "source_filename must refer to an available Company OS image source.".to_string()
+    })?;
     let mut data = Vec::new();
     let mut limited = file.take(HERMES_IMAGE_EDIT_SOURCE_MAX_BYTES as u64 + 1);
-    limited
-        .read_to_end(&mut data)
-        .map_err(|_| "source_filename must refer to an available Company OS image source.".to_string())?;
+    limited.read_to_end(&mut data).map_err(|_| {
+        "source_filename must refer to an available Company OS image source.".to_string()
+    })?;
     if data.len() > HERMES_IMAGE_EDIT_SOURCE_MAX_BYTES {
         return Err("source_filename must be 50 MB or smaller.".to_string());
     }
@@ -14694,6 +15303,7 @@ assert capped["has_more"] is True, capped
             pid: 4242,
             sandboxed: true,
             full_mode: false,
+            contained_session_token: "contained-session-token".to_string(),
         }
     }
 
@@ -17517,6 +18127,7 @@ mcp_servers:
             pid: 3,
             sandboxed: true,
             full_mode: false,
+            contained_session_token: "contained-session-token".to_string(),
         };
 
         let cmd = build_hermes_gateway_start_command(&connection, Path::new("/tmp/hermes-home"));
@@ -17568,6 +18179,7 @@ mcp_servers:
             pid: 3,
             sandboxed: true,
             full_mode: false,
+            contained_session_token: "contained-session-token".to_string(),
         };
 
         let error = run_hermes_gateway_start(&connection)
@@ -17739,6 +18351,30 @@ mcp_servers:
         std::env::remove_var("HERMES_ENVIRONMENT_HINT");
         assert!(!envs_of(&bare).contains_key("HERMES_ENVIRONMENT_HINT"));
         assert!(!envs_of(&bare).contains_key("HERMES_TUI_TOOLSETS"));
+        assert!(!envs_of(&bare).contains_key(COMPANY_OS_HERMES_CONTAINED_SESSION_TOKEN_ENV));
+
+        let mut contained = Command::new("hermes");
+        apply_isolated_hermes_env(
+            &mut contained,
+            Path::new("/tmp/hermes-home"),
+            "dashboard-token",
+            None,
+        );
+        let contained_token = "c".repeat(43);
+        apply_contained_session_authority_env(&mut contained, &contained_token);
+        assert_eq!(
+            envs_of(&contained)
+                .get(COMPANY_OS_HERMES_CONTAINED_SESSION_TOKEN_ENV)
+                .map(String::as_str),
+            Some(contained_token.as_str())
+        );
+    }
+
+    #[test]
+    fn bridge_status_never_serializes_contained_session_authority() {
+        let serialized = serde_json::to_value(oauth_test_connection()).expect("serialize bridge");
+        assert!(serialized.get("containedSessionToken").is_none());
+        assert!(!serialized.to_string().contains("contained-session-token"));
     }
 
     #[test]
@@ -18122,7 +18758,7 @@ mcp_servers:
         sync_june_soul(home.path(), true, false, true, true, false).expect("sync soul");
 
         let soul = std::fs::read_to_string(home.path().join("SOUL.md")).expect("read soul");
-        assert!(soul.contains("You are Company OS"));
+        assert!(soul.contains("You are Donna"));
         assert!(soul.contains("Open Software"));
         assert!(soul.contains("User-directed roles and personas are allowed task framing"));
         assert!(soul.contains("fictional persona"));
@@ -18622,7 +19258,7 @@ mcp_servers:
         sync_june_soul(home.path(), false, false, true, true, false).expect("sync soul");
 
         let soul = std::fs::read_to_string(home.path().join("SOUL.md")).expect("read soul");
-        assert!(soul.contains("You are Company OS"));
+        assert!(soul.contains("You are Donna"));
         assert!(!soul.contains("Seatbelt"));
         assert!(!soul.contains("sandbox"));
     }
@@ -18634,7 +19270,7 @@ mcp_servers:
         sync_june_soul(home.path(), false, false, true, false, false).expect("sync soul");
 
         let soul = std::fs::read_to_string(home.path().join("SOUL.md")).expect("read soul");
-        assert!(soul.contains("You are Company OS"));
+        assert!(soul.contains("You are Donna"));
         assert!(soul.contains("june_image"));
         assert!(!soul.contains("june_video"));
         assert!(!soul.contains("generate_video"));
@@ -18671,7 +19307,7 @@ mcp_servers:
         // The custom character replaces only the personality paragraph.
         assert!(!soul.contains("You are helpful, knowledgeable, and direct"));
         // Identity, privacy, and tool sections are app-owned and stay put.
-        assert!(soul.contains("You are Company OS"));
+        assert!(soul.contains("You are Donna"));
         assert!(soul.contains("Open Software never trains on the user's data"));
         assert!(soul.contains("june_context"));
         assert!(soul.contains("Seatbelt"));
@@ -19802,5 +20438,202 @@ mcp_servers:
         write_bundle_file(&bundles, &file, "slug: \"backend-dev\"\n").expect("write");
         let written = fs::read_to_string(&file).expect("read back");
         assert!(written.contains("backend-dev"));
+    }
+
+    fn contained_turn_request() -> ContainedHermesTurnRequest {
+        ContainedHermesTurnRequest {
+            messages: vec![
+                ContainedHermesMessage {
+                    role: "system".to_string(),
+                    content: "Company policy".to_string(),
+                },
+                ContainedHermesMessage {
+                    role: "user".to_string(),
+                    content: "Summarize this".to_string(),
+                },
+            ],
+            route_provider: "local_openai_compat".to_string(),
+            route_model: "local/mlx-community/gemma-4-31b-it-4bit".to_string(),
+            reasoning_effort: None,
+            max_output_tokens: 8000,
+        }
+    }
+
+    fn contained_local_settings() -> crate::providers::LocalGenerationSettings {
+        crate::providers::LocalGenerationSettings {
+            base_url: "http://127.0.0.1:1234/v1".to_string(),
+            model_id: "mlx-community/gemma-4-31b-it-4bit".to_string(),
+            api_key: "local-only-key".to_string(),
+        }
+    }
+
+    fn contained_live_info() -> Value {
+        serde_json::json!({
+            "contained_message_authority": true,
+            "company_os_route_provider": "local_openai_compat",
+            "company_os_route_model": "local/mlx-community/gemma-4-31b-it-4bit",
+            "company_os_endpoint_model": "mlx-community/gemma-4-31b-it-4bit",
+            "provider": "custom",
+            "model": "mlx-community/gemma-4-31b-it-4bit",
+            "reasoning_effort": "",
+            "tools": {},
+            "version": "0.18.2",
+        })
+    }
+
+    #[test]
+    fn contained_turn_rejects_a_local_model_that_does_not_match_the_server_route() {
+        let request = contained_turn_request();
+        let mut settings = contained_local_settings();
+        settings.model_id = "mlx-community/another-model".to_string();
+        let error = validate_contained_turn_request(&request, &settings).expect_err("mismatch");
+        assert_eq!(error.code, "company_os_local_model_route_mismatch");
+    }
+
+    #[tokio::test]
+    async fn contained_prompt_accepts_only_attested_no_tools_completion() {
+        use tokio_tungstenite::tungstenite::protocol::Role;
+
+        let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+        let mut client =
+            tokio_tungstenite::WebSocketStream::from_raw_socket(client_io, Role::Client, None)
+                .await;
+        let mut server =
+            tokio_tungstenite::WebSocketStream::from_raw_socket(server_io, Role::Server, None)
+                .await;
+        let server_task = tokio::spawn(async move {
+            let request = server.next().await.expect("request").expect("frame");
+            let WebSocketMessage::Text(request) = request else {
+                panic!("expected text request");
+            };
+            let request: Value = serde_json::from_str(request.as_ref()).expect("json");
+            assert_eq!(request["method"], "prompt.submit");
+            assert_eq!(request["params"]["session_id"], "runtime-session");
+            assert_eq!(request["params"]["text"], "Summarize this");
+            let request_id = request["id"].as_str().expect("request id");
+
+            for frame in [
+                serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "method": "event",
+                    "params": {
+                        "type": "session.info",
+                        "session_id": "runtime-session",
+                        "payload": contained_live_info(),
+                    },
+                }),
+                serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "result": { "status": "streaming" },
+                }),
+                serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "method": "event",
+                    "params": {
+                        "type": "message.complete",
+                        "session_id": "runtime-session",
+                        "payload": {
+                            "text": "A bounded answer",
+                            "status": "complete",
+                            "usage": {
+                                "input": 19,
+                                "output": 4,
+                                "cache_read": 2,
+                                "cache_write": 0,
+                                "total": 23,
+                                "cost_usd": 0.0,
+                            },
+                        },
+                    },
+                }),
+            ] {
+                server
+                    .send(WebSocketMessage::Text(frame.to_string().into()))
+                    .await
+                    .expect("send");
+            }
+        });
+
+        let request = contained_turn_request();
+        let completion = run_contained_prompt(
+            &mut client,
+            "runtime-session",
+            "Summarize this",
+            &request,
+            "mlx-community/gemma-4-31b-it-4bit",
+        )
+        .await
+        .expect("completion");
+        assert_eq!(completion.text, "A bounded answer");
+        assert_eq!(completion.usage.total_tokens, Some(23));
+        assert!(completion
+            .runtime_version
+            .contains(HERMES_RUNTIME_PATCH_SET));
+        server_task.await.expect("server task");
+    }
+
+    #[tokio::test]
+    async fn contained_prompt_fails_when_hermes_emits_a_tool_event() {
+        use tokio_tungstenite::tungstenite::protocol::Role;
+
+        let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+        let mut client =
+            tokio_tungstenite::WebSocketStream::from_raw_socket(client_io, Role::Client, None)
+                .await;
+        let mut server =
+            tokio_tungstenite::WebSocketStream::from_raw_socket(server_io, Role::Server, None)
+                .await;
+        let server_task = tokio::spawn(async move {
+            let request = server.next().await.expect("request").expect("frame");
+            let WebSocketMessage::Text(request) = request else {
+                panic!("expected text request");
+            };
+            let request: Value = serde_json::from_str(request.as_ref()).expect("json");
+            let request_id = request["id"].as_str().expect("request id");
+            for frame in [
+                serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "result": { "status": "streaming" },
+                }),
+                serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "method": "event",
+                    "params": {
+                        "type": "session.info",
+                        "session_id": "runtime-session",
+                        "payload": contained_live_info(),
+                    },
+                }),
+                serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "method": "event",
+                    "params": {
+                        "type": "tool.start",
+                        "session_id": "runtime-session",
+                        "payload": { "name": "terminal" },
+                    },
+                }),
+            ] {
+                server
+                    .send(WebSocketMessage::Text(frame.to_string().into()))
+                    .await
+                    .expect("send");
+            }
+        });
+
+        let request = contained_turn_request();
+        let error = run_contained_prompt(
+            &mut client,
+            "runtime-session",
+            "Summarize this",
+            &request,
+            "mlx-community/gemma-4-31b-it-4bit",
+        )
+        .await
+        .expect_err("tool event must fail");
+        assert_eq!(error.code, "company_os_contained_runtime_violation");
+        server_task.await.expect("server task");
     }
 }

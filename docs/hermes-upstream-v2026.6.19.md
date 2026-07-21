@@ -2,15 +2,15 @@
 
 ## Pin
 
-- Previous June pin: `v2026.6.5`, commit `3c231eb3979ab9c57d5cd6d02f1d577a3b718b43`
-- New June pin: `v2026.6.19`, commit `2bd1977d8fad185c9b4be47884f7e87f1add0ce3`
+- Previous desktop pin: `v2026.6.5`, commit `3c231eb3979ab9c57d5cd6d02f1d577a3b718b43`
+- Current Company OS pin: `v2026.6.19`, commit `2bd1977d8fad185c9b4be47884f7e87f1add0ce3`
 - Archive checksum: `7a9bd367066183898831c2760f269368ab54b458a1d1b51d14ef1f484dd490cc`
 - Upstream changelog: `https://github.com/NousResearch/hermes-agent/compare/v2026.6.5...v2026.6.19`
 
-## June compatibility patch
+## Company OS compatibility patch
 
-The upstream pin remains unchanged. June applies the deterministic
-`june-approval-memory-v13` patch set before building the bundled runtime and before
+The upstream pin remains unchanged. Company OS applies the deterministic
+`company-os-hermes-contained-v16` patch set before building the bundled runtime and before
 finishing a managed runtime install. See
 [ADR 0025](adr/0025-targeted-hermes-approval-protocol.md).
 
@@ -28,7 +28,7 @@ The same sealed patch also passes `agent.disabled_toolsets` into the
 desktop/TUI `AIAgent` constructor and every background agent factory. The
 pinned gateway already loads the agent config but omitted it from those agent
 arguments, unlike the classic CLI and cron paths. This narrow compatibility
-patch makes June's global native-memory deny apply to interactive, background,
+patch makes Company OS's global native-memory deny apply to interactive, background,
 and preview desktop sessions without changing the upstream pin.
 The central `AIAgent` constructor also resolves the global deny itself and uses
 Hermes' existing `skip_memory` gate, so native prompt injection and external
@@ -36,8 +36,21 @@ memory provider prefetch/sync are disabled across every construction path.
 That resolution intentionally re-reads `config.yaml` once per construction,
 even when the caller already supplies `disabled_toolsets`: constructor
 arguments or an in-process cache can predate a Memory toggle, while the file is
-the cross-process authority updated by June. Do not cache this read without a
+the cross-process authority updated by Company OS. Do not cache this read without a
 new invalidation contract that also covers the gateway-only runtime.
+
+V16 adds a separate, opt-in contained session used only for server-authoritative
+Company OS text turns. It requires an exact model, provider, output-token cap,
+reasoning policy, seed history, a native-only 43-character capability, empty
+toolsets, and an empty fallback chain. The contained path supports only the
+server-selected local OpenAI-compatible route and attests the resolved provider
+and model before accepting output. It
+suppresses Hermes system prompts, startup skills, memory, compression, context
+reference expansion, plugin context, request middleware, MCP refresh, slash
+workers, notification injection, and config-driven model switching. Any resolved
+tool or emitted tool event fails closed. The capability is consumed from the
+runtime environment and is never exposed through bridge status. Normal local
+Hermes sessions retain their existing agent loop and capabilities.
 
 The patch also lets `image.attach_bytes` persist and queue image bytes against
 the lightweight runtime session returned by `session.create`. Byte persistence
@@ -57,7 +70,7 @@ restores both ownership values so the waiting prompt can recover. A successful r
 clears any obsolete lazy-build error, and a successful prompt consumes its detached
 batch exactly once.
 
-The patch also coordinates Hermes' central atomic YAML writer with June's Rust
+The patch also coordinates Hermes' central atomic YAML writer with Company OS's Rust
 config writer through an OS advisory lock. Before any stale Hermes snapshot is
 saved, it re-reads the current file and carries forward the current membership
 of `memory` in `agent.disabled_toolsets`. This preserves both the latest Memory
@@ -71,13 +84,15 @@ exact source states:
 
 | File | Upstream SHA-256 | Patched SHA-256 |
 | --- | --- | --- |
-| `agent/agent_init.py` | `7e90d8202794bec74c05285018a211e596abdf66b75b662d1b6b1618da2a7f7b` | `58e0f7294cea8d778b15827af4e0a1d5c2d9e0a2db27b2a6697f30811053629e` |
+| `agent/agent_init.py` | `7e90d8202794bec74c05285018a211e596abdf66b75b662d1b6b1618da2a7f7b` | `96f249524cb3c73728145f5daa3576f049de0f1d43008560d4a9fa7f9614be4c` |
+| `agent/conversation_loop.py` | `ecc7d7b35361b0a4067e346e04fd2955563e40ce7e6fd9d15be9ac8e20feb34d` | `6439f1ab8ee7eee92a8fc21754c2d619531cfee83cdeb6515260551d98d092bb` |
+| `agent/turn_context.py` | `fb75869bec92072e337302e61734a092da1b506dd0535bccc55dbb4d039ae93d` | `5b7c8874557f2ded89efd3f8a6a4c697a6587a53163bdcd56ab3c80d22603cc7` |
 | `tools/approval.py` | `e31abc88357afa28c05f3a4753ea9908b540b0dfef8dab2fa62960ae19a63c85` | `56e88034ebcac8cff8c579c56345e4cb3fe2fe597360687d40b68daefd402e3d` |
 | `tools/mcp_tool.py` | `3f0aca90d076a1b0aa5daffd7bb39b0d1a4fee83265f855e68d556e5c8a29d01` | `48a2fddfee5d5a8c33723e27639907e9f2cf062c82e7beeb844f457e6a372cfa` |
-| `tui_gateway/server.py` | `1743cec5c6684651d2b7cb18b7b73a37ea99538a4f56bcd8476700ce23d4f01a` | `f375627e61af5e61434592d4d17d39c20e7ba1a7e1280715b0e5a7387a0f26a1` |
+| `tui_gateway/server.py` | `1743cec5c6684651d2b7cb18b7b73a37ea99538a4f56bcd8476700ce23d4f01a` | `7c67fe01c7a65407e8b38ed4fcf4b8b73d7e96929eb37173e4c43d6a91f1f8fc` |
 | `cron/scheduler.py` | `2d82e4958494b52bcae27527e8ad64f0b730d22906e725609fda7725b410abfa` | `2d82e4958494b52bcae27527e8ad64f0b730d22906e725609fda7725b410abfa` |
 | `model_tools.py` | `d7628473ee72f7ac1395f9f2fe43dc2956523b186545bf6abece1b834ac6892d` | `d7628473ee72f7ac1395f9f2fe43dc2956523b186545bf6abece1b834ac6892d` |
-| `utils.py` | `572b08bcbdf4a37116f49d1fc72d22854897a5fd8968c2d358103a97589c206c` | `08a0a0203bdee74eb8bc4f8bc31e97eb7621913deca2d087fb56c722b1304ef5` |
+| `utils.py` | `572b08bcbdf4a37116f49d1fc72d22854897a5fd8968c2d358103a97589c206c` | `051597bc8ce8ca7054e4999dcc4e88e065739d0da2245162b36d56fcbfd027ca` |
 | `gateway/platforms/telegram.py` | `3943dc748827f81bf4e40a2a6711e4dfb6f65304bff552474ffbc23fd91e23a6` | `fd996e2deaebe3ca2856167876f8ff498735744ff7c884eedd85736a7fd2c318` |
 
 Both macOS and Windows bundlers apply the same patch, write `PATCHSET`, verify

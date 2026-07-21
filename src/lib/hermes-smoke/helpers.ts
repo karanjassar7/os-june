@@ -64,8 +64,8 @@ export function buildStatusUrl(host: string, port: number): string {
 
 /**
  * The argument vector for the dashboard subprocess. Mirrors the `hermes_args`
- * array in `start_hermes_bridge_inner` exactly: no `--tui` (upstream removed it
- * before v2026.6.19; passing it is an argparse error).
+ * array in `start_hermes_bridge_inner` exactly: no `--tui`, because the
+ * Company OS patch makes the embedded gateway unconditional.
  */
 export function buildHermesDashboardArgs(
   host: string,

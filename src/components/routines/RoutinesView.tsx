@@ -1027,7 +1027,7 @@ function DescribeBar({
                 type="submit"
                 className="agent-composer-send"
                 disabled={!draft.trim() || Boolean(disabledReason)}
-                aria-label="Ask Company OS to set it up"
+                aria-label="Ask Donna to set it up"
                 title={disabledReason}
               >
                 <IconArrowUp size={16} />

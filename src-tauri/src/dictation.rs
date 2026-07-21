@@ -4857,13 +4857,21 @@ fn agent_session_prompt_from_dictation(text: &str) -> Option<String> {
     }
     let after_first = skip_word_separators(after_first);
     let (second, after_second) = take_ascii_word(after_first)?;
-    if !is_agent_session_wake_name(second) {
+    if second.eq_ignore_ascii_case("donna") || is_legacy_agent_session_wake_name(second) {
+        return Some(skip_word_separators(after_second).trim().to_string());
+    }
+    if !second.eq_ignore_ascii_case("company") {
         return None;
     }
-    Some(skip_word_separators(after_second).trim().to_string())
+    let after_second = skip_word_separators(after_second);
+    let (third, after_third) = take_ascii_word(after_second)?;
+    if !third.eq_ignore_ascii_case("os") {
+        return None;
+    }
+    Some(skip_word_separators(after_third).trim().to_string())
 }
 
-fn is_agent_session_wake_name(word: &str) -> bool {
+fn is_legacy_agent_session_wake_name(word: &str) -> bool {
     ["june", "jun", "joon"]
         .iter()
         .any(|variant| word.eq_ignore_ascii_case(variant))
@@ -7010,10 +7018,10 @@ mod tests {
     }
 
     #[test]
-    fn hey_june_transcription_maps_to_agent_session_event() {
+    fn hey_donna_transcription_maps_to_agent_session_event() {
         let outcome = outcome_from_transcription_result(
             Ok(TranscriptionProviderResult {
-                text: "Hey, Company OS, summarize the open document.".to_string(),
+                text: "Hey, Donna, summarize the open document.".to_string(),
                 language: Some("en".to_string()),
                 provider: crate::providers::VENICE_PROVIDER.to_string(),
             }),
@@ -7034,7 +7042,7 @@ mod tests {
         );
         assert_eq!(
             outcome.transcript.as_ref().map(|item| item.text.as_str()),
-            Some("Hey, Company OS, summarize the open document.")
+            Some("Hey, Donna, summarize the open document.")
         );
     }
 
@@ -7055,9 +7063,9 @@ mod tests {
     }
 
     #[test]
-    fn hey_june_detection_requires_first_two_words() {
+    fn hey_donna_detection_requires_first_two_words() {
         assert_eq!(
-            agent_session_prompt_from_dictation("Hey Company OS open settings").as_deref(),
+            agent_session_prompt_from_dictation("Hey Donna open settings").as_deref(),
             Some("open settings")
         );
         assert_eq!(
@@ -7074,6 +7082,18 @@ mod tests {
         );
         assert_eq!(
             agent_session_prompt_from_dictation("hey juniper open"),
+            None
+        );
+        assert_eq!(
+            agent_session_prompt_from_dictation("Hey Company open settings"),
+            None
+        );
+        assert_eq!(
+            agent_session_prompt_from_dictation("Hey Company OS open settings").as_deref(),
+            Some("open settings")
+        );
+        assert_eq!(
+            agent_session_prompt_from_dictation("Hey Company OSHA settings"),
             None
         );
     }
@@ -7320,7 +7340,7 @@ mod tests {
     fn low_speech_evidence_cannot_emit_an_agent_session_prompt() {
         let outcome = outcome_from_transcription_result(
             Ok(TranscriptionProviderResult {
-                text: "Hey Company OS delete this note.".to_string(),
+                text: "Hey Donna delete this note.".to_string(),
                 language: Some("en".to_string()),
                 provider: crate::providers::VENICE_PROVIDER.to_string(),
             }),

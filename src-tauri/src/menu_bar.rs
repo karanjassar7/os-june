@@ -169,7 +169,8 @@ where
 {
     let menu = Menu::new(manager)?;
 
-    let show_item = MenuItem::with_id(manager, MENU_SHOW_ID, "Open Company OS", true, None::<&str>)?;
+    let show_item =
+        MenuItem::with_id(manager, MENU_SHOW_ID, "Open Company OS", true, None::<&str>)?;
     let settings_item =
         MenuItem::with_id(manager, MENU_SETTINGS_ID, "Settings...", true, None::<&str>)?;
     let new_session_item = MenuItem::with_id(
@@ -234,7 +235,8 @@ where
     menu.append(&settings_item)?;
     menu.append(&PredefinedMenuItem::separator(manager)?)?;
 
-    let quit_item = MenuItem::with_id(manager, MENU_QUIT_ID, "Quit Company OS", true, None::<&str>)?;
+    let quit_item =
+        MenuItem::with_id(manager, MENU_QUIT_ID, "Quit Company OS", true, None::<&str>)?;
     menu.append(&quit_item)?;
 
     Ok(menu)

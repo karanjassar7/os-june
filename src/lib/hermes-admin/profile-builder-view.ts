@@ -80,7 +80,7 @@ export const STEP_META: Readonly<Record<ProfileBuilderStep, { title: string; hin
   });
 
 /** Whether the profile keeps Company OS's default identity or becomes a distinct
- * specialized role. The default preserves Company OS's identity even when skills/MCPs
+ * specialized role. The default preserves Donna's identity even when skills/MCPs
  * are added. */
 export type ProfileIdentityKind = "june-default" | "specialized";
 
@@ -370,7 +370,7 @@ export function buildCreatePlan(form: ProfileBuilderForm): PlannedChange[] {
     detail:
       form.identity === "specialized"
         ? `Specialized Company OS profile "${slug}" with model ${form.model || "(unset)"}.`
-        : `Company OS profile "${slug}" (keeps Company OS's identity) with model ${form.model || "(unset)"}.`,
+        : `Donna profile "${slug}" (keeps Donna's identity) with model ${form.model || "(unset)"}.`,
     risk: "info",
   });
 

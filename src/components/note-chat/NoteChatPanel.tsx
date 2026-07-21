@@ -165,7 +165,7 @@ function assistantPartNode(part: AgentChatPart, index: number) {
   }
 }
 
-/** The contextual Ask Company OS chat: a fixed side panel next to the meeting note,
+/** The contextual Ask Donna chat: a fixed side panel next to the meeting note,
  * mirroring the agent artifact panel's attach mechanics (sibling card on the
  * window background; the main card slides left via the :has() margin in
  * app.css). The conversation itself is a real Hermes session scoped to the
@@ -567,20 +567,20 @@ export function NoteChatPanel({
         className="note-chat-resize-handle"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize Ask Company OS panel"
+        aria-label="Resize Ask Donna panel"
         onPointerDown={startResize}
       />
       <aside
         ref={panelRef}
         className="note-chat-panel"
-        aria-label="Ask Company OS about this note"
+        aria-label="Ask Donna about this note"
         data-entered={entered || undefined}
         onAnimationEnd={(event) => {
           if (event.animationName === "note-chat-panel-in") setEntered(true);
         }}
       >
         <header className="note-chat-bar">
-          <h2 className="note-chat-bar-title">Ask Company OS</h2>
+          <h2 className="note-chat-bar-title">Ask Donna</h2>
           <button
             type="button"
             className="icon-button"
@@ -594,7 +594,7 @@ export function NoteChatPanel({
           <button
             type="button"
             className="icon-button"
-            aria-label="Close Ask Company OS"
+            aria-label="Close Ask Donna"
             title="Close"
             onClick={onClose}
           >
