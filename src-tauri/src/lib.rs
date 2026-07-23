@@ -4,6 +4,7 @@ pub mod audio;
 pub mod commands;
 pub mod company_os;
 pub mod company_os_conversation;
+pub mod company_os_presence;
 pub mod computer_use;
 mod computer_use_permission_drag;
 pub mod connectors;
@@ -372,6 +373,7 @@ pub fn run() {
         .manage(computer_use::ComputerUseState::default())
         .manage(os_accounts::LoginFlow::default())
         .manage(company_os::ConnectFlow::default())
+        .manage(company_os_presence::DevicePresenceManager::default())
         .manage(company_os_conversation::ConversationOutboxState::default())
         .manage(connectors::ConnectFlow::default())
         .setup(|app| {
@@ -395,6 +397,7 @@ pub fn run() {
             meeting_hud::setup(app);
             os_accounts::setup_deep_link(app);
             company_os::setup_deep_link(app);
+            company_os_presence::setup(app);
             #[cfg(target_os = "macos")]
             setup_main_window_lifecycle(app);
             Ok(())
@@ -403,6 +406,7 @@ pub fn run() {
         .expect("failed to build Company OS")
         .run(|app, event| match event {
             tauri::RunEvent::Exit => {
+                tauri::async_runtime::block_on(company_os_presence::shutdown(app));
                 dictation::stop_helper(app);
                 tauri::async_runtime::block_on(computer_use::shutdown(app));
                 hermes_bridge::shutdown(app);
