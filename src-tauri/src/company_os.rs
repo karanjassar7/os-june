@@ -181,6 +181,7 @@ pub async fn company_os_status() -> Result<AccountStatus, AppError> {
 
 #[tauri::command]
 pub async fn company_os_connect(
+    app: tauri::AppHandle,
     flow: tauri::State<'_, ConnectFlow>,
 ) -> Result<AccountStatus, AppError> {
     // Prove the credential store can accept and remove an item before the
@@ -224,7 +225,9 @@ pub async fn company_os_connect(
     let credential = redeem_authorization_code(&authorization_code, &attempt.verifier).await?;
     let token = Zeroizing::new(credential.token.clone());
     store_credential(&credential).await?;
-    fetch_status(&token).await
+    let status = fetch_status(&token).await?;
+    crate::company_os_presence::resume(&app);
+    Ok(status)
 }
 
 #[tauri::command]
@@ -234,11 +237,25 @@ pub fn company_os_cancel_connect(flow: tauri::State<'_, ConnectFlow>) -> Result<
 }
 
 #[tauri::command]
-pub async fn company_os_disconnect() -> Result<(), AppError> {
-    let Some(token) = load_token().await? else {
+pub async fn company_os_disconnect(app: tauri::AppHandle) -> Result<(), AppError> {
+    crate::company_os_presence::pause(&app).await;
+    let token = match load_token().await {
+        Ok(token) => token,
+        Err(error) => {
+            crate::company_os_presence::resume(&app);
+            return Err(error);
+        }
+    };
+    let Some(token) = token else {
         return delete_credential().await;
     };
-    revoke_token_at(http_client(), &api_url(), &token).await?;
+    if let Err(error) = revoke_token_at(http_client(), &api_url(), &token).await {
+        // Revocation did not take effect and the existing Keychain credential
+        // is still authoritative, so restore presence rather than leaving a
+        // connected desktop silently paused.
+        crate::company_os_presence::resume(&app);
+        return Err(error);
+    }
     delete_credential().await
 }
 
@@ -254,6 +271,35 @@ pub async fn access_token() -> Result<String, AppError> {
             "Connect Company OS before using dictation.",
         )
     })
+}
+
+/// Reads the existing PKCE-issued conversation credential through the native
+/// credential boundary. The bearer exists only in zeroizing request memory;
+/// callers must never retain it in managed application state.
+pub(crate) async fn conversation_credential(
+) -> Result<(Zeroizing<String>, ConnectionMetadata), AppError> {
+    let token = Zeroizing::new(access_token().await?);
+    let metadata = load_connection_metadata().await?.ok_or_else(|| {
+        AppError::new(
+            "company_os_reconnect_required",
+            "Reconnect Company OS on this Mac.",
+        )
+    })?;
+    if metadata.client_profile != CONVERSATION_CLIENT_PROFILE
+        || metadata
+            .scopes
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            != CONVERSATION_SCOPES
+        || !token.starts_with(&metadata.token_prefix)
+    {
+        return Err(AppError::new(
+            "company_os_reconnect_required",
+            "Reconnect Company OS on this Mac.",
+        ));
+    }
+    Ok((token, metadata))
 }
 
 pub async fn transcribe_audio(
