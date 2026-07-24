@@ -7,6 +7,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, VecDeque},
+    ffi::OsStr,
     fs::{self, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     net::TcpListener,
@@ -39,10 +40,10 @@ const HERMES_RUNTIME_LAUNCH_BARRIER_SCRIPT: &str =
     "IFS= read -r _june_runtime_release || exit 1; exec \"$@\"";
 const JUNE_HERMES_COMMAND_ENV: &str = "JUNE_HERMES_COMMAND";
 /// Process-start configuration for the optional embedded Hermes adapter.
-/// `enabled` preserves the existing desktop runtime. `withdrawn` (or
-/// `disabled`) prevents every runtime/CLI resolution before install or spawn.
-/// Missing configuration remains enabled for compatibility; an unknown value
-/// fails closed as withdrawn.
+/// An entirely missing variable remains enabled for compatibility. Explicit
+/// `enabled`, `withdrawn`, and `disabled` values retain their existing trimmed,
+/// lower-case semantics; every other present value is rejected before runtime
+/// resolution, install, or spawn without exposing the value.
 const COMPANY_OS_EMBEDDED_HERMES_MODE_ENV: &str = "COMPANY_OS_EMBEDDED_HERMES_MODE";
 // Set to 1/true/yes to spawn Hermes without the macOS Seatbelt jail. An escape
 // hatch for debugging a runtime that won't boot under the profile — leaving the
@@ -631,22 +632,32 @@ enum EmbeddedHermesMode {
     Withdrawn,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct EmbeddedHermesModeParseError;
+
 impl EmbeddedHermesMode {
-    fn from_config(value: Option<&str>) -> Self {
-        match value.map(str::trim).filter(|value| !value.is_empty()) {
-            None | Some("enabled") => Self::Enabled,
-            Some("withdrawn" | "disabled") => Self::Withdrawn,
-            Some(_) => Self::Withdrawn,
+    fn from_config(value: Option<&OsStr>) -> Result<Self, EmbeddedHermesModeParseError> {
+        let Some(value) = value else {
+            return Ok(Self::Enabled);
+        };
+        let value = value.to_str().ok_or(EmbeddedHermesModeParseError)?.trim();
+        match value {
+            "enabled" => Ok(Self::Enabled),
+            "withdrawn" | "disabled" => Ok(Self::Withdrawn),
+            _ => Err(EmbeddedHermesModeParseError),
         }
     }
 }
 
-fn embedded_hermes_mode() -> EmbeddedHermesMode {
-    EmbeddedHermesMode::from_config(
-        std::env::var(COMPANY_OS_EMBEDDED_HERMES_MODE_ENV)
-            .ok()
-            .as_deref(),
-    )
+fn embedded_hermes_mode_from_lookup(
+    lookup: impl FnOnce(&str) -> Option<std::ffi::OsString>,
+) -> Result<EmbeddedHermesMode, EmbeddedHermesModeParseError> {
+    let value = lookup(COMPANY_OS_EMBEDDED_HERMES_MODE_ENV);
+    EmbeddedHermesMode::from_config(value.as_deref())
+}
+
+fn embedded_hermes_mode() -> Result<EmbeddedHermesMode, EmbeddedHermesModeParseError> {
+    embedded_hermes_mode_from_lookup(|name| std::env::var_os(name))
 }
 
 fn embedded_hermes_unavailable() -> AppError {
@@ -656,11 +667,42 @@ fn embedded_hermes_unavailable() -> AppError {
     )
 }
 
-fn require_embedded_hermes() -> Result<(), AppError> {
-    match embedded_hermes_mode() {
-        EmbeddedHermesMode::Enabled => Ok(()),
+#[derive(Debug, Clone, Copy)]
+struct EmbeddedHermesRuntimePermit;
+
+fn embedded_hermes_runtime_permit_for_mode(
+    mode: EmbeddedHermesMode,
+) -> Result<EmbeddedHermesRuntimePermit, AppError> {
+    match mode {
+        EmbeddedHermesMode::Enabled => Ok(EmbeddedHermesRuntimePermit),
         EmbeddedHermesMode::Withdrawn => Err(embedded_hermes_unavailable()),
     }
+}
+
+fn embedded_hermes_runtime_permit_from_lookup(
+    lookup: impl FnOnce(&str) -> Option<std::ffi::OsString>,
+) -> Result<EmbeddedHermesRuntimePermit, AppError> {
+    let mode =
+        embedded_hermes_mode_from_lookup(lookup).map_err(|_| embedded_hermes_unavailable())?;
+    embedded_hermes_runtime_permit_for_mode(mode)
+}
+
+fn require_embedded_hermes() -> Result<EmbeddedHermesRuntimePermit, AppError> {
+    embedded_hermes_runtime_permit_from_lookup(|name| std::env::var_os(name))
+}
+
+fn spawn_embedded_hermes_runtime(
+    command: &mut Command,
+    _runtime_permit: &EmbeddedHermesRuntimePermit,
+) -> io::Result<Child> {
+    command.spawn()
+}
+
+fn status_embedded_hermes_runtime(
+    command: &mut Command,
+    _runtime_permit: &EmbeddedHermesRuntimePermit,
+) -> io::Result<std::process::ExitStatus> {
+    command.status()
 }
 
 /// The pinned runtime's `hermes-cli` composite includes its own browser and
@@ -1874,6 +1916,9 @@ fn contained_runtime_timeout(stage: &str) -> AppError {
 }
 
 pub fn start_on_app_start(app: &tauri::App) {
+    let Ok(mode) = embedded_hermes_mode() else {
+        return;
+    };
     let app = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         // Recovery is an app-start responsibility, not a runtime-availability
@@ -1886,7 +1931,7 @@ pub fn start_on_app_start(app: &tauri::App) {
             );
             return;
         }
-        if embedded_hermes_mode() == EmbeddedHermesMode::Withdrawn {
+        if mode == EmbeddedHermesMode::Withdrawn {
             return;
         }
         if !hermes_runtime_available_for_auto_start(&app) {
@@ -2012,7 +2057,7 @@ async fn start_hermes_bridge_inner(
     // loser of the race blocks here and then short-circuits below once it
     // sees the winner's running process.
     let _start_guard = bridge.start_lock.lock().await;
-    require_embedded_hermes()?;
+    let runtime_permit = require_embedded_hermes()?;
 
     // Count this start as in-progress for the whole spawn->register window so a
     // concurrent `shutdown` waits for it (below) before draining. Ownership
@@ -2061,7 +2106,7 @@ async fn start_hermes_bridge_inner(
         urlencoding::encode(&token)
     );
     let hermes_home = resolve_june_hermes_home(app)?;
-    let command_resolution = resolve_hermes_command(app, &hermes_home).await?;
+    let command_resolution = resolve_hermes_command(app, &hermes_home, &runtime_permit).await?;
     let command = command_resolution.command;
     let _command_source = command_resolution.source;
     let default_cwd = hermes_home.join("workspace");
@@ -2254,7 +2299,7 @@ async fn start_hermes_bridge_inner(
         cmd.process_group(0);
     }
 
-    let mut child = cmd.spawn().map_err(|error| {
+    let mut child = spawn_embedded_hermes_runtime(&mut cmd, &runtime_permit).map_err(|error| {
         AppError::new(
             "hermes_bridge_start_failed",
             format!("Could not start the Company OS-managed Hermes runtime. {error}"),
@@ -6699,8 +6744,9 @@ async fn wait_for_hermes_gateway(connection: &HermesBridgeConnection) -> Result<
 /// `<hermes_home>/logs/gateway-start.log` (the same file the bridge's action
 /// runner appends to) and the exit status is reaped in the background.
 fn spawn_hermes_gateway_start(connection: &HermesBridgeConnection) -> Result<(), AppError> {
+    let runtime_permit = require_embedded_hermes()?;
     let mut cmd = hermes_gateway_start_command(connection);
-    let mut child = cmd.spawn().map_err(|error| {
+    let mut child = spawn_embedded_hermes_runtime(&mut cmd, &runtime_permit).map_err(|error| {
         AppError::new(
             "hermes_gateway_start_failed",
             format!("Could not run `hermes gateway start`. {error}"),
@@ -6721,21 +6767,24 @@ fn spawn_hermes_gateway_start(connection: &HermesBridgeConnection) -> Result<(),
 }
 
 async fn run_hermes_gateway_start(connection: &HermesBridgeConnection) -> Result<(), AppError> {
+    let runtime_permit = require_embedded_hermes()?;
     let mut cmd = hermes_gateway_start_command(connection);
-    let status = tauri::async_runtime::spawn_blocking(move || cmd.status())
-        .await
-        .map_err(|error| {
-            AppError::new(
-                "hermes_gateway_start_failed",
-                format!("Could not wait for `hermes gateway start`. {error}"),
-            )
-        })?
-        .map_err(|error| {
-            AppError::new(
-                "hermes_gateway_start_failed",
-                format!("Could not run `hermes gateway start`. {error}"),
-            )
-        })?;
+    let status = tauri::async_runtime::spawn_blocking(move || {
+        status_embedded_hermes_runtime(&mut cmd, &runtime_permit)
+    })
+    .await
+    .map_err(|error| {
+        AppError::new(
+            "hermes_gateway_start_failed",
+            format!("Could not wait for `hermes gateway start`. {error}"),
+        )
+    })?
+    .map_err(|error| {
+        AppError::new(
+            "hermes_gateway_start_failed",
+            format!("Could not run `hermes gateway start`. {error}"),
+        )
+    })?;
     if !status.success() {
         return Err(AppError::new(
             "hermes_gateway_start_failed",
@@ -6909,8 +6958,9 @@ pub async fn open_hermes_tui_debug(
         ));
     }
 
+    let runtime_permit = require_embedded_hermes()?;
     let hermes_home = resolve_june_hermes_home(&app)?;
-    let command_resolution = resolve_hermes_command(&app, &hermes_home).await?;
+    let command_resolution = resolve_hermes_command(&app, &hermes_home, &runtime_permit).await?;
     let command = command_resolution.command;
 
     // Mirror the dashboard spawn's mode resolution: unrestricted => no jail;
@@ -6954,7 +7004,7 @@ pub async fn open_hermes_tui_debug(
         &trace_line,
     );
 
-    launch_hermes_tui_debug_terminal(&hermes_home, &session_id, &script)
+    launch_hermes_tui_debug_terminal(&hermes_home, &session_id, &script, &runtime_permit)
 }
 
 /// Writes the launcher script under `<hermes_home>/logs` and opens it in
@@ -6965,6 +7015,7 @@ fn launch_hermes_tui_debug_terminal(
     hermes_home: &Path,
     session_id: &str,
     script: &str,
+    _runtime_permit: &EmbeddedHermesRuntimePermit,
 ) -> Result<(), AppError> {
     use std::os::unix::fs::PermissionsExt;
 
@@ -7008,6 +7059,7 @@ fn launch_hermes_tui_debug_terminal(
     _hermes_home: &Path,
     _session_id: &str,
     _script: &str,
+    _runtime_permit: &EmbeddedHermesRuntimePermit,
 ) -> Result<(), AppError> {
     Err(AppError::new(
         "hermes_tui_debug_unsupported",
@@ -7652,8 +7704,8 @@ fn kill_process_group(pid: u32) {
 async fn resolve_hermes_command(
     app: &AppHandle,
     hermes_home: &Path,
+    runtime_permit: &EmbeddedHermesRuntimePermit,
 ) -> Result<HermesCommandResolution, AppError> {
-    require_embedded_hermes()?;
     if let Ok(command) = std::env::var(JUNE_HERMES_COMMAND_ENV) {
         let command = command.trim();
         if !command.is_empty() {
@@ -7682,7 +7734,7 @@ async fn resolve_hermes_command(
         });
     }
 
-    install_managed_hermes_runtime(app, hermes_home).await?;
+    install_managed_hermes_runtime(app, hermes_home, runtime_permit).await?;
 
     if managed_command.exists() {
         verify_managed_hermes_runtime_patch(&managed_install_dir)?;
@@ -7882,7 +7934,7 @@ fn home_dir_candidates() -> Vec<PathBuf> {
 }
 
 fn hermes_runtime_available_for_auto_start(app: &AppHandle) -> bool {
-    if embedded_hermes_mode() == EmbeddedHermesMode::Withdrawn {
+    if !matches!(embedded_hermes_mode(), Ok(EmbeddedHermesMode::Enabled)) {
         return false;
     }
     if bundled_hermes_command(app).is_some() {
@@ -7899,6 +7951,7 @@ fn hermes_runtime_available_for_auto_start(app: &AppHandle) -> bool {
 async fn install_managed_hermes_runtime(
     app: &AppHandle,
     hermes_home: &Path,
+    _runtime_permit: &EmbeddedHermesRuntimePermit,
 ) -> Result<(), AppError> {
     #[cfg(target_os = "windows")]
     {
@@ -14398,23 +14451,141 @@ async fn wait_for_hermes(base_url: &str, token: &str) -> Result<(), AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
+
+    #[cfg(unix)]
+    fn non_utf8_hermes_mode_value() -> std::ffi::OsString {
+        use std::os::unix::ffi::OsStringExt as _;
+
+        std::ffi::OsString::from_vec(vec![b'e', b'n', 0xff, b'b', b'l', b'e', b'd'])
+    }
+
+    #[cfg(windows)]
+    fn non_utf8_hermes_mode_value() -> std::ffi::OsString {
+        use std::os::windows::ffi::OsStringExt as _;
+
+        std::ffi::OsString::from_wide(&[b'e' as u16, b'n' as u16, 0xd800])
+    }
 
     #[test]
-    fn embedded_adapter_mode_defaults_enabled_and_withdraws_fail_closed() {
+    fn embedded_adapter_mode_absence_preserves_enabled_default() {
         assert_eq!(
             EmbeddedHermesMode::from_config(None),
-            EmbeddedHermesMode::Enabled
+            Ok(EmbeddedHermesMode::Enabled)
         );
         assert_eq!(
-            EmbeddedHermesMode::from_config(Some(" enabled ")),
-            EmbeddedHermesMode::Enabled
+            embedded_hermes_mode_from_lookup(|name| {
+                assert_eq!(name, COMPANY_OS_EMBEDDED_HERMES_MODE_ENV);
+                None
+            }),
+            Ok(EmbeddedHermesMode::Enabled)
         );
-        for value in ["withdrawn", "disabled", "unexpected", "api-key-canary"] {
+    }
+
+    #[test]
+    fn embedded_adapter_mode_accepts_each_supported_explicit_value() {
+        for (value, expected) in [
+            ("enabled", EmbeddedHermesMode::Enabled),
+            (" enabled ", EmbeddedHermesMode::Enabled),
+            ("withdrawn", EmbeddedHermesMode::Withdrawn),
+            (" withdrawn ", EmbeddedHermesMode::Withdrawn),
+            ("disabled", EmbeddedHermesMode::Withdrawn),
+            (" disabled ", EmbeddedHermesMode::Withdrawn),
+        ] {
+            let parsed = EmbeddedHermesMode::from_config(Some(OsStr::new(value)));
             assert_eq!(
-                EmbeddedHermesMode::from_config(Some(value)),
-                EmbeddedHermesMode::Withdrawn
+                parsed,
+                Ok(expected),
+                "supported value {value:?} changed semantics",
+            );
+            match expected {
+                EmbeddedHermesMode::Enabled => {
+                    embedded_hermes_runtime_permit_for_mode(expected)
+                        .expect("enabled must retain runtime access");
+                }
+                EmbeddedHermesMode::Withdrawn => {
+                    let error = embedded_hermes_runtime_permit_for_mode(expected)
+                        .expect_err("withdrawn and disabled must retain withdrawal semantics");
+                    assert_eq!(error.code, "hermes_adapter_unavailable");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn embedded_adapter_mode_rejects_blank_whitespace_unknown_and_non_utf8() {
+        for value in ["", "   \t\n", "Enabled", "unexpected", "api-key-canary"] {
+            assert_eq!(
+                EmbeddedHermesMode::from_config(Some(OsStr::new(value))),
+                Err(EmbeddedHermesModeParseError),
+                "present value {value:?} must not inherit the compatibility default",
             );
         }
+
+        let non_utf8 = non_utf8_hermes_mode_value();
+        assert_eq!(
+            EmbeddedHermesMode::from_config(Some(non_utf8.as_os_str())),
+            Err(EmbeddedHermesModeParseError)
+        );
+        assert_eq!(
+            embedded_hermes_mode_from_lookup(|name| {
+                assert_eq!(name, COMPANY_OS_EMBEDDED_HERMES_MODE_ENV);
+                Some(non_utf8)
+            }),
+            Err(EmbeddedHermesModeParseError),
+            "the environment lookup must not collapse non-UTF-8 into absence",
+        );
+    }
+
+    #[test]
+    fn embedded_adapter_invalid_modes_stop_before_resolve_install_or_spawn() {
+        fn run_runtime_stages(
+            value: Option<std::ffi::OsString>,
+            resolve_calls: &Cell<usize>,
+            install_calls: &Cell<usize>,
+            spawn_calls: &Cell<usize>,
+        ) -> Result<(), AppError> {
+            let runtime_permit = embedded_hermes_runtime_permit_from_lookup(|name| {
+                assert_eq!(name, COMPANY_OS_EMBEDDED_HERMES_MODE_ENV);
+                value
+            })?;
+            resolve_calls.set(resolve_calls.get() + 1);
+            install_calls.set(install_calls.get() + 1);
+            spawn_calls.set(spawn_calls.get() + 1);
+            let _ = runtime_permit;
+            Ok(())
+        }
+
+        let resolve_calls = Cell::new(0);
+        let install_calls = Cell::new(0);
+        let spawn_calls = Cell::new(0);
+        for value in [
+            std::ffi::OsString::from(""),
+            std::ffi::OsString::from(" \t "),
+            std::ffi::OsString::from("Enabled"),
+            std::ffi::OsString::from("api-key-canary"),
+            non_utf8_hermes_mode_value(),
+        ] {
+            let error =
+                run_runtime_stages(Some(value), &resolve_calls, &install_calls, &spawn_calls)
+                    .expect_err("invalid mode must stop before any runtime stage");
+            assert_eq!(error.code, "hermes_adapter_unavailable");
+            assert!(!error.message.contains("api-key-canary"));
+        }
+        assert_eq!(resolve_calls.get(), 0);
+        assert_eq!(install_calls.get(), 0);
+        assert_eq!(spawn_calls.get(), 0);
+
+        run_runtime_stages(
+            Some(std::ffi::OsString::from("enabled")),
+            &resolve_calls,
+            &install_calls,
+            &spawn_calls,
+        )
+        .expect("explicit enabled mode authorizes the runtime stages");
+        assert_eq!(resolve_calls.get(), 1);
+        assert_eq!(install_calls.get(), 1);
+        assert_eq!(spawn_calls.get(), 1);
     }
 
     #[test]
