@@ -2,23 +2,34 @@
 //!
 //! The webview can invoke only the fixed operations below. It never chooses an
 //! origin, route, bearer, device id, execution profile, packet digest, or
-//! server attempt id. Prepared and completion-pending turns are written to a
-//! private atomic outbox before local execution or network acknowledgement so
-//! a dropped response can be replayed without another model call.
+//! server attempt id. Sensitive request and completion payloads use the OS
+//! protected credential store; the private atomic recovery file stores only
+//! durable identities, digests, and bounded retry state.
 
 use crate::{company_os, domain::types::AppError};
 use reqwest::{Method, StatusCode};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{
+    collections::{BTreeSet, HashSet},
     fs,
+    future::Future,
     io::Write,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Mutex;
+use zeroize::Zeroizing;
 
-const OUTBOX_VERSION: &str = "company-os.desktop-conversation-outbox.v1";
+const LEGACY_OUTBOX_VERSION: &str = "company-os.desktop-conversation-outbox.v1";
+const OUTBOX_VERSION: &str = "company-os.desktop-conversation-outbox.v2";
+const SUBMISSION_PAYLOAD_VERSION: &str = "company-os.desktop-conversation-submission-payload.v2";
+const TURN_PAYLOAD_VERSION: &str = "company-os.desktop-conversation-turn-payload.v2";
+const MANAGED_PAYLOAD_KIND: &str = "managed-submission";
+const LOCAL_SUBMISSION_PAYLOAD_KIND: &str = "local-submission";
+const LOCAL_TURN_PAYLOAD_KIND: &str = "local-turn";
 const LOCAL_TURN_CONTRACT: &str = "company-os.desktop-local-turn.v1";
 const LOCAL_EXECUTION_PROFILE: &str = "company-os.hermes-text-no-tools.v1";
 const CLIENT_PROFILE: &str = "conversation-v1";
@@ -26,12 +37,78 @@ const MAX_TEXT_BYTES: usize = 16_000;
 const MAX_MANAGED_TEXT_UNITS: usize = 8_000;
 const MAX_RETAINED_TERMINAL_ENTRIES: usize = 100;
 const MAX_PENDING_SUBMISSIONS: usize = 32;
+const MAX_OUTBOX_FILE_BYTES: usize = 1024 * 1024;
+const MAX_LEGACY_OUTBOX_FILE_BYTES: usize = 16 * 1024 * 1024;
+const MAX_PROTECTED_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
+const OUTBOX_PROTECTED_SERVICE: &str = "ai.goodads.companyos.desktop.conversation-outbox";
 
-#[derive(Default)]
+trait ProtectedPayloadStore: Send + Sync {
+    fn load(&self, account: &str) -> Result<Option<Zeroizing<String>>, AppError>;
+    fn store(&self, account: &str, payload: &str) -> Result<(), AppError>;
+    fn delete(&self, account: &str) -> Result<(), AppError>;
+}
+
+struct OsProtectedPayloadStore;
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+impl ProtectedPayloadStore for OsProtectedPayloadStore {
+    fn load(&self, account: &str) -> Result<Option<Zeroizing<String>>, AppError> {
+        let entry = keyring::Entry::new(OUTBOX_PROTECTED_SERVICE, account)
+            .map_err(|_| outbox_protection_unavailable())?;
+        match entry.get_password() {
+            Ok(payload) => Ok(Some(Zeroizing::new(payload))),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(_) => Err(outbox_protection_unavailable()),
+        }
+    }
+
+    fn store(&self, account: &str, payload: &str) -> Result<(), AppError> {
+        keyring::Entry::new(OUTBOX_PROTECTED_SERVICE, account)
+            .and_then(|entry| entry.set_password(payload))
+            .map_err(|_| outbox_protection_unavailable())
+    }
+
+    fn delete(&self, account: &str) -> Result<(), AppError> {
+        match keyring::Entry::new(OUTBOX_PROTECTED_SERVICE, account)
+            .and_then(|entry| entry.delete_credential())
+        {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(_) => Err(outbox_protection_unavailable()),
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+impl ProtectedPayloadStore for OsProtectedPayloadStore {
+    fn load(&self, _account: &str) -> Result<Option<Zeroizing<String>>, AppError> {
+        Err(outbox_protection_unavailable())
+    }
+
+    fn store(&self, _account: &str, _payload: &str) -> Result<(), AppError> {
+        Err(outbox_protection_unavailable())
+    }
+
+    fn delete(&self, _account: &str) -> Result<(), AppError> {
+        Err(outbox_protection_unavailable())
+    }
+}
+
 pub struct ConversationOutboxState {
     io: Mutex<()>,
     submission: Mutex<()>,
     execution: Mutex<()>,
+    protected_payloads: Arc<dyn ProtectedPayloadStore>,
+}
+
+impl Default for ConversationOutboxState {
+    fn default() -> Self {
+        Self {
+            io: Mutex::new(()),
+            submission: Mutex::new(()),
+            execution: Mutex::new(()),
+            protected_payloads: Arc::new(OsProtectedPayloadStore),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,9 +137,24 @@ pub struct CopilotMessage {
     session_id: String,
     role: String,
     content: Option<String>,
+    turn: Option<CopilotTurn>,
+    parent_message_id: Option<String>,
     status: Option<String>,
     revision: Option<u64>,
     created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopilotTurn {
+    kind: String,
+    text: Option<String>,
+    options: Option<Vec<String>>,
+    variants: Option<Vec<Value>>,
+    title: Option<String>,
+    lines: Option<Vec<String>>,
+    proposed_action_id: Option<String>,
+    data: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -95,6 +187,8 @@ pub struct PrepareTurnInput {
 pub struct SubmitTurnInput {
     session_id: String,
     text: String,
+    answer: Option<String>,
+    question_message_id: Option<String>,
     client_created_at: Option<String>,
 }
 
@@ -253,16 +347,35 @@ struct ServerCompleteRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OutboxEntryPayload {
+    version: String,
+    turn: DesktopLocalTurn,
+    runtime_binding: Option<RuntimeBindingInput>,
+    pending_completion: Option<ServerCompleteRequest>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct OutboxEntry {
     session_id: String,
     turn_id: String,
     client_event_id: String,
     stage: String,
-    turn: DesktopLocalTurn,
-    runtime_binding: Option<RuntimeBindingInput>,
-    pending_completion: Option<ServerCompleteRequest>,
+    payload_sha256: String,
     updated_at: String,
+    #[serde(skip)]
+    payload: Option<OutboxEntryPayload>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SubmissionPayload {
+    version: String,
+    text: String,
+    answer: Option<String>,
+    question_message_id: Option<String>,
+    client_created_at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -270,20 +383,60 @@ struct OutboxEntry {
 struct SubmissionIntent {
     session_id: String,
     client_event_id: String,
-    text: String,
-    client_created_at: String,
+    stage: String,
+    request_sha256: String,
+    payload_sha256: String,
+    attempt_count: u32,
     updated_at: String,
+    #[serde(skip)]
+    payload: Option<SubmissionPayload>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ManagedMessageRequest<'a> {
+    text: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    answer: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    question_message_id: Option<&'a str>,
+    intent: &'static str,
+    request_id: &'a str,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ManagedSubmissionQuarantine {
+    session_id: String,
+    client_event_id: String,
+    request_sha256: String,
+    failure_code: String,
+    attempt_count: u32,
+    quarantined_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProtectedPayloadRef {
+    kind: String,
+    owner_id: String,
+    payload_sha256: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ConversationOutbox {
     version: String,
     #[serde(default)]
     managed_submissions: Vec<SubmissionIntent>,
     #[serde(default)]
+    managed_quarantine: Vec<ManagedSubmissionQuarantine>,
+    #[serde(default)]
     submissions: Vec<SubmissionIntent>,
+    #[serde(default)]
     entries: Vec<OutboxEntry>,
+    #[serde(default)]
+    retired_payloads: Vec<ProtectedPayloadRef>,
 }
 
 impl Default for ConversationOutbox {
@@ -291,9 +444,62 @@ impl Default for ConversationOutbox {
         Self {
             version: OUTBOX_VERSION.to_string(),
             managed_submissions: Vec::new(),
+            managed_quarantine: Vec::new(),
             submissions: Vec::new(),
             entries: Vec::new(),
+            retired_payloads: Vec::new(),
         }
+    }
+}
+
+impl SubmissionIntent {
+    fn payload(&self) -> Result<&SubmissionPayload, AppError> {
+        self.payload.as_ref().ok_or_else(invalid_protected_payload)
+    }
+
+    fn protected_ref(&self, kind: &str) -> ProtectedPayloadRef {
+        ProtectedPayloadRef {
+            kind: kind.to_string(),
+            owner_id: self.client_event_id.clone(),
+            payload_sha256: self.payload_sha256.clone(),
+        }
+    }
+}
+
+impl OutboxEntry {
+    fn payload(&self) -> Result<&OutboxEntryPayload, AppError> {
+        self.payload.as_ref().ok_or_else(invalid_protected_payload)
+    }
+
+    fn payload_mut(&mut self) -> Result<&mut OutboxEntryPayload, AppError> {
+        self.payload.as_mut().ok_or_else(invalid_protected_payload)
+    }
+
+    fn protected_ref(&self) -> ProtectedPayloadRef {
+        ProtectedPayloadRef {
+            kind: LOCAL_TURN_PAYLOAD_KIND.to_string(),
+            owner_id: self.turn_id.clone(),
+            payload_sha256: self.payload_sha256.clone(),
+        }
+    }
+
+    fn refresh_payload_sha256(&mut self) -> Result<(), AppError> {
+        self.payload_sha256 = protected_payload_digest(self.payload()?)?;
+        Ok(())
+    }
+
+    fn public_value(&self) -> Result<Value, AppError> {
+        let payload = self.payload()?;
+        Ok(serde_json::json!({
+            "sessionId": &self.session_id,
+            "turnId": &self.turn_id,
+            "clientEventId": &self.client_event_id,
+            "stage": &self.stage,
+            "turn": &payload.turn,
+            "runtimeBinding": &payload.runtime_binding,
+            "pendingCompletion": &payload.pending_completion,
+            "updatedAt": &self.updated_at,
+        }))
     }
 }
 
@@ -394,6 +600,14 @@ pub async fn company_os_copilot_list_messages(
                 message.role.as_str(),
                 "user" | "assistant" | "system" | "tool"
             )
+            || message
+                .parent_message_id
+                .as_deref()
+                .is_some_and(|value| uuid::Uuid::parse_str(value).is_err())
+            || message
+                .turn
+                .as_ref()
+                .is_some_and(|turn| !valid_copilot_turn(turn))
         {
             return Err(invalid_response());
         }
@@ -411,7 +625,7 @@ pub async fn company_os_copilot_submit_message(
 ) -> Result<ManagedConversationTurn, AppError> {
     let _submission_guard = state.submission.lock().await;
     let submission = stage_managed_submission(&app, &state, input).await?;
-    submit_staged_managed_message(&app, &state, &submission).await
+    submit_staged_managed_message(&app, &state, submission).await
 }
 
 #[tauri::command]
@@ -422,32 +636,87 @@ pub async fn company_os_copilot_resume_managed_messages(
     let _submission_guard = state.submission.lock().await;
     let submissions = {
         let _io_guard = state.io.lock().await;
-        read_outbox(&outbox_path(&app)?)?.managed_submissions
+        let path = outbox_path(&app)?;
+        read_outbox(&path, &state).await?.managed_submissions
     };
-    let mut turns = Vec::with_capacity(submissions.len());
-    for submission in submissions {
-        turns.push(submit_staged_managed_message(&app, &state, &submission).await?);
-    }
-    Ok(turns)
+    recover_managed_submissions(submissions, |submission| {
+        submit_staged_managed_message(&app, &state, submission)
+    })
+    .await
 }
 
 async fn submit_staged_managed_message(
     app: &AppHandle,
     state: &ConversationOutboxState,
-    submission: &SubmissionIntent,
+    submission: SubmissionIntent,
 ) -> Result<ManagedConversationTurn, AppError> {
-    let turn: ManagedConversationTurn = post_typed(
+    let submission = match begin_managed_submission_attempt(app, state, &submission).await {
+        Ok(submission) => submission,
+        Err(error) => {
+            if is_permanent_managed_submission_error(&error) {
+                quarantine_managed_submission(app, state, &submission, &error).await?;
+            }
+            return Err(error);
+        }
+    };
+    let request = match managed_submission_request(&submission) {
+        Ok(request) => request,
+        Err(error) => {
+            if is_permanent_managed_submission_error(&error) {
+                quarantine_managed_submission(app, state, &submission, &error).await?;
+            }
+            return Err(error);
+        }
+    };
+    let turn: ManagedConversationTurn = match post_typed(
         &format!("/api/copilot/sessions/{}/messages", submission.session_id),
-        serde_json::json!({
-            "text": submission.text,
-            "intent": "auto",
-            "requestId": submission.client_event_id,
-        }),
+        request,
     )
-    .await?;
-    validate_managed_turn(&turn, submission)?;
-    finish_managed_submission(app, state, submission).await?;
+    .await
+    {
+        Ok(turn) => turn,
+        Err(error) => {
+            if is_permanent_managed_submission_error(&error) {
+                quarantine_managed_submission(app, state, &submission, &error).await?;
+            }
+            return Err(error);
+        }
+    };
+    validate_managed_turn(&turn, &submission)?;
+    finish_managed_submission(app, state, &submission).await?;
     Ok(turn)
+}
+
+async fn recover_managed_submissions<F, Fut>(
+    submissions: Vec<SubmissionIntent>,
+    mut submit: F,
+) -> Result<Vec<ManagedConversationTurn>, AppError>
+where
+    F: FnMut(SubmissionIntent) -> Fut,
+    Fut: Future<Output = Result<ManagedConversationTurn, AppError>>,
+{
+    let mut turns = Vec::with_capacity(submissions.len());
+    let mut first_error = None;
+    let mut blocked_conversations = HashSet::new();
+    for submission in submissions {
+        if blocked_conversations.contains(&submission.session_id) {
+            continue;
+        }
+        let session_id = submission.session_id.clone();
+        match submit(submission).await {
+            Ok(turn) => turns.push(turn),
+            Err(error) => {
+                blocked_conversations.insert(session_id);
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+            }
+        }
+    }
+    match first_error {
+        Some(error) => Err(error),
+        None => Ok(turns),
+    }
 }
 
 #[tauri::command]
@@ -463,8 +732,8 @@ pub async fn company_os_copilot_prepare_turn(
 }
 
 /// Stages a user submission before the first HTTP byte leaves the process.
-/// A dropped response or app restart therefore reuses the same server
-/// idempotency key instead of appending the user's message a second time.
+/// A dropped response or restart therefore reuses the protected payload and
+/// stable server idempotency identity. Missing protected payloads require review.
 #[tauri::command]
 pub async fn company_os_copilot_submit_turn(
     app: AppHandle,
@@ -484,11 +753,26 @@ pub async fn company_os_copilot_resume_submissions(
     let _submission_guard = state.submission.lock().await;
     let submissions = {
         let _io_guard = state.io.lock().await;
-        read_outbox(&outbox_path(&app)?)?.submissions
+        let path = outbox_path(&app)?;
+        read_outbox(&path, &state).await?.submissions
     };
     let mut turns = Vec::with_capacity(submissions.len());
+    let mut first_error = None;
     for submission in submissions {
-        turns.push(prepare_staged_submission(&app, &state, &submission).await?);
+        match prepare_staged_submission(&app, &state, &submission).await {
+            Ok(turn) => turns.push(turn),
+            Err(error) => {
+                if is_permanent_managed_submission_error(&error) {
+                    terminalize_local_submission(&app, &state, &submission).await?;
+                }
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+            }
+        }
+    }
+    if let Some(error) = first_error {
+        return Err(error);
     }
     Ok(turns)
 }
@@ -498,15 +782,30 @@ async fn prepare_staged_submission(
     state: &ConversationOutboxState,
     submission: &SubmissionIntent,
 ) -> Result<DesktopLocalTurn, AppError> {
+    let payload = submission.payload()?;
     let input = PrepareTurnInput {
         session_id: submission.session_id.clone(),
         client_event_id: submission.client_event_id.clone(),
-        text: submission.text.clone(),
-        client_created_at: Some(submission.client_created_at.clone()),
+        text: payload.text.clone(),
+        client_created_at: Some(payload.client_created_at.clone()),
     };
     let turn = prepare_remote_turn(&input).await?;
     persist_turn_and_finish_submission(app, state, turn.clone(), submission).await?;
     Ok(turn)
+}
+
+async fn terminalize_local_submission(
+    app: &AppHandle,
+    state: &ConversationOutboxState,
+    submission: &SubmissionIntent,
+) -> Result<(), AppError> {
+    let _guard = state.io.lock().await;
+    let path = outbox_path(app)?;
+    let mut outbox = read_outbox(&path, state).await?;
+    outbox
+        .submissions
+        .retain(|candidate| !same_submission_identity(candidate, submission));
+    write_outbox(&path, &mut outbox, state).await
 }
 
 async fn prepare_remote_turn(input: &PrepareTurnInput) -> Result<DesktopLocalTurn, AppError> {
@@ -602,19 +901,20 @@ async fn record_runtime_binding(
     require_nonempty(&input.runtime_turn_id, "runtime turn id")?;
     let _guard = state.io.lock().await;
     let path = outbox_path(app)?;
-    let mut outbox = read_outbox(&path)?;
+    let mut outbox = read_outbox(&path, state).await?;
     let entry = find_entry_mut(&mut outbox, &input.session_id, &input.turn_id)?;
-    if let Some(existing) = &entry.runtime_binding {
+    if let Some(existing) = &entry.payload()?.runtime_binding {
         if existing != &input {
             return Err(conflict(
                 "Runtime binding cannot change after execution starts.",
             ));
         }
     } else {
-        entry.runtime_binding = Some(input);
+        entry.payload_mut()?.runtime_binding = Some(input);
         entry.stage = "runtime_bound".to_string();
         entry.updated_at = now();
-        write_outbox(&path, &mut outbox)?;
+        entry.refresh_payload_sha256()?;
+        write_outbox(&path, &mut outbox, state).await?;
     }
     Ok(())
 }
@@ -638,8 +938,10 @@ pub async fn company_os_copilot_replay_completion(
     validate_turn_identity(&input)?;
     let request = {
         let _guard = state.io.lock().await;
-        let outbox = read_outbox(&outbox_path(&app)?)?;
+        let path = outbox_path(&app)?;
+        let outbox = read_outbox(&path, &state).await?;
         find_entry(&outbox, &input.session_id, &input.turn_id)?
+            .payload()?
             .pending_completion
             .clone()
             .ok_or_else(|| conflict("No completion is waiting to be replayed."))?
@@ -681,8 +983,10 @@ async fn fail_turn(
     let (_, metadata) = credential().await?;
     let attempt_id = {
         let _guard = state.io.lock().await;
-        let outbox = read_outbox(&outbox_path(app)?)?;
+        let path = outbox_path(app)?;
+        let outbox = read_outbox(&path, state).await?;
         find_entry(&outbox, session_id, turn_id)?
+            .payload()?
             .turn
             .execution_attempt_id
             .clone()
@@ -711,12 +1015,13 @@ pub async fn company_os_copilot_pending_turns(
     state: State<'_, ConversationOutboxState>,
 ) -> Result<Vec<Value>, AppError> {
     let _guard = state.io.lock().await;
-    let outbox = read_outbox(&outbox_path(&app)?)?;
+    let path = outbox_path(&app)?;
+    let outbox = read_outbox(&path, &state).await?;
     outbox
         .entries
         .into_iter()
         .filter(|entry| !matches!(entry.stage.as_str(), "completed" | "failed"))
-        .map(|entry| serde_json::to_value(entry).map_err(|_| invalid_response()))
+        .map(|entry| entry.public_value())
         .collect()
 }
 
@@ -733,7 +1038,7 @@ pub async fn company_os_copilot_execute_turn(
     let _execution_guard = state.execution.lock().await;
 
     let entry = outbox_entry(&app, &state, &input.session_id, &input.turn_id).await?;
-    if let Some(request) = entry.pending_completion {
+    if let Some(request) = entry.payload()?.pending_completion.clone() {
         return send_staged_completion(&app, &state, &input.session_id, &input.turn_id, request)
             .await;
     }
@@ -752,7 +1057,7 @@ pub async fn company_os_copilot_execute_turn(
     }
 
     let refreshed_entry = outbox_entry(&app, &state, &input.session_id, &input.turn_id).await?;
-    if refreshed_entry.runtime_binding.is_some() {
+    if refreshed_entry.payload()?.runtime_binding.is_some() {
         return fail_turn(
             &app,
             &state,
@@ -872,7 +1177,8 @@ async fn outbox_entry(
     turn_id: &str,
 ) -> Result<OutboxEntry, AppError> {
     let _guard = state.io.lock().await;
-    let outbox = read_outbox(&outbox_path(app)?)?;
+    let path = outbox_path(app)?;
+    let outbox = read_outbox(&path, state).await?;
     find_entry(&outbox, session_id, turn_id).cloned()
 }
 
@@ -887,35 +1193,43 @@ async fn stage_completion(
     let (_, metadata) = credential().await?;
     let _guard = state.io.lock().await;
     let path = outbox_path(app)?;
-    let mut outbox = read_outbox(&path)?;
+    let mut outbox = read_outbox(&path, state).await?;
     let entry = find_entry_mut(&mut outbox, &input.session_id, &input.turn_id)?;
-    validate_output(&entry.turn, entry.runtime_binding.as_ref(), &input.output)?;
-    let attempt_id = entry
-        .turn
-        .execution_attempt_id
-        .clone()
-        .ok_or_else(|| conflict("The local turn has not been claimed."))?;
-    let request = ServerCompleteRequest {
-        device_id: metadata.device_id,
-        execution_attempt_id: attempt_id,
-        completion_event_id: input.completion_event_id.clone(),
-        packet_sha256: entry.turn.packet_sha256.clone(),
-        compiled_messages_sha256: entry.turn.compiled_messages_sha256.clone(),
-        execution_profile_sha256: entry.turn.execution_profile_sha256.clone(),
-        output: input.output.clone(),
+    let request = {
+        let payload = entry.payload()?;
+        validate_output(
+            &payload.turn,
+            payload.runtime_binding.as_ref(),
+            &input.output,
+        )?;
+        let attempt_id = payload
+            .turn
+            .execution_attempt_id
+            .clone()
+            .ok_or_else(|| conflict("The local turn has not been claimed."))?;
+        ServerCompleteRequest {
+            device_id: metadata.device_id,
+            execution_attempt_id: attempt_id,
+            completion_event_id: input.completion_event_id.clone(),
+            packet_sha256: payload.turn.packet_sha256.clone(),
+            compiled_messages_sha256: payload.turn.compiled_messages_sha256.clone(),
+            execution_profile_sha256: payload.turn.execution_profile_sha256.clone(),
+            output: input.output.clone(),
+        }
     };
-    if let Some(existing) = &entry.pending_completion {
+    if let Some(existing) = &entry.payload()?.pending_completion {
         if existing != &request {
             return Err(conflict(
                 "A different completion is already waiting for acknowledgement.",
             ));
         }
     } else {
-        entry.pending_completion = Some(request.clone());
+        entry.payload_mut()?.pending_completion = Some(request.clone());
     }
     entry.stage = "completion_pending".to_string();
     entry.updated_at = now();
-    write_outbox(&path, &mut outbox)?;
+    entry.refresh_payload_sha256()?;
+    write_outbox(&path, &mut outbox, state).await?;
     Ok(request)
 }
 
@@ -952,9 +1266,9 @@ async fn persist_turn(
 ) -> Result<(), AppError> {
     let _guard = state.io.lock().await;
     let path = outbox_path(app)?;
-    let mut outbox = read_outbox(&path)?;
+    let mut outbox = read_outbox(&path, state).await?;
     upsert_turn(&mut outbox, turn)?;
-    write_outbox(&path, &mut outbox)
+    write_outbox(&path, &mut outbox, state).await
 }
 
 async fn persist_turn_and_finish_submission(
@@ -965,9 +1279,9 @@ async fn persist_turn_and_finish_submission(
 ) -> Result<(), AppError> {
     let _guard = state.io.lock().await;
     let path = outbox_path(app)?;
-    let mut outbox = read_outbox(&path)?;
+    let mut outbox = read_outbox(&path, state).await?;
     finish_submission(&mut outbox, turn, submission)?;
-    write_outbox(&path, &mut outbox)
+    write_outbox(&path, &mut outbox, state).await
 }
 
 async fn finish_managed_submission(
@@ -977,9 +1291,9 @@ async fn finish_managed_submission(
 ) -> Result<(), AppError> {
     let _guard = state.io.lock().await;
     let path = outbox_path(app)?;
-    let mut outbox = read_outbox(&path)?;
+    let mut outbox = read_outbox(&path, state).await?;
     finish_managed_submission_in_outbox(&mut outbox, submission)?;
-    write_outbox(&path, &mut outbox)
+    write_outbox(&path, &mut outbox, state).await
 }
 
 fn finish_managed_submission_in_outbox(
@@ -989,7 +1303,7 @@ fn finish_managed_submission_in_outbox(
     if !outbox
         .managed_submissions
         .iter()
-        .any(|candidate| candidate == submission)
+        .any(|candidate| same_submission_identity(candidate, submission))
     {
         return Err(conflict(
             "Durable managed-message intent changed before the server acknowledged it.",
@@ -997,7 +1311,7 @@ fn finish_managed_submission_in_outbox(
     }
     outbox
         .managed_submissions
-        .retain(|candidate| candidate != submission);
+        .retain(|candidate| !same_submission_identity(candidate, submission));
     Ok(())
 }
 
@@ -1016,7 +1330,7 @@ fn finish_submission(
     if !outbox
         .submissions
         .iter()
-        .any(|candidate| candidate == submission)
+        .any(|candidate| same_submission_identity(candidate, submission))
     {
         return Err(conflict(
             "Durable submission intent changed before the server acknowledged it.",
@@ -1025,11 +1339,15 @@ fn finish_submission(
     upsert_turn(outbox, turn)?;
     outbox
         .submissions
-        .retain(|candidate| candidate != submission);
+        .retain(|candidate| !same_submission_identity(candidate, submission));
     Ok(())
 }
 
 fn upsert_turn(outbox: &mut ConversationOutbox, turn: DesktopLocalTurn) -> Result<(), AppError> {
+    if matches!(turn.status.as_str(), "completed" | "failed") {
+        outbox.entries.retain(|entry| entry.turn_id != turn.id);
+        return Ok(());
+    }
     let stage = turn.status.clone();
     if let Some(entry) = outbox
         .entries
@@ -1040,18 +1358,25 @@ fn upsert_turn(outbox: &mut ConversationOutbox, turn: DesktopLocalTurn) -> Resul
             return Err(conflict("Local turn identity changed during replay."));
         }
         entry.stage = stage;
-        entry.turn = turn;
+        entry.payload_mut()?.turn = turn;
         entry.updated_at = now();
+        entry.refresh_payload_sha256()?;
     } else {
-        outbox.entries.push(OutboxEntry {
-            session_id: turn.session_id.clone(),
-            turn_id: turn.id.clone(),
-            client_event_id: turn.client_event_id.clone(),
-            stage,
+        let payload = OutboxEntryPayload {
+            version: TURN_PAYLOAD_VERSION.to_string(),
             turn,
             runtime_binding: None,
             pending_completion: None,
+        };
+        let payload_sha256 = protected_payload_digest(&payload)?;
+        outbox.entries.push(OutboxEntry {
+            session_id: payload.turn.session_id.clone(),
+            turn_id: payload.turn.id.clone(),
+            client_event_id: payload.turn.client_event_id.clone(),
+            stage,
+            payload_sha256,
             updated_at: now(),
+            payload: Some(payload),
         });
     }
     Ok(())
@@ -1062,6 +1387,11 @@ async fn stage_submission(
     state: &ConversationOutboxState,
     input: SubmitTurnInput,
 ) -> Result<SubmissionIntent, AppError> {
+    if input.answer.is_some() || input.question_message_id.is_some() {
+        return Err(invalid_request(
+            "Typed server interactions cannot use the compatibility-only local turn path.",
+        ));
+    }
     let prepared = validate_prepare_input(PrepareTurnInput {
         session_id: input.session_id,
         client_event_id: uuid::Uuid::new_v4().to_string(),
@@ -1070,18 +1400,29 @@ async fn stage_submission(
     })?;
     let _guard = state.io.lock().await;
     let path = outbox_path(app)?;
-    let mut outbox = read_outbox(&path)?;
+    let mut outbox = read_outbox(&path, state).await?;
+    let payload = SubmissionPayload {
+        version: SUBMISSION_PAYLOAD_VERSION.to_string(),
+        text: prepared.text,
+        answer: None,
+        question_message_id: None,
+        client_created_at: prepared.client_created_at.ok_or_else(invalid_response)?,
+    };
+    let payload_sha256 = protected_payload_digest(&payload)?;
     let submission = insert_or_reuse_submission(
         &mut outbox,
         SubmissionIntent {
             session_id: prepared.session_id,
             client_event_id: prepared.client_event_id,
-            text: prepared.text,
-            client_created_at: prepared.client_created_at.ok_or_else(invalid_response)?,
+            stage: "pending".to_string(),
+            request_sha256: payload_sha256.clone(),
+            payload_sha256,
+            attempt_count: 0,
             updated_at: now(),
+            payload: Some(payload),
         },
     )?;
-    write_outbox(&path, &mut outbox)?;
+    write_outbox(&path, &mut outbox, state).await?;
     Ok(submission)
 }
 
@@ -1093,22 +1434,128 @@ async fn stage_managed_submission(
     let prepared = validate_managed_submit_input(input)?;
     let _guard = state.io.lock().await;
     let path = outbox_path(app)?;
-    let mut outbox = read_outbox(&path)?;
-    let submission = insert_or_reuse_managed_submission(
-        &mut outbox,
-        SubmissionIntent {
-            session_id: prepared.session_id,
-            client_event_id: prepared.client_event_id,
-            text: prepared.text,
-            client_created_at: prepared.client_created_at.ok_or_else(invalid_response)?,
-            updated_at: now(),
-        },
-    )?;
-    write_outbox(&path, &mut outbox)?;
+    let mut outbox = read_outbox(&path, state).await?;
+    let submission = insert_or_reuse_managed_submission(&mut outbox, prepared)?;
+    write_outbox(&path, &mut outbox, state).await?;
     Ok(submission)
 }
 
-fn validate_managed_submit_input(mut input: SubmitTurnInput) -> Result<PrepareTurnInput, AppError> {
+async fn begin_managed_submission_attempt(
+    app: &AppHandle,
+    state: &ConversationOutboxState,
+    submission: &SubmissionIntent,
+) -> Result<SubmissionIntent, AppError> {
+    let _guard = state.io.lock().await;
+    let path = outbox_path(app)?;
+    let mut outbox = read_outbox(&path, state).await?;
+    let current = outbox
+        .managed_submissions
+        .iter_mut()
+        .find(|candidate| same_submission_identity(candidate, submission))
+        .ok_or_else(|| conflict("Managed-message recovery intent was not found."))?;
+    current.attempt_count = current
+        .attempt_count
+        .checked_add(1)
+        .ok_or_else(|| conflict("Managed-message recovery attempt limit was exceeded."))?;
+    current.updated_at = now();
+    let attempted = current.clone();
+    write_outbox(&path, &mut outbox, state).await?;
+    Ok(attempted)
+}
+
+async fn quarantine_managed_submission(
+    app: &AppHandle,
+    state: &ConversationOutboxState,
+    submission: &SubmissionIntent,
+    error: &AppError,
+) -> Result<(), AppError> {
+    let _guard = state.io.lock().await;
+    let path = outbox_path(app)?;
+    let mut outbox = read_outbox(&path, state).await?;
+    quarantine_managed_submission_in_outbox(&mut outbox, submission, error)?;
+    write_outbox(&path, &mut outbox, state).await
+}
+
+fn quarantine_managed_submission_in_outbox(
+    outbox: &mut ConversationOutbox,
+    submission: &SubmissionIntent,
+    error: &AppError,
+) -> Result<(), AppError> {
+    if !outbox
+        .managed_submissions
+        .iter()
+        .any(|candidate| same_submission_identity(candidate, submission))
+    {
+        return Err(conflict(
+            "Managed-message recovery intent changed before quarantine.",
+        ));
+    }
+    outbox
+        .managed_submissions
+        .retain(|candidate| !same_submission_identity(candidate, submission));
+    outbox.managed_quarantine.push(ManagedSubmissionQuarantine {
+        session_id: submission.session_id.clone(),
+        client_event_id: submission.client_event_id.clone(),
+        request_sha256: submission.request_sha256.clone(),
+        failure_code: error.code.clone(),
+        attempt_count: submission.attempt_count,
+        quarantined_at: now(),
+    });
+    if outbox.managed_quarantine.len() > MAX_RETAINED_TERMINAL_ENTRIES {
+        let remove = outbox.managed_quarantine.len() - MAX_RETAINED_TERMINAL_ENTRIES;
+        outbox.managed_quarantine.drain(0..remove);
+    }
+    Ok(())
+}
+
+fn is_permanent_managed_submission_error(error: &AppError) -> bool {
+    matches!(
+        error.code.as_str(),
+        "company_os_bad_request"
+            | "company_os_forbidden"
+            | "company_os_not_found"
+            | "company_os_unprocessable"
+            | "company_os_recovery_review_required"
+    )
+}
+
+fn managed_submission_request(submission: &SubmissionIntent) -> Result<Value, AppError> {
+    let payload = submission.payload()?;
+    serde_json::to_value(ManagedMessageRequest {
+        text: &payload.text,
+        answer: payload.answer.as_deref(),
+        question_message_id: payload.question_message_id.as_deref(),
+        intent: "auto",
+        request_id: &submission.client_event_id,
+    })
+    .map_err(|_| invalid_response())
+}
+
+fn managed_submission_digest(submission: &SubmissionIntent) -> Result<String, AppError> {
+    let request = managed_submission_request(submission)?;
+    let bytes = serde_json::to_vec(&request).map_err(|_| invalid_response())?;
+    Ok(sha256_hex(&bytes))
+}
+
+fn same_submission_identity(left: &SubmissionIntent, right: &SubmissionIntent) -> bool {
+    left.session_id == right.session_id
+        && left.client_event_id == right.client_event_id
+        && left.request_sha256 == right.request_sha256
+        && left.payload_sha256 == right.payload_sha256
+}
+
+fn same_submission_payload(
+    left: &SubmissionIntent,
+    right: &SubmissionIntent,
+) -> Result<bool, AppError> {
+    let left = left.payload()?;
+    let right = right.payload()?;
+    Ok(left.text == right.text
+        && left.answer == right.answer
+        && left.question_message_id == right.question_message_id)
+}
+
+fn validate_managed_submit_input(mut input: SubmitTurnInput) -> Result<SubmissionIntent, AppError> {
     require_uuid(&input.session_id, "session id")?;
     input.text = input.text.trim().to_string();
     if input.text.is_empty() || input.text.encode_utf16().count() > MAX_MANAGED_TEXT_UNITS {
@@ -1120,12 +1567,46 @@ fn validate_managed_submit_input(mut input: SubmitTurnInput) -> Result<PrepareTu
     if chrono::DateTime::parse_from_rfc3339(&client_created_at).is_err() {
         return Err(invalid_request("Client timestamp is invalid."));
     }
-    Ok(PrepareTurnInput {
+    input.answer = input.answer.map(|answer| answer.trim().to_string());
+    match (&input.answer, &input.question_message_id) {
+        (None, None) => {}
+        (Some(answer), Some(question_message_id)) => {
+            if answer.is_empty()
+                || answer.encode_utf16().count() > MAX_MANAGED_TEXT_UNITS
+                || answer != &input.text
+            {
+                return Err(invalid_request(
+                    "A typed interaction answer must exactly match the submitted text.",
+                ));
+            }
+            require_uuid(question_message_id, "question message id")?;
+        }
+        _ => {
+            return Err(invalid_request(
+                "A typed interaction requires both an answer and its question message id.",
+            ))
+        }
+    }
+    let payload = SubmissionPayload {
+        version: SUBMISSION_PAYLOAD_VERSION.to_string(),
+        text: input.text,
+        answer: input.answer,
+        question_message_id: input.question_message_id,
+        client_created_at,
+    };
+    let payload_sha256 = protected_payload_digest(&payload)?;
+    let mut submission = SubmissionIntent {
         session_id: input.session_id,
         client_event_id: uuid::Uuid::new_v4().to_string(),
-        text: input.text,
-        client_created_at: Some(client_created_at),
-    })
+        stage: "pending".to_string(),
+        request_sha256: String::new(),
+        payload_sha256,
+        attempt_count: 0,
+        updated_at: now(),
+        payload: Some(payload),
+    };
+    submission.request_sha256 = managed_submission_digest(&submission)?;
+    Ok(submission)
 }
 
 fn insert_or_reuse_managed_submission(
@@ -1137,7 +1618,7 @@ fn insert_or_reuse_managed_submission(
         .iter()
         .find(|submission| submission.session_id == candidate.session_id)
     {
-        if existing.text == candidate.text {
+        if same_submission_payload(existing, &candidate)? {
             return Ok(existing.clone());
         }
         return Err(conflict(
@@ -1162,7 +1643,7 @@ fn insert_or_reuse_submission(
         .iter()
         .find(|submission| submission.session_id == candidate.session_id)
     {
-        if existing.text == candidate.text {
+        if same_submission_payload(existing, &candidate)? {
             return Ok(existing.clone());
         }
         return Err(conflict(
@@ -1201,16 +1682,25 @@ fn validate_managed_turn(
     turn: &ManagedConversationTurn,
     submission: &SubmissionIntent,
 ) -> Result<(), AppError> {
+    let payload = submission.payload()?;
     if turn.request_id != submission.client_event_id || !turn.pending {
         return Err(invalid_response());
     }
     require_uuid(&turn.run_id, "run id").map_err(|_| invalid_response())?;
     require_uuid(&turn.context_snapshot_id, "context snapshot id")
         .map_err(|_| invalid_response())?;
-    if turn.messages.len() != 2
+    if let Some(question_message_id) = &payload.question_message_id {
+        if turn.messages.len() != 1
+            || turn.messages[0].role != "user"
+            || turn.messages[0].content.as_deref() != payload.answer.as_deref()
+            || turn.messages[0].parent_message_id.as_deref() != Some(question_message_id.as_str())
+        {
+            return Err(invalid_response());
+        }
+    } else if turn.messages.len() != 2
         || turn.messages[0].role != "user"
         || turn.messages[1].role != "assistant"
-        || turn.messages[0].content.as_deref() != Some(submission.text.as_str())
+        || turn.messages[0].content.as_deref() != Some(payload.text.as_str())
     {
         return Err(invalid_response());
     }
@@ -1218,11 +1708,35 @@ fn validate_managed_turn(
         require_uuid(&message.id, "message id").map_err(|_| invalid_response())?;
         if message.session_id != submission.session_id
             || chrono::DateTime::parse_from_rfc3339(&message.created_at).is_err()
+            || message
+                .parent_message_id
+                .as_deref()
+                .is_some_and(|value| uuid::Uuid::parse_str(value).is_err())
+            || message
+                .turn
+                .as_ref()
+                .is_some_and(|turn| !valid_copilot_turn(turn))
         {
             return Err(invalid_response());
         }
     }
     Ok(())
+}
+
+fn valid_copilot_turn(turn: &CopilotTurn) -> bool {
+    matches!(
+        turn.kind.as_str(),
+        "message"
+            | "question"
+            | "method"
+            | "voice"
+            | "typer"
+            | "draft-edit"
+            | "variants"
+            | "result"
+    ) && turn.options.as_ref().map_or(true, |options| {
+        options.len() <= 100 && options.iter().all(|option| !option.is_empty())
+    })
 }
 
 fn validate_turn(
@@ -1463,7 +1977,78 @@ fn outbox_path(app: &AppHandle) -> Result<PathBuf, AppError> {
         .map_err(|error| AppError::new("company_os_outbox_unavailable", error.to_string()))
 }
 
-fn read_outbox(path: &Path) -> Result<ConversationOutbox, AppError> {
+async fn read_outbox(
+    path: &Path,
+    state: &ConversationOutboxState,
+) -> Result<ConversationOutbox, AppError> {
+    let path = path.to_path_buf();
+    let protected_payloads = Arc::clone(&state.protected_payloads);
+    tokio::task::spawn_blocking(move || read_outbox_blocking(&path, protected_payloads.as_ref()))
+        .await
+        .map_err(|_| outbox_protection_unavailable())?
+}
+
+async fn write_outbox(
+    path: &Path,
+    outbox: &mut ConversationOutbox,
+    state: &ConversationOutboxState,
+) -> Result<(), AppError> {
+    let path = path.to_path_buf();
+    let protected_payloads = Arc::clone(&state.protected_payloads);
+    let mut owned = outbox.clone();
+    let (result, written) = tokio::task::spawn_blocking(move || {
+        let result = write_outbox_blocking(&path, &mut owned, protected_payloads.as_ref());
+        (result, owned)
+    })
+    .await
+    .map_err(|_| outbox_protection_unavailable())?;
+    *outbox = written;
+    result
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LegacySubmissionIntent {
+    session_id: String,
+    client_event_id: String,
+    text: String,
+    #[serde(default)]
+    answer: Option<String>,
+    #[serde(default)]
+    question_message_id: Option<String>,
+    client_created_at: String,
+    updated_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LegacyOutboxEntry {
+    session_id: String,
+    turn_id: String,
+    client_event_id: String,
+    stage: String,
+    turn: DesktopLocalTurn,
+    runtime_binding: Option<RuntimeBindingInput>,
+    pending_completion: Option<ServerCompleteRequest>,
+    updated_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LegacyConversationOutbox {
+    version: String,
+    #[serde(default)]
+    managed_submissions: Vec<Value>,
+    #[serde(default)]
+    submissions: Vec<Value>,
+    #[serde(default)]
+    entries: Vec<Value>,
+}
+
+fn read_outbox_blocking(
+    path: &Path,
+    protected_payloads: &dyn ProtectedPayloadStore,
+) -> Result<ConversationOutbox, AppError> {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -1476,23 +2061,125 @@ fn read_outbox(path: &Path) -> Result<ConversationOutbox, AppError> {
             ))
         }
     };
-    let outbox = serde_json::from_slice::<ConversationOutbox>(&bytes).map_err(|_| {
-        AppError::new(
-            "company_os_outbox_invalid",
-            "Conversation recovery data is invalid.",
-        )
-    })?;
-    if outbox.version != OUTBOX_VERSION {
-        return Err(AppError::new(
-            "company_os_outbox_invalid",
-            "Conversation recovery data has an unsupported version.",
-        ));
+    if bytes.len() > MAX_LEGACY_OUTBOX_FILE_BYTES {
+        return Err(invalid_outbox());
     }
+    let version = serde_json::from_slice::<Value>(&bytes)
+        .ok()
+        .and_then(|value| value.get("version")?.as_str().map(str::to_string))
+        .ok_or_else(invalid_outbox)?;
+    if version == LEGACY_OUTBOX_VERSION {
+        let legacy = serde_json::from_slice::<LegacyConversationOutbox>(&bytes)
+            .map_err(|_| invalid_outbox())?;
+        let mut migrated = migrate_legacy_outbox(legacy)?;
+        write_outbox_blocking(path, &mut migrated, protected_payloads)?;
+        return Ok(migrated);
+    }
+    if version != OUTBOX_VERSION || bytes.len() > MAX_OUTBOX_FILE_BYTES {
+        return Err(invalid_outbox());
+    }
+    let mut outbox =
+        serde_json::from_slice::<ConversationOutbox>(&bytes).map_err(|_| invalid_outbox())?;
+    validate_outbox_metadata(&outbox)?;
+    if !outbox.retired_payloads.is_empty() {
+        retire_protected_payloads(&outbox.retired_payloads, protected_payloads)?;
+        outbox.retired_payloads.clear();
+        write_outbox_journal(path, &outbox)?;
+    }
+    hydrate_outbox(&mut outbox, protected_payloads)?;
+    validate_outbox_payload(&outbox)?;
     Ok(outbox)
 }
 
-fn write_outbox(path: &Path, outbox: &mut ConversationOutbox) -> Result<(), AppError> {
-    prune_terminal_entries(outbox);
+fn write_outbox_blocking(
+    path: &Path,
+    outbox: &mut ConversationOutbox,
+    protected_payloads: &dyn ProtectedPayloadStore,
+) -> Result<(), AppError> {
+    outbox.version = OUTBOX_VERSION.to_string();
+    outbox
+        .entries
+        .retain(|entry| !matches!(entry.stage.as_str(), "completed" | "failed"));
+    validate_outbox_payload(outbox)?;
+
+    let previous = read_existing_outbox_metadata(path)?;
+    let previous_refs = active_payload_refs(&previous)?;
+    let current_refs = active_payload_refs(outbox)?;
+    let mut stored_refs = Vec::new();
+    if let Err(error) =
+        store_active_payloads(outbox, &previous_refs, protected_payloads, &mut stored_refs)
+    {
+        let _ = retire_protected_payloads(&stored_refs, protected_payloads);
+        return Err(error);
+    }
+
+    let mut retired = previous
+        .retired_payloads
+        .into_iter()
+        .collect::<BTreeSet<_>>();
+    retired.extend(previous_refs.difference(&current_refs).cloned());
+    for active in &current_refs {
+        retired.remove(active);
+    }
+    outbox.retired_payloads = retired.into_iter().collect();
+
+    if let Err(error) = write_outbox_journal(path, outbox) {
+        let _ = retire_protected_payloads(&stored_refs, protected_payloads);
+        return Err(error);
+    }
+    if !outbox.retired_payloads.is_empty() {
+        retire_protected_payloads(&outbox.retired_payloads, protected_payloads)?;
+        outbox.retired_payloads.clear();
+        write_outbox_journal(path, outbox)?;
+    }
+    Ok(())
+}
+
+fn read_existing_outbox_metadata(path: &Path) -> Result<ConversationOutbox, AppError> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(ConversationOutbox::default())
+        }
+        Err(error) => {
+            return Err(AppError::new(
+                "company_os_outbox_unavailable",
+                error.to_string(),
+            ))
+        }
+    };
+    let version = serde_json::from_slice::<Value>(&bytes)
+        .ok()
+        .and_then(|value| value.get("version")?.as_str().map(str::to_string))
+        .ok_or_else(invalid_outbox)?;
+    if version == LEGACY_OUTBOX_VERSION {
+        return Ok(ConversationOutbox::default());
+    }
+    if version != OUTBOX_VERSION {
+        return Err(invalid_outbox());
+    }
+    let outbox =
+        serde_json::from_slice::<ConversationOutbox>(&bytes).map_err(|_| invalid_outbox())?;
+    validate_outbox_metadata(&outbox)?;
+    Ok(outbox)
+}
+
+fn write_outbox_journal(path: &Path, outbox: &ConversationOutbox) -> Result<(), AppError> {
+    let has_retry_state = !outbox.managed_submissions.is_empty()
+        || !outbox.managed_quarantine.is_empty()
+        || !outbox.submissions.is_empty()
+        || !outbox.entries.is_empty()
+        || !outbox.retired_payloads.is_empty();
+    if !has_retry_state {
+        return match fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(AppError::new(
+                "company_os_outbox_unavailable",
+                error.to_string(),
+            )),
+        };
+    }
     let parent = path.parent().ok_or_else(|| {
         AppError::new(
             "company_os_outbox_unavailable",
@@ -1503,8 +2190,10 @@ fn write_outbox(path: &Path, outbox: &mut ConversationOutbox) -> Result<(), AppE
         .map_err(|error| AppError::new("company_os_outbox_unavailable", error.to_string()))?;
     set_private_directory(parent)?;
     let temporary = parent.join(format!(".conversation-outbox-{}.tmp", uuid::Uuid::new_v4()));
-    let bytes = serde_json::to_vec(outbox)
-        .map_err(|error| AppError::new("company_os_outbox_unavailable", error.to_string()))?;
+    let bytes = serde_json::to_vec(outbox).map_err(|_| invalid_outbox())?;
+    if bytes.len() > MAX_OUTBOX_FILE_BYTES {
+        return Err(invalid_outbox());
+    }
     let result = (|| -> Result<(), std::io::Error> {
         let mut file = fs::OpenOptions::new()
             .write(true)
@@ -1524,6 +2213,414 @@ fn write_outbox(path: &Path, outbox: &mut ConversationOutbox) -> Result<(), AppE
         ));
     }
     Ok(())
+}
+
+fn store_active_payloads(
+    outbox: &ConversationOutbox,
+    previous_refs: &BTreeSet<ProtectedPayloadRef>,
+    protected_payloads: &dyn ProtectedPayloadStore,
+    stored_refs: &mut Vec<ProtectedPayloadRef>,
+) -> Result<(), AppError> {
+    for submission in &outbox.managed_submissions {
+        store_submission_payload(
+            submission,
+            MANAGED_PAYLOAD_KIND,
+            previous_refs,
+            protected_payloads,
+            stored_refs,
+        )?;
+    }
+    for submission in &outbox.submissions {
+        store_submission_payload(
+            submission,
+            LOCAL_SUBMISSION_PAYLOAD_KIND,
+            previous_refs,
+            protected_payloads,
+            stored_refs,
+        )?;
+    }
+    for entry in &outbox.entries {
+        let reference = entry.protected_ref();
+        if previous_refs.contains(&reference) {
+            continue;
+        }
+        let Some(payload) = entry.payload.as_ref() else {
+            continue;
+        };
+        let payload = protected_payload_json(payload)?;
+        protected_payloads.store(&protected_payload_account(&reference)?, &payload)?;
+        stored_refs.push(reference);
+    }
+    Ok(())
+}
+
+fn store_submission_payload(
+    submission: &SubmissionIntent,
+    kind: &str,
+    previous_refs: &BTreeSet<ProtectedPayloadRef>,
+    protected_payloads: &dyn ProtectedPayloadStore,
+    stored_refs: &mut Vec<ProtectedPayloadRef>,
+) -> Result<(), AppError> {
+    let reference = submission.protected_ref(kind);
+    if previous_refs.contains(&reference) {
+        return Ok(());
+    }
+    let Some(payload) = submission.payload.as_ref() else {
+        return Ok(());
+    };
+    let payload = protected_payload_json(payload)?;
+    protected_payloads.store(&protected_payload_account(&reference)?, &payload)?;
+    stored_refs.push(reference);
+    Ok(())
+}
+
+fn hydrate_outbox(
+    outbox: &mut ConversationOutbox,
+    protected_payloads: &dyn ProtectedPayloadStore,
+) -> Result<(), AppError> {
+    for submission in &mut outbox.managed_submissions {
+        hydrate_submission_payload(submission, MANAGED_PAYLOAD_KIND, protected_payloads)?;
+    }
+    for submission in &mut outbox.submissions {
+        hydrate_submission_payload(
+            submission,
+            LOCAL_SUBMISSION_PAYLOAD_KIND,
+            protected_payloads,
+        )?;
+    }
+    for entry in &mut outbox.entries {
+        let reference = entry.protected_ref();
+        entry.payload =
+            load_protected_payload::<OutboxEntryPayload>(&reference, protected_payloads)?;
+    }
+    Ok(())
+}
+
+fn hydrate_submission_payload(
+    submission: &mut SubmissionIntent,
+    kind: &str,
+    protected_payloads: &dyn ProtectedPayloadStore,
+) -> Result<(), AppError> {
+    submission.payload = load_protected_payload::<SubmissionPayload>(
+        &submission.protected_ref(kind),
+        protected_payloads,
+    )?;
+    Ok(())
+}
+
+fn load_protected_payload<T: DeserializeOwned>(
+    reference: &ProtectedPayloadRef,
+    protected_payloads: &dyn ProtectedPayloadStore,
+) -> Result<Option<T>, AppError> {
+    let account = protected_payload_account(reference)?;
+    let Some(payload) = protected_payloads.load(&account)? else {
+        return Ok(None);
+    };
+    if payload.len() > MAX_PROTECTED_PAYLOAD_BYTES
+        || sha256_hex(payload.as_bytes()) != reference.payload_sha256
+    {
+        return Ok(None);
+    }
+    Ok(serde_json::from_str(&payload).ok())
+}
+
+fn retire_protected_payloads(
+    references: &[ProtectedPayloadRef],
+    protected_payloads: &dyn ProtectedPayloadStore,
+) -> Result<(), AppError> {
+    for reference in references {
+        protected_payloads.delete(&protected_payload_account(reference)?)?;
+    }
+    Ok(())
+}
+
+fn active_payload_refs(
+    outbox: &ConversationOutbox,
+) -> Result<BTreeSet<ProtectedPayloadRef>, AppError> {
+    let mut references = BTreeSet::new();
+    for submission in &outbox.managed_submissions {
+        references.insert(submission.protected_ref(MANAGED_PAYLOAD_KIND));
+    }
+    for submission in &outbox.submissions {
+        references.insert(submission.protected_ref(LOCAL_SUBMISSION_PAYLOAD_KIND));
+    }
+    for entry in &outbox.entries {
+        references.insert(entry.protected_ref());
+    }
+    for reference in &references {
+        validate_protected_payload_ref(reference)?;
+    }
+    Ok(references)
+}
+
+fn protected_payload_account(reference: &ProtectedPayloadRef) -> Result<String, AppError> {
+    validate_protected_payload_ref(reference)?;
+    Ok(format!(
+        "v2:{}:{}:{}",
+        reference.kind, reference.owner_id, reference.payload_sha256
+    ))
+}
+
+fn validate_protected_payload_ref(reference: &ProtectedPayloadRef) -> Result<(), AppError> {
+    if !matches!(
+        reference.kind.as_str(),
+        MANAGED_PAYLOAD_KIND | LOCAL_SUBMISSION_PAYLOAD_KIND | LOCAL_TURN_PAYLOAD_KIND
+    ) || uuid::Uuid::parse_str(&reference.owner_id).is_err()
+        || !valid_sha256_hex(&reference.payload_sha256)
+    {
+        return Err(invalid_outbox());
+    }
+    Ok(())
+}
+
+fn protected_payload_json<T: Serialize>(payload: &T) -> Result<Zeroizing<String>, AppError> {
+    let payload = Zeroizing::new(serde_json::to_string(payload).map_err(|_| invalid_outbox())?);
+    if payload.len() > MAX_PROTECTED_PAYLOAD_BYTES {
+        return Err(invalid_outbox());
+    }
+    Ok(payload)
+}
+
+fn protected_payload_digest<T: Serialize>(payload: &T) -> Result<String, AppError> {
+    Ok(sha256_hex(protected_payload_json(payload)?.as_bytes()))
+}
+
+fn migrate_legacy_outbox(legacy: LegacyConversationOutbox) -> Result<ConversationOutbox, AppError> {
+    if legacy.version != LEGACY_OUTBOX_VERSION {
+        return Err(invalid_outbox());
+    }
+    let mut outbox = ConversationOutbox::default();
+    for value in legacy.managed_submissions {
+        let Ok(legacy) = serde_json::from_value::<LegacySubmissionIntent>(value) else {
+            continue;
+        };
+        let payload = legacy_submission_payload(&legacy);
+        let payload_sha256 = protected_payload_digest(&payload)?;
+        let mut submission = SubmissionIntent {
+            session_id: legacy.session_id,
+            client_event_id: legacy.client_event_id,
+            stage: "pending".to_string(),
+            request_sha256: String::new(),
+            payload_sha256,
+            attempt_count: 0,
+            updated_at: legacy.updated_at,
+            payload: Some(payload),
+        };
+        submission.request_sha256 = managed_submission_digest(&submission)?;
+        outbox.managed_submissions.push(submission);
+    }
+    for value in legacy.submissions {
+        let Ok(legacy) = serde_json::from_value::<LegacySubmissionIntent>(value) else {
+            continue;
+        };
+        let payload = legacy_submission_payload(&legacy);
+        let payload_sha256 = protected_payload_digest(&payload)?;
+        outbox.submissions.push(SubmissionIntent {
+            session_id: legacy.session_id,
+            client_event_id: legacy.client_event_id,
+            stage: "pending".to_string(),
+            request_sha256: payload_sha256.clone(),
+            payload_sha256,
+            attempt_count: 0,
+            updated_at: legacy.updated_at,
+            payload: Some(payload),
+        });
+    }
+    for value in legacy.entries {
+        let Ok(legacy) = serde_json::from_value::<LegacyOutboxEntry>(value) else {
+            continue;
+        };
+        if matches!(legacy.stage.as_str(), "completed" | "failed")
+            || matches!(legacy.turn.status.as_str(), "completed" | "failed")
+        {
+            continue;
+        }
+        let payload = OutboxEntryPayload {
+            version: TURN_PAYLOAD_VERSION.to_string(),
+            turn: legacy.turn,
+            runtime_binding: legacy.runtime_binding,
+            pending_completion: legacy.pending_completion,
+        };
+        let payload_sha256 = protected_payload_digest(&payload)?;
+        outbox.entries.push(OutboxEntry {
+            session_id: legacy.session_id,
+            turn_id: legacy.turn_id,
+            client_event_id: legacy.client_event_id,
+            stage: legacy.stage,
+            payload_sha256,
+            updated_at: legacy.updated_at,
+            payload: Some(payload),
+        });
+    }
+    validate_outbox_payload(&outbox)?;
+    Ok(outbox)
+}
+
+fn legacy_submission_payload(legacy: &LegacySubmissionIntent) -> SubmissionPayload {
+    SubmissionPayload {
+        version: SUBMISSION_PAYLOAD_VERSION.to_string(),
+        text: legacy.text.clone(),
+        answer: legacy.answer.clone(),
+        question_message_id: legacy.question_message_id.clone(),
+        client_created_at: legacy.client_created_at.clone(),
+    }
+}
+
+fn validate_outbox_metadata(outbox: &ConversationOutbox) -> Result<(), AppError> {
+    if outbox.version != OUTBOX_VERSION
+        || outbox.managed_submissions.len() > MAX_PENDING_SUBMISSIONS
+        || outbox.submissions.len() > MAX_PENDING_SUBMISSIONS
+        || outbox.entries.len() > MAX_PENDING_SUBMISSIONS
+        || outbox.managed_quarantine.len() > MAX_RETAINED_TERMINAL_ENTRIES
+        || outbox.retired_payloads.len() > MAX_RETAINED_TERMINAL_ENTRIES * 4
+    {
+        return Err(invalid_outbox());
+    }
+    validate_submission_metadata(&outbox.managed_submissions)?;
+    validate_submission_metadata(&outbox.submissions)?;
+    for (index, submission) in outbox.managed_submissions.iter().enumerate() {
+        if outbox.managed_submissions[..index]
+            .iter()
+            .any(|prior| prior.session_id == submission.session_id)
+        {
+            return Err(invalid_outbox());
+        }
+    }
+    for entry in &outbox.entries {
+        if require_uuid(&entry.session_id, "session id").is_err()
+            || require_uuid(&entry.turn_id, "turn id").is_err()
+            || require_uuid(&entry.client_event_id, "client event id").is_err()
+            || !matches!(
+                entry.stage.as_str(),
+                "prepared" | "running" | "runtime_bound" | "completion_pending"
+            )
+            || !valid_sha256_hex(&entry.payload_sha256)
+            || chrono::DateTime::parse_from_rfc3339(&entry.updated_at).is_err()
+        {
+            return Err(invalid_outbox());
+        }
+    }
+    for quarantine in &outbox.managed_quarantine {
+        if require_uuid(&quarantine.session_id, "session id").is_err()
+            || require_uuid(&quarantine.client_event_id, "client event id").is_err()
+            || !valid_sha256_hex(&quarantine.request_sha256)
+            || quarantine.failure_code.trim().is_empty()
+            || quarantine.failure_code.len() > 100
+            || chrono::DateTime::parse_from_rfc3339(&quarantine.quarantined_at).is_err()
+        {
+            return Err(invalid_outbox());
+        }
+    }
+    for reference in &outbox.retired_payloads {
+        validate_protected_payload_ref(reference)?;
+    }
+    Ok(())
+}
+
+fn validate_submission_metadata(submissions: &[SubmissionIntent]) -> Result<(), AppError> {
+    for submission in submissions {
+        if require_uuid(&submission.session_id, "session id").is_err()
+            || require_uuid(&submission.client_event_id, "client event id").is_err()
+            || submission.stage != "pending"
+            || !valid_sha256_hex(&submission.request_sha256)
+            || !valid_sha256_hex(&submission.payload_sha256)
+            || chrono::DateTime::parse_from_rfc3339(&submission.updated_at).is_err()
+        {
+            return Err(invalid_outbox());
+        }
+    }
+    Ok(())
+}
+
+fn validate_outbox_payload(outbox: &ConversationOutbox) -> Result<(), AppError> {
+    validate_outbox_metadata(outbox)?;
+    for submission in &outbox.managed_submissions {
+        if let Some(payload) = submission.payload.as_ref() {
+            validate_submission_payload(payload, true)?;
+            if protected_payload_digest(payload)? != submission.payload_sha256
+                || managed_submission_digest(submission)? != submission.request_sha256
+            {
+                return Err(invalid_protected_payload());
+            }
+        }
+    }
+    for submission in &outbox.submissions {
+        if let Some(payload) = submission.payload.as_ref() {
+            validate_submission_payload(payload, false)?;
+            if protected_payload_digest(payload)? != submission.payload_sha256
+                || submission.request_sha256 != submission.payload_sha256
+            {
+                return Err(invalid_protected_payload());
+            }
+        }
+    }
+    for entry in &outbox.entries {
+        if let Some(payload) = entry.payload.as_ref() {
+            if payload.version != TURN_PAYLOAD_VERSION
+                || protected_payload_digest(payload)? != entry.payload_sha256
+                || payload.turn.id != entry.turn_id
+                || payload.turn.session_id != entry.session_id
+                || payload.turn.client_event_id != entry.client_event_id
+            {
+                return Err(invalid_protected_payload());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_submission_payload(
+    payload: &SubmissionPayload,
+    allow_interaction: bool,
+) -> Result<(), AppError> {
+    if payload.version != SUBMISSION_PAYLOAD_VERSION
+        || payload.text.trim() != payload.text
+        || payload.text.is_empty()
+        || if allow_interaction {
+            payload.text.encode_utf16().count() > MAX_MANAGED_TEXT_UNITS
+        } else {
+            payload.text.len() > MAX_TEXT_BYTES
+        }
+        || chrono::DateTime::parse_from_rfc3339(&payload.client_created_at).is_err()
+    {
+        return Err(invalid_protected_payload());
+    }
+    match (&payload.answer, &payload.question_message_id) {
+        (None, None) => Ok(()),
+        (Some(answer), Some(question_message_id))
+            if allow_interaction
+                && answer == &payload.text
+                && uuid::Uuid::parse_str(question_message_id).is_ok() =>
+        {
+            Ok(())
+        }
+        _ => Err(invalid_protected_payload()),
+    }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn invalid_outbox() -> AppError {
+    AppError::new(
+        "company_os_outbox_invalid",
+        "Conversation recovery metadata is invalid.",
+    )
+}
+
+fn invalid_protected_payload() -> AppError {
+    AppError::new(
+        "company_os_recovery_review_required",
+        "A previous conversation request cannot be retried safely. Review the conversation and send it again if needed.",
+    )
+}
+
+fn outbox_protection_unavailable() -> AppError {
+    AppError::new(
+        "company_os_recovery_unavailable",
+        "Conversation recovery is temporarily unavailable. Try again.",
+    )
 }
 
 #[cfg(unix)]
@@ -1547,29 +2644,6 @@ fn set_private_file(path: &Path) -> Result<(), std::io::Error> {
 #[cfg(not(unix))]
 fn set_private_file(_path: &Path) -> Result<(), std::io::Error> {
     Ok(())
-}
-
-fn prune_terminal_entries(outbox: &mut ConversationOutbox) {
-    let terminal = outbox
-        .entries
-        .iter()
-        .filter(|entry| matches!(entry.stage.as_str(), "completed" | "failed"))
-        .count();
-    if terminal <= MAX_RETAINED_TERMINAL_ENTRIES {
-        return;
-    }
-    let mut remove = terminal - MAX_RETAINED_TERMINAL_ENTRIES;
-    outbox
-        .entries
-        .sort_by(|left, right| left.updated_at.cmp(&right.updated_at));
-    outbox.entries.retain(|entry| {
-        if remove > 0 && matches!(entry.stage.as_str(), "completed" | "failed") {
-            remove -= 1;
-            false
-        } else {
-            true
-        }
-    });
 }
 
 fn find_entry<'a>(
@@ -1618,6 +2692,44 @@ fn invalid_response() -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{collections::BTreeMap, sync::Mutex as StdMutex};
+
+    #[derive(Default)]
+    struct MemoryProtectedPayloadStore {
+        values: StdMutex<BTreeMap<String, Zeroizing<String>>>,
+    }
+
+    impl ProtectedPayloadStore for MemoryProtectedPayloadStore {
+        fn load(&self, account: &str) -> Result<Option<Zeroizing<String>>, AppError> {
+            Ok(self.values.lock().unwrap().get(account).cloned())
+        }
+
+        fn store(&self, account: &str, payload: &str) -> Result<(), AppError> {
+            self.values
+                .lock()
+                .unwrap()
+                .insert(account.to_string(), Zeroizing::new(payload.to_string()));
+            Ok(())
+        }
+
+        fn delete(&self, account: &str) -> Result<(), AppError> {
+            self.values.lock().unwrap().remove(account);
+            Ok(())
+        }
+    }
+
+    impl MemoryProtectedPayloadStore {
+        fn payload_count(&self) -> usize {
+            self.values.lock().unwrap().len()
+        }
+
+        fn replace(&self, account: &str, payload: &str) {
+            self.values
+                .lock()
+                .unwrap()
+                .insert(account.to_string(), Zeroizing::new(payload.to_string()));
+        }
+    }
 
     fn turn() -> DesktopLocalTurn {
         let digest = "a".repeat(64);
@@ -1680,24 +2792,69 @@ mod tests {
         }
     }
 
-    fn submission(turn: &DesktopLocalTurn, text: &str) -> SubmissionIntent {
-        SubmissionIntent {
-            session_id: turn.session_id.clone(),
-            client_event_id: turn.client_event_id.clone(),
+    fn local_output(text: &str) -> DesktopLocalOutput {
+        DesktopLocalOutput {
             text: text.to_string(),
-            client_created_at: "2026-07-20T00:00:00.000Z".to_string(),
-            updated_at: "2026-07-20T00:00:00.000Z".to_string(),
+            provider_id: "local_openai_compat".to_string(),
+            model_id: "local/gemma".to_string(),
+            provider_request_id: Some("provider-request-canary".to_string()),
+            usage: DesktopLocalTurnUsage {
+                input_tokens: Some(12),
+                output_tokens: Some(3),
+                cache_read_tokens: Some(0),
+                cache_write_tokens: Some(0),
+                total_tokens: Some(15),
+                cost_usd: Some(0.0),
+                latency_ms: 20,
+            },
+            runtime: DesktopLocalRuntimeAttestation {
+                runtime: "hermes".to_string(),
+                runtime_version: "v2026.6.19".to_string(),
+                runtime_session_id: "runtime-1".to_string(),
+                runtime_turn_id: "runtime-turn-1".to_string(),
+                enabled_toolsets: Vec::new(),
+                tool_call_count: 0,
+            },
         }
     }
 
+    fn submission(turn: &DesktopLocalTurn, text: &str) -> SubmissionIntent {
+        let payload = SubmissionPayload {
+            version: SUBMISSION_PAYLOAD_VERSION.to_string(),
+            text: text.to_string(),
+            answer: None,
+            question_message_id: None,
+            client_created_at: "2026-07-20T00:00:00.000Z".to_string(),
+        };
+        let mut submission = SubmissionIntent {
+            session_id: turn.session_id.clone(),
+            client_event_id: turn.client_event_id.clone(),
+            stage: "pending".to_string(),
+            request_sha256: String::new(),
+            payload_sha256: protected_payload_digest(&payload).expect("payload digest"),
+            attempt_count: 0,
+            updated_at: "2026-07-20T00:00:00.000Z".to_string(),
+            payload: Some(payload),
+        };
+        submission.request_sha256 = managed_submission_digest(&submission).expect("request digest");
+        submission
+    }
+
     fn managed_turn(submission: &SubmissionIntent) -> ManagedConversationTurn {
+        let text = submission
+            .payload()
+            .expect("submission payload")
+            .text
+            .clone();
         ManagedConversationTurn {
             messages: vec![
                 CopilotMessage {
                     id: "123e4567-e89b-42d3-a456-426614174080".to_string(),
                     session_id: submission.session_id.clone(),
                     role: "user".to_string(),
-                    content: Some(submission.text.clone()),
+                    content: Some(text),
+                    turn: None,
+                    parent_message_id: None,
                     status: Some("active".to_string()),
                     revision: Some(1),
                     created_at: "2026-07-20T00:00:00.000Z".to_string(),
@@ -1707,6 +2864,17 @@ mod tests {
                     session_id: submission.session_id.clone(),
                     role: "assistant".to_string(),
                     content: Some("Working on it...".to_string()),
+                    turn: Some(CopilotTurn {
+                        kind: "message".to_string(),
+                        text: Some("Working on it...".to_string()),
+                        options: None,
+                        variants: None,
+                        title: None,
+                        lines: None,
+                        proposed_action_id: None,
+                        data: None,
+                    }),
+                    parent_message_id: Some("123e4567-e89b-42d3-a456-426614174080".to_string()),
                     status: Some("active".to_string()),
                     revision: Some(1),
                     created_at: "2026-07-20T00:00:00.001Z".to_string(),
@@ -1783,24 +2951,37 @@ mod tests {
     fn outbox_is_private_atomic_and_preserves_pending_entries() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let path = directory.path().join("nested").join("outbox.json");
+        let protected = MemoryProtectedPayloadStore::default();
         let turn = turn();
+        let payload = OutboxEntryPayload {
+            version: TURN_PAYLOAD_VERSION.to_string(),
+            turn: turn.clone(),
+            runtime_binding: None,
+            pending_completion: None,
+        };
         let mut outbox = ConversationOutbox {
             version: OUTBOX_VERSION.to_string(),
             managed_submissions: Vec::new(),
+            managed_quarantine: Vec::new(),
             submissions: Vec::new(),
             entries: vec![OutboxEntry {
                 session_id: turn.session_id.clone(),
                 turn_id: turn.id.clone(),
                 client_event_id: turn.client_event_id.clone(),
                 stage: "running".to_string(),
-                turn,
-                runtime_binding: None,
-                pending_completion: None,
+                payload_sha256: protected_payload_digest(&payload).expect("payload digest"),
                 updated_at: now(),
+                payload: Some(payload),
             }],
+            retired_payloads: Vec::new(),
         };
-        write_outbox(&path, &mut outbox).expect("atomic write");
-        let loaded = read_outbox(&path).expect("read back");
+        write_outbox_blocking(&path, &mut outbox, &protected).expect("atomic write");
+        let raw = fs::read_to_string(&path).expect("metadata journal");
+        assert!(raw.contains(OUTBOX_VERSION));
+        assert!(raw.contains("payloadSha256"));
+        assert!(!raw.contains("question"));
+        assert!(!raw.contains("local/gemma"));
+        let mut loaded = read_outbox_blocking(&path, &protected).expect("read back");
         assert_eq!(loaded.entries.len(), 1);
         assert_eq!(loaded.entries[0].stage, "running");
 
@@ -1820,6 +3001,13 @@ mod tests {
                 0o700
             );
         }
+
+        let mut completed = turn;
+        completed.status = "completed".to_string();
+        upsert_turn(&mut loaded, completed).expect("remove completed local payload");
+        write_outbox_blocking(&path, &mut loaded, &protected).expect("retire local payload");
+        assert_eq!(protected.payload_count(), 0);
+        assert!(!path.exists());
     }
 
     #[test]
@@ -1929,18 +3117,449 @@ mod tests {
     }
 
     #[test]
+    fn typed_pending_projection_preserves_lifecycle_data_and_parent_identity() {
+        let message: CopilotMessage = serde_json::from_value(serde_json::json!({
+            "id": "123e4567-e89b-42d3-a456-426614174090",
+            "sessionId": "123e4567-e89b-42d3-a456-426614174002",
+            "role": "assistant",
+            "content": "Create one account note for Acme.",
+            "turn": {
+                "kind": "question",
+                "text": "Create the account note?",
+                "options": ["Approve once", "Deny"],
+                "data": {
+                    "lifecycle": "donna_approval",
+                    "proposedAction": { "kind": "hubspot_note" }
+                }
+            },
+            "parentMessageId": "123e4567-e89b-42d3-a456-426614174080",
+            "status": "active",
+            "revision": 1,
+            "createdAt": "2026-07-24T00:00:00.000Z"
+        }))
+        .expect("typed projection");
+
+        let projected = serde_json::to_value(message).expect("desktop projection");
+        assert_eq!(projected["turn"]["data"]["lifecycle"], "donna_approval");
+        assert_eq!(
+            projected["turn"]["data"]["proposedAction"]["kind"],
+            "hubspot_note"
+        );
+        assert_eq!(
+            projected["parentMessageId"],
+            "123e4567-e89b-42d3-a456-426614174080"
+        );
+    }
+
+    #[test]
+    fn typed_interaction_preserves_exact_server_request_and_parent_identity() {
+        let question_id = "123e4567-e89b-42d3-a456-426614174090";
+        let submission = validate_managed_submit_input(SubmitTurnInput {
+            session_id: "123e4567-e89b-42d3-a456-426614174002".to_string(),
+            text: "Approve once".to_string(),
+            answer: Some("Approve once".to_string()),
+            question_message_id: Some(question_id.to_string()),
+            client_created_at: Some("2026-07-24T00:00:00.000Z".to_string()),
+        })
+        .expect("typed interaction");
+        let request = managed_submission_request(&submission).expect("request body");
+        assert_eq!(
+            request,
+            serde_json::json!({
+                "text": "Approve once",
+                "answer": "Approve once",
+                "questionMessageId": question_id,
+                "intent": "auto",
+                "requestId": submission.client_event_id,
+            })
+        );
+        assert!(request.get("model").is_none());
+        assert!(request.get("provider").is_none());
+        assert!(request.get("hermes").is_none());
+
+        let payload = submission.payload().expect("protected interaction payload");
+        let turn = ManagedConversationTurn {
+            messages: vec![CopilotMessage {
+                id: "123e4567-e89b-42d3-a456-426614174091".to_string(),
+                session_id: submission.session_id.clone(),
+                role: "user".to_string(),
+                content: payload.answer.clone(),
+                turn: None,
+                parent_message_id: payload.question_message_id.clone(),
+                status: Some("active".to_string()),
+                revision: Some(1),
+                created_at: "2026-07-24T00:00:01.000Z".to_string(),
+            }],
+            request_id: submission.client_event_id.clone(),
+            run_id: "123e4567-e89b-42d3-a456-426614174092".to_string(),
+            context_snapshot_id: "123e4567-e89b-42d3-a456-426614174093".to_string(),
+            pending: true,
+        };
+        validate_managed_turn(&turn, &submission).expect("parked run response");
+
+        let mut wrong_parent = turn;
+        wrong_parent.messages[0].parent_message_id = None;
+        assert_eq!(
+            validate_managed_turn(&wrong_parent, &submission)
+                .expect_err("missing question binding must fail")
+                .code,
+            "company_os_response_invalid"
+        );
+    }
+
+    #[test]
+    fn journal_contains_only_retry_metadata_and_damaged_protected_payload_fails_closed() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = directory.path().join("outbox.json");
+        let protected = MemoryProtectedPayloadStore::default();
+        let turn = turn();
+        let mut outbox = ConversationOutbox::default();
+        let pending = submission(&turn, "PRIVATE TRANSCRIPT CANARY");
+        outbox.managed_submissions.push(pending.clone());
+        let entry_payload = OutboxEntryPayload {
+            version: TURN_PAYLOAD_VERSION.to_string(),
+            turn: turn.clone(),
+            runtime_binding: None,
+            pending_completion: Some(ServerCompleteRequest {
+                device_id: turn.device_id.clone(),
+                execution_attempt_id: turn.execution_attempt_id.clone().expect("attempt"),
+                completion_event_id: "123e4567-e89b-42d3-a456-426614174088".to_string(),
+                packet_sha256: turn.packet_sha256.clone(),
+                compiled_messages_sha256: turn.compiled_messages_sha256.clone(),
+                execution_profile_sha256: turn.execution_profile_sha256.clone(),
+                output: local_output("PRIVATE COMPLETION CANARY"),
+            }),
+        };
+        outbox.entries.push(OutboxEntry {
+            session_id: turn.session_id.clone(),
+            turn_id: turn.id.clone(),
+            client_event_id: turn.client_event_id.clone(),
+            stage: "completion_pending".to_string(),
+            payload_sha256: protected_payload_digest(&entry_payload).expect("entry digest"),
+            updated_at: now(),
+            payload: Some(entry_payload),
+        });
+        write_outbox_blocking(&path, &mut outbox, &protected).expect("metadata write");
+        let raw = fs::read_to_string(&path).expect("journal bytes");
+        for prohibited in [
+            "PRIVATE TRANSCRIPT CANARY",
+            "PRIVATE COMPLETION CANARY",
+            "policy",
+            "question",
+            "local_openai_compat",
+            "local/gemma",
+            "provider-request-canary",
+            "\"text\"",
+            "\"answer\"",
+            "questionMessageId",
+            "compiledMessages",
+            "providerId",
+            "modelId",
+            "pendingCompletion",
+            "\"output\"",
+        ] {
+            assert!(!raw.contains(prohibited), "journal leaked {prohibited}");
+        }
+        let metadata: Value = serde_json::from_str(&raw).expect("journal json");
+        assert_eq!(metadata["version"], OUTBOX_VERSION);
+        assert_eq!(metadata["managedSubmissions"][0]["stage"], "pending");
+        let loaded = read_outbox_blocking(&path, &protected).expect("protected read");
+        assert_eq!(
+            loaded.managed_submissions[0].client_event_id,
+            pending.client_event_id
+        );
+        assert_eq!(
+            loaded.managed_submissions[0].request_sha256,
+            pending.request_sha256
+        );
+
+        let reference = pending.protected_ref(MANAGED_PAYLOAD_KIND);
+        let account = protected_payload_account(&reference).expect("protected account");
+        protected.replace(&account, "damaged protected payload");
+        let damaged = read_outbox_blocking(&path, &protected)
+            .expect("damaged entry remains isolated metadata");
+        assert_eq!(
+            managed_submission_request(&damaged.managed_submissions[0])
+                .expect_err("damaged protected payload must not be submitted")
+                .code,
+            "company_os_recovery_review_required"
+        );
+        let mut isolated = damaged;
+        quarantine_managed_submission_in_outbox(
+            &mut isolated,
+            &pending,
+            &invalid_protected_payload(),
+        )
+        .expect("isolate damaged protected payload");
+        write_outbox_blocking(&path, &mut isolated, &protected).expect("retire damaged payload");
+        assert!(protected.load(&account).expect("payload lookup").is_none());
+    }
+
+    #[test]
+    fn dropped_response_retry_preserves_request_identity_and_deletes_completed_payload() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = directory.path().join("outbox.json");
+        let protected = MemoryProtectedPayloadStore::default();
+        let turn = turn();
+        let pending = submission(&turn, "Recover exactly once");
+        let original_request = managed_submission_request(&pending).expect("original request");
+        let mut outbox = ConversationOutbox::default();
+        outbox.managed_submissions.push(pending.clone());
+        write_outbox_blocking(&path, &mut outbox, &protected).expect("stage intent");
+        assert_eq!(protected.payload_count(), 1);
+
+        let mut recovered = read_outbox_blocking(&path, &protected).expect("recover intent");
+        recovered.managed_submissions[0].attempt_count += 1;
+        recovered.managed_submissions[0].updated_at = now();
+        let replay = recovered.managed_submissions[0].clone();
+        write_outbox_blocking(&path, &mut recovered, &protected).expect("persist attempt");
+        assert_eq!(
+            managed_submission_request(&replay).expect("replay request"),
+            original_request
+        );
+        assert_eq!(replay.client_event_id, pending.client_event_id);
+        assert_eq!(replay.request_sha256, pending.request_sha256);
+
+        finish_managed_submission_in_outbox(&mut recovered, &pending)
+            .expect("server acknowledgement");
+        write_outbox_blocking(&path, &mut recovered, &protected).expect("retire payload");
+        assert_eq!(protected.payload_count(), 0);
+        assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn missing_restart_payload_surfaces_review_and_later_valid_entry_continues() {
+        use std::sync::Arc;
+
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = directory.path().join("outbox.json");
+        let initial_store = MemoryProtectedPayloadStore::default();
+        let base = turn();
+        let first = submission(&base, "Unavailable after restart");
+        let mut second = submission(&base, "Still reconstructable");
+        second.session_id = "123e4567-e89b-42d3-a456-426614174120".to_string();
+        second.client_event_id = "123e4567-e89b-42d3-a456-426614174121".to_string();
+        second.request_sha256 = managed_submission_digest(&second).expect("second digest");
+        let mut outbox = ConversationOutbox {
+            managed_submissions: vec![first.clone(), second.clone()],
+            ..ConversationOutbox::default()
+        };
+        write_outbox_blocking(&path, &mut outbox, &initial_store).expect("metadata write");
+
+        let restarted_store = MemoryProtectedPayloadStore::default();
+        let second_reference = second.protected_ref(MANAGED_PAYLOAD_KIND);
+        let second_account =
+            protected_payload_account(&second_reference).expect("second payload account");
+        let second_payload = protected_payload_json(second.payload().expect("second payload"))
+            .expect("payload json");
+        restarted_store
+            .store(&second_account, &second_payload)
+            .expect("restore only later payload");
+
+        let restarted =
+            read_outbox_blocking(&path, &restarted_store).expect("metadata-only restart read");
+        assert!(restarted.managed_submissions[0].payload.is_none());
+        assert!(restarted.managed_submissions[1].payload.is_some());
+
+        let recover_inputs = restarted.managed_submissions.clone();
+        let mut isolated = restarted.clone();
+        quarantine_managed_submission_in_outbox(
+            &mut isolated,
+            &first,
+            &invalid_protected_payload(),
+        )
+        .expect("isolate missing protected payload");
+        write_outbox_blocking(&path, &mut isolated, &restarted_store)
+            .expect("persist isolated retry state");
+        let remaining =
+            read_outbox_blocking(&path, &restarted_store).expect("read later valid entry");
+        assert_eq!(remaining.managed_submissions, vec![second.clone()]);
+
+        let attempted = Arc::new(StdMutex::new(Vec::new()));
+        let succeeded = Arc::new(StdMutex::new(Vec::new()));
+        let observed_attempts = Arc::clone(&attempted);
+        let observed_successes = Arc::clone(&succeeded);
+        let result = recover_managed_submissions(recover_inputs, move |submission| {
+            let observed_attempts = Arc::clone(&observed_attempts);
+            let observed_successes = Arc::clone(&observed_successes);
+            async move {
+                observed_attempts
+                    .lock()
+                    .unwrap()
+                    .push(submission.client_event_id.clone());
+                managed_submission_request(&submission)?;
+                observed_successes
+                    .lock()
+                    .unwrap()
+                    .push(submission.client_event_id.clone());
+                Ok(managed_turn(&submission))
+            }
+        })
+        .await;
+
+        assert_eq!(
+            result.expect_err("missing payload requires review").code,
+            "company_os_recovery_review_required"
+        );
+        assert_eq!(
+            attempted.lock().unwrap().as_slice(),
+            [
+                first.client_event_id.as_str(),
+                second.client_event_id.as_str()
+            ]
+        );
+        assert_eq!(
+            succeeded.lock().unwrap().as_slice(),
+            [second.client_event_id.as_str()]
+        );
+    }
+
+    #[tokio::test]
+    async fn permanent_failure_isolated_from_other_conversations_and_preserves_session_order() {
+        use std::sync::{Arc, Mutex as StdMutex};
+
+        let first_turn = turn();
+        let first = submission(&first_turn, "Deleted conversation");
+        let mut same_conversation = submission(&first_turn, "Later in deleted conversation");
+        same_conversation.client_event_id = "123e4567-e89b-42d3-a456-426614174122".to_string();
+        same_conversation.request_sha256 =
+            managed_submission_digest(&same_conversation).expect("same-session digest");
+        let mut second = submission(&first_turn, "Valid later message");
+        second.session_id = "123e4567-e89b-42d3-a456-426614174120".to_string();
+        second.client_event_id = "123e4567-e89b-42d3-a456-426614174121".to_string();
+        second.request_sha256 = managed_submission_digest(&second).expect("second digest");
+        let calls = Arc::new(StdMutex::new(Vec::new()));
+        let observed = Arc::clone(&calls);
+        let first_id = first.client_event_id.clone();
+        let result = recover_managed_submissions(
+            vec![first.clone(), same_conversation, second.clone()],
+            move |item| {
+                let observed = Arc::clone(&observed);
+                let first_id = first_id.clone();
+                async move {
+                    observed.lock().unwrap().push(item.client_event_id.clone());
+                    if item.client_event_id == first_id {
+                        Err(AppError::new(
+                            "company_os_not_found",
+                            "Session no longer exists.",
+                        ))
+                    } else {
+                        Ok(managed_turn(&item))
+                    }
+                }
+            },
+        )
+        .await;
+        assert_eq!(
+            result.expect_err("first failure remains visible").code,
+            "company_os_not_found"
+        );
+        assert_eq!(
+            calls.lock().unwrap().as_slice(),
+            [
+                first.client_event_id.as_str(),
+                second.client_event_id.as_str()
+            ]
+        );
+
+        let mut outbox = ConversationOutbox {
+            managed_submissions: vec![first.clone(), second.clone()],
+            ..ConversationOutbox::default()
+        };
+        quarantine_managed_submission_in_outbox(
+            &mut outbox,
+            &first,
+            &AppError::new("company_os_not_found", "Session no longer exists."),
+        )
+        .expect("quarantine permanent failure");
+        assert_eq!(outbox.managed_submissions, vec![second]);
+        assert_eq!(outbox.managed_quarantine.len(), 1);
+        let quarantine = &outbox.managed_quarantine[0];
+        assert_eq!(quarantine.client_event_id, first.client_event_id);
+        assert_eq!(quarantine.request_sha256, first.request_sha256);
+    }
+
+    #[tokio::test]
+    async fn transient_failure_blocks_only_later_entries_in_the_same_conversation() {
+        use std::sync::Arc;
+
+        let base = turn();
+        let first = submission(&base, "First in conversation A");
+        let mut same_conversation = submission(&base, "Second in conversation A");
+        same_conversation.client_event_id = "123e4567-e89b-42d3-a456-426614174130".to_string();
+        same_conversation.request_sha256 =
+            managed_submission_digest(&same_conversation).expect("same-session digest");
+        let mut other_conversation = submission(&base, "Conversation B");
+        other_conversation.session_id = "123e4567-e89b-42d3-a456-426614174131".to_string();
+        other_conversation.client_event_id = "123e4567-e89b-42d3-a456-426614174132".to_string();
+        other_conversation.request_sha256 =
+            managed_submission_digest(&other_conversation).expect("other-session digest");
+
+        let calls = Arc::new(StdMutex::new(Vec::new()));
+        let observed = Arc::clone(&calls);
+        let first_id = first.client_event_id.clone();
+        let result = recover_managed_submissions(
+            vec![
+                first.clone(),
+                same_conversation.clone(),
+                other_conversation.clone(),
+            ],
+            move |item| {
+                let observed = Arc::clone(&observed);
+                let first_id = first_id.clone();
+                async move {
+                    observed.lock().unwrap().push(item.client_event_id.clone());
+                    if item.client_event_id == first_id {
+                        Err(AppError::new(
+                            "company_os_unavailable",
+                            "Temporary network failure.",
+                        ))
+                    } else {
+                        Ok(managed_turn(&item))
+                    }
+                }
+            },
+        )
+        .await;
+
+        assert_eq!(
+            result.expect_err("temporary failure remains visible").code,
+            "company_os_unavailable"
+        );
+        assert_eq!(
+            calls.lock().unwrap().as_slice(),
+            [
+                first.client_event_id.as_str(),
+                other_conversation.client_event_id.as_str(),
+            ]
+        );
+    }
+
+    #[test]
     fn managed_input_matches_server_utf16_text_limit() {
         let accepted = validate_managed_submit_input(SubmitTurnInput {
             session_id: "123e4567-e89b-42d3-a456-426614174000".to_string(),
             text: "x".repeat(MAX_MANAGED_TEXT_UNITS),
+            answer: None,
+            question_message_id: None,
             client_created_at: Some("2026-07-24T00:00:00.000Z".to_string()),
         })
         .expect("8,000 server text units remain valid");
-        assert_eq!(accepted.text.encode_utf16().count(), MAX_MANAGED_TEXT_UNITS);
+        assert_eq!(
+            accepted
+                .payload()
+                .expect("protected payload")
+                .text
+                .encode_utf16()
+                .count(),
+            MAX_MANAGED_TEXT_UNITS
+        );
 
         let rejected = validate_managed_submit_input(SubmitTurnInput {
             session_id: "123e4567-e89b-42d3-a456-426614174000".to_string(),
             text: "x".repeat(MAX_MANAGED_TEXT_UNITS + 1),
+            answer: None,
+            question_message_id: None,
             client_created_at: None,
         })
         .expect_err("8,001 server text units must fail locally");
@@ -1948,14 +3567,31 @@ mod tests {
     }
 
     #[test]
-    fn legacy_outbox_without_submissions_remains_readable() {
+    fn legacy_migration_skips_bad_older_entry_and_scrubs_later_plaintext() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = directory.path().join("outbox.json");
+        let protected = MemoryProtectedPayloadStore::default();
         let legacy = serde_json::json!({
-            "version": OUTBOX_VERSION,
+            "version": LEGACY_OUTBOX_VERSION,
+            "managedSubmissions": [
+                { "sessionId": "permanently-unrecoverable" },
+                {
+                    "sessionId": "123e4567-e89b-42d3-a456-426614174002",
+                    "clientEventId": "123e4567-e89b-42d3-a456-426614174004",
+                    "text": "LEGACY PRIVATE MESSAGE",
+                    "clientCreatedAt": "2026-07-20T00:00:00.000Z",
+                    "updatedAt": "2026-07-20T00:00:00.000Z"
+                }
+            ],
             "entries": [],
         });
-        let parsed: ConversationOutbox =
-            serde_json::from_value(legacy).expect("backward-compatible outbox");
-        assert!(parsed.managed_submissions.is_empty());
-        assert!(parsed.submissions.is_empty());
+        fs::write(&path, serde_json::to_vec(&legacy).unwrap()).expect("legacy journal");
+
+        let migrated = read_outbox_blocking(&path, &protected).expect("legacy migration");
+        assert_eq!(migrated.managed_submissions.len(), 1);
+        assert_eq!(protected.payload_count(), 1);
+        let raw = fs::read_to_string(&path).expect("metadata journal");
+        assert!(raw.contains(OUTBOX_VERSION));
+        assert!(!raw.contains("LEGACY PRIVATE MESSAGE"));
     }
 }
