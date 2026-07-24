@@ -290,7 +290,7 @@ async fn handle_fake_request(mut stream: TcpStream, events: RequestEvents) {
     let (delay, body) = match path.as_str() {
         "/api/ext/v2/voice/transcribe" => (
             Duration::from_millis(100),
-            r#"{"data":{"text":"benchmark transcript","language":"en","provider":"benchmark"}}"#,
+            r#"{"data":{"invocationId":"00000000-0000-4000-8000-000000000001","text":"benchmark transcript","language":"en","provider":"benchmark"}}"#,
         ),
         "/v1/dictate/cleanup" => (
             Duration::from_millis(25),

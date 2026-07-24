@@ -4,6 +4,7 @@ pub mod audio;
 pub mod commands;
 pub mod company_os;
 pub mod company_os_conversation;
+pub mod company_os_device_action;
 pub mod company_os_presence;
 pub mod computer_use;
 mod computer_use_permission_drag;
