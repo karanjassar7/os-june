@@ -705,6 +705,23 @@ fn status_embedded_hermes_runtime(
     command.status()
 }
 
+// Fixed OS utilities used for navigation and lifecycle cleanup stay separate
+// from Hermes runtime/CLI launches so the source audit can classify both sets.
+#[cfg(target_os = "macos")]
+fn spawn_os_helper(command: &mut Command) -> io::Result<Child> {
+    command.spawn()
+}
+
+#[cfg(unix)]
+fn status_os_helper(command: &mut Command) -> io::Result<std::process::ExitStatus> {
+    command.status()
+}
+
+#[cfg(target_os = "macos")]
+fn output_os_helper(command: &mut Command) -> io::Result<std::process::Output> {
+    command.output()
+}
+
 /// The pinned runtime's `hermes-cli` composite includes its own browser and
 /// direct cua-driver tool. Company OS owns both trust boundaries, so interactive
 /// sessions expand that composite into the same native capabilities minus
@@ -4854,6 +4871,7 @@ fn build_hermes_mcp_login_command(
     connection: &HermesBridgeConnection,
     server: &str,
     profile: Option<&str>,
+    _runtime_permit: &EmbeddedHermesRuntimePermit,
 ) -> Command {
     let hermes_home = PathBuf::from(&connection.hermes_home);
     #[cfg(target_os = "macos")]
@@ -5186,6 +5204,7 @@ pub async fn hermes_mcp_oauth_login(
         ));
     }
 
+    let runtime_permit = require_embedded_hermes()?;
     let connections = live_connections(&bridge)?;
     let Some(connection) = connections
         .iter()
@@ -5200,12 +5219,13 @@ pub async fn hermes_mcp_oauth_login(
 
     let server = request.server.clone();
     let profile = request.profile.clone();
-    let mut cmd = build_hermes_mcp_login_command(&connection, &server, profile.as_deref());
+    let mut cmd =
+        build_hermes_mcp_login_command(&connection, &server, profile.as_deref(), &runtime_permit);
 
     // Run the short-lived CLI off the async runtime with a bounded wait. We read
     // its piped output to find the authorization URL; we never persist it.
     let join = tauri::async_runtime::spawn_blocking(move || {
-        let child = cmd.spawn().map_err(|error| {
+        let child = spawn_embedded_hermes_runtime(&mut cmd, &runtime_permit).map_err(|error| {
             AppError::new(
                 "hermes_mcp_oauth_login_failed",
                 format!("Could not run `hermes mcp login`. {error}"),
@@ -5278,6 +5298,7 @@ fn build_hermes_skill_reset_command(
     name: &str,
     restore: bool,
     profile: Option<&str>,
+    _runtime_permit: &EmbeddedHermesRuntimePermit,
 ) -> Command {
     let hermes_home = PathBuf::from(&connection.hermes_home);
     let mut cmd = Command::new(&connection.command);
@@ -5336,6 +5357,7 @@ pub async fn hermes_reset_bundled_skill(
         }
     }
 
+    let runtime_permit = require_embedded_hermes()?;
     let connections = live_connections(&bridge)?;
     let Some(connection) = connections
         .iter()
@@ -5351,10 +5373,16 @@ pub async fn hermes_reset_bundled_skill(
     let name = request.name.clone();
     let profile = request.profile.clone();
     let restore = request.restore;
-    let mut cmd = build_hermes_skill_reset_command(&connection, &name, restore, profile.as_deref());
+    let mut cmd = build_hermes_skill_reset_command(
+        &connection,
+        &name,
+        restore,
+        profile.as_deref(),
+        &runtime_permit,
+    );
 
     let join = tauri::async_runtime::spawn_blocking(move || {
-        let child = cmd.spawn().map_err(|error| {
+        let child = spawn_embedded_hermes_runtime(&mut cmd, &runtime_permit).map_err(|error| {
             AppError::new(
                 "hermes_skill_reset_failed",
                 format!("Could not run `hermes skills reset`. {error}"),
@@ -5474,6 +5502,7 @@ fn build_hermes_skill_tap_command(
     repo: Option<&str>,
     path: Option<&str>,
     profile: Option<&str>,
+    _runtime_permit: &EmbeddedHermesRuntimePermit,
 ) -> Command {
     let hermes_home = PathBuf::from(&connection.hermes_home);
     let mut cmd = Command::new(&connection.command);
@@ -5565,7 +5594,7 @@ fn extract_tap_path_hint(line: &str) -> Option<String> {
 fn tap_connection_for_mode(
     bridge: &State<'_, HermesBridge>,
     mode: &str,
-) -> Result<HermesBridgeConnection, AppError> {
+) -> Result<(HermesBridgeConnection, EmbeddedHermesRuntimePermit), AppError> {
     let full_mode = match mode {
         "unrestricted" => true,
         "sandboxed" => false,
@@ -5576,6 +5605,7 @@ fn tap_connection_for_mode(
             ));
         }
     };
+    let runtime_permit = require_embedded_hermes()?;
     let connections = live_connections(bridge)?;
     connections
         .iter()
@@ -5587,6 +5617,7 @@ fn tap_connection_for_mode(
                 "Hermes bridge is not running in the requested mode.",
             )
         })
+        .map(|connection| (connection, runtime_permit))
 }
 
 /// Validates an optional Hermes profile id that rides the tap CLI. Held to the
@@ -5614,15 +5645,21 @@ pub async fn hermes_skill_tap_list(
     bridge: State<'_, HermesBridge>,
     request: HermesSkillTapRequest,
 ) -> Result<HermesSkillTapListResult, AppError> {
-    let connection = tap_connection_for_mode(&bridge, &request.mode)?;
+    let (connection, runtime_permit) = tap_connection_for_mode(&bridge, &request.mode)?;
     validate_tap_profile(request.profile.as_deref())?;
 
     let profile = request.profile.clone();
-    let mut cmd =
-        build_hermes_skill_tap_command(&connection, "list", None, None, profile.as_deref());
+    let mut cmd = build_hermes_skill_tap_command(
+        &connection,
+        "list",
+        None,
+        None,
+        profile.as_deref(),
+        &runtime_permit,
+    );
 
     let join = tauri::async_runtime::spawn_blocking(move || {
-        let child = cmd.spawn().map_err(|error| {
+        let child = spawn_embedded_hermes_runtime(&mut cmd, &runtime_permit).map_err(|error| {
             AppError::new(
                 "hermes_skill_tap_failed",
                 format!("Could not run `hermes skills tap list`. {error}"),
@@ -5660,7 +5697,7 @@ pub async fn hermes_skill_tap_add(
     bridge: State<'_, HermesBridge>,
     request: HermesSkillTapAddRequest,
 ) -> Result<HermesSkillTapWriteResult, AppError> {
-    let connection = tap_connection_for_mode(&bridge, &request.mode)?;
+    let (connection, runtime_permit) = tap_connection_for_mode(&bridge, &request.mode)?;
     validate_tap_profile(request.profile.as_deref())?;
     if !is_safe_tap_repo(&request.repo) {
         return Err(AppError::new(
@@ -5686,10 +5723,11 @@ pub async fn hermes_skill_tap_add(
         Some(&repo),
         path.as_deref(),
         profile.as_deref(),
+        &runtime_permit,
     );
 
     let join = tauri::async_runtime::spawn_blocking(move || {
-        let child = cmd.spawn().map_err(|error| {
+        let child = spawn_embedded_hermes_runtime(&mut cmd, &runtime_permit).map_err(|error| {
             AppError::new(
                 "hermes_skill_tap_failed",
                 format!("Could not run `hermes skills tap add`. {error}"),
@@ -5721,7 +5759,7 @@ pub async fn hermes_skill_tap_remove(
     bridge: State<'_, HermesBridge>,
     request: HermesSkillTapRemoveRequest,
 ) -> Result<HermesSkillTapWriteResult, AppError> {
-    let connection = tap_connection_for_mode(&bridge, &request.mode)?;
+    let (connection, runtime_permit) = tap_connection_for_mode(&bridge, &request.mode)?;
     validate_tap_profile(request.profile.as_deref())?;
     if !is_safe_tap_repo(&request.repo) {
         return Err(AppError::new(
@@ -5738,10 +5776,11 @@ pub async fn hermes_skill_tap_remove(
         Some(&repo),
         None,
         profile.as_deref(),
+        &runtime_permit,
     );
 
     let join = tauri::async_runtime::spawn_blocking(move || {
-        let child = cmd.spawn().map_err(|error| {
+        let child = spawn_embedded_hermes_runtime(&mut cmd, &runtime_permit).map_err(|error| {
             AppError::new(
                 "hermes_skill_tap_failed",
                 format!("Could not run `hermes skills tap remove`. {error}"),
@@ -6672,7 +6711,9 @@ fn path_inside_dev_watch_root(dir: &Path) -> bool {
 fn open_url_in_browser(url: &str) {
     #[cfg(target_os = "macos")]
     {
-        let _ = Command::new("/usr/bin/open").arg(url).spawn();
+        let mut command = Command::new("/usr/bin/open");
+        command.arg(url);
+        let _ = spawn_os_helper(&mut command);
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -6745,7 +6786,7 @@ async fn wait_for_hermes_gateway(connection: &HermesBridgeConnection) -> Result<
 /// runner appends to) and the exit status is reaped in the background.
 fn spawn_hermes_gateway_start(connection: &HermesBridgeConnection) -> Result<(), AppError> {
     let runtime_permit = require_embedded_hermes()?;
-    let mut cmd = hermes_gateway_start_command(connection);
+    let mut cmd = hermes_gateway_start_command(connection, &runtime_permit);
     let mut child = spawn_embedded_hermes_runtime(&mut cmd, &runtime_permit).map_err(|error| {
         AppError::new(
             "hermes_gateway_start_failed",
@@ -6768,7 +6809,7 @@ fn spawn_hermes_gateway_start(connection: &HermesBridgeConnection) -> Result<(),
 
 async fn run_hermes_gateway_start(connection: &HermesBridgeConnection) -> Result<(), AppError> {
     let runtime_permit = require_embedded_hermes()?;
-    let mut cmd = hermes_gateway_start_command(connection);
+    let mut cmd = hermes_gateway_start_command(connection, &runtime_permit);
     let status = tauri::async_runtime::spawn_blocking(move || {
         status_embedded_hermes_runtime(&mut cmd, &runtime_permit)
     })
@@ -6794,7 +6835,10 @@ async fn run_hermes_gateway_start(connection: &HermesBridgeConnection) -> Result
     Ok(())
 }
 
-fn hermes_gateway_start_command(connection: &HermesBridgeConnection) -> Command {
+fn hermes_gateway_start_command(
+    connection: &HermesBridgeConnection,
+    _runtime_permit: &EmbeddedHermesRuntimePermit,
+) -> Command {
     let hermes_home = PathBuf::from(&connection.hermes_home);
     let mut cmd = build_hermes_gateway_start_command(connection, &hermes_home);
     match open_gateway_start_log(&hermes_home) {
@@ -7038,11 +7082,9 @@ fn launch_hermes_tui_debug_terminal(
     fs::set_permissions(&script_path, perms)
         .map_err(|error| AppError::new("hermes_tui_debug_failed", error.to_string()))?;
 
-    let status = Command::new("/usr/bin/open")
-        .arg("-a")
-        .arg("Terminal")
-        .arg(&script_path)
-        .status()
+    let mut open_command = Command::new("/usr/bin/open");
+    open_command.arg("-a").arg("Terminal").arg(&script_path);
+    let status = status_os_helper(&mut open_command)
         .map_err(|error| AppError::new("hermes_tui_debug_failed", error.to_string()))?;
     if status.success() {
         Ok(())
@@ -7249,13 +7291,14 @@ fn hermes_runtime_ownership_path(
 
 #[cfg(target_os = "macos")]
 fn probe_hermes_start_time(pid: u32) -> HermesStartTimeProbe {
-    let output = Command::new("/bin/ps")
+    let mut command = Command::new("/bin/ps");
+    command
         .arg("-p")
         .arg(pid.to_string())
         .arg("-o")
         .arg("lstart=")
-        .stdin(Stdio::null())
-        .output();
+        .stdin(Stdio::null());
+    let output = output_os_helper(&mut command);
     match output {
         Err(_) => HermesStartTimeProbe::Unknown,
         Ok(output) if !output.status.success() => {
@@ -7278,13 +7321,14 @@ fn probe_hermes_start_time(pid: u32) -> HermesStartTimeProbe {
 
 #[cfg(target_os = "macos")]
 fn probe_hermes_process_group(pid: u32) -> HermesProcessGroupProbe {
-    let output = Command::new("/bin/ps")
+    let mut command = Command::new("/bin/ps");
+    command
         .arg("-p")
         .arg(pid.to_string())
         .arg("-o")
         .arg("pgid=")
-        .stdin(Stdio::null())
-        .output();
+        .stdin(Stdio::null());
+    let output = output_os_helper(&mut command);
     match output {
         Err(_) => HermesProcessGroupProbe::Unknown,
         Ok(output) if !output.status.success() => {
@@ -7692,13 +7736,14 @@ fn wait_for_recorded_hermes_runtime_exit(
 /// group id.
 #[cfg(unix)]
 fn kill_process_group(pid: u32) {
-    let _ = Command::new("/bin/kill")
+    let mut command = Command::new("/bin/kill");
+    command
         .arg("-KILL")
         .arg(format!("-{pid}"))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+        .stderr(Stdio::null());
+    let _ = status_os_helper(&mut command);
 }
 
 async fn resolve_hermes_command(
@@ -7951,16 +7996,16 @@ fn hermes_runtime_available_for_auto_start(app: &AppHandle) -> bool {
 async fn install_managed_hermes_runtime(
     app: &AppHandle,
     hermes_home: &Path,
-    _runtime_permit: &EmbeddedHermesRuntimePermit,
+    runtime_permit: &EmbeddedHermesRuntimePermit,
 ) -> Result<(), AppError> {
     #[cfg(target_os = "windows")]
     {
-        return install_managed_hermes_runtime_windows(app, hermes_home).await;
+        return install_managed_hermes_runtime_windows(app, hermes_home, runtime_permit).await;
     }
 
     #[cfg(not(target_os = "windows"))]
     {
-        install_managed_hermes_runtime_unix(app, hermes_home).await
+        install_managed_hermes_runtime_unix(app, hermes_home, runtime_permit).await
     }
 }
 
@@ -7968,6 +8013,7 @@ async fn install_managed_hermes_runtime(
 async fn install_managed_hermes_runtime_unix(
     app: &AppHandle,
     hermes_home: &Path,
+    runtime_permit: &EmbeddedHermesRuntimePermit,
 ) -> Result<(), AppError> {
     let runtime_dir = managed_hermes_runtime_dir(app)?;
     let install_dir = runtime_dir.join("hermes-agent");
@@ -7997,8 +8043,10 @@ async fn install_managed_hermes_runtime_unix(
         let runtime_dir = runtime_dir.clone();
         let install_dir = install_dir.clone();
         let hermes_home = hermes_home.to_path_buf();
+        let runtime_permit = *runtime_permit;
         tokio::task::spawn_blocking(move || {
-            Command::new("/bin/bash")
+            let mut command = Command::new("/bin/bash");
+            command
                 .arg("-c")
                 .arg(MANAGED_HERMES_INSTALL_SCRIPT)
                 .env("JUNE_HERMES_RUNTIME_DIR", &runtime_dir)
@@ -8017,8 +8065,8 @@ async fn install_managed_hermes_runtime_unix(
                 .env("UV_NO_CONFIG", "1")
                 .stdin(Stdio::null())
                 .stdout(Stdio::from(log_file))
-                .stderr(Stdio::from(log_file_for_stderr))
-                .status()
+                .stderr(Stdio::from(log_file_for_stderr));
+            status_embedded_hermes_runtime(&mut command, &runtime_permit)
         })
         .await
         .map_err(|error| AppError::new("hermes_runtime_install_failed", error.to_string()))?
@@ -8060,6 +8108,7 @@ async fn install_managed_hermes_runtime_unix(
 async fn install_managed_hermes_runtime_windows(
     app: &AppHandle,
     hermes_home: &Path,
+    runtime_permit: &EmbeddedHermesRuntimePermit,
 ) -> Result<(), AppError> {
     let runtime_dir = managed_hermes_runtime_dir(app)?;
     let install_dir = runtime_dir.join("hermes-agent");
@@ -8086,8 +8135,10 @@ async fn install_managed_hermes_runtime_windows(
         let runtime_dir = runtime_dir.clone();
         let install_dir = install_dir.clone();
         let hermes_home = hermes_home.to_path_buf();
+        let runtime_permit = *runtime_permit;
         tokio::task::spawn_blocking(move || {
-            Command::new("powershell.exe")
+            let mut command = Command::new("powershell.exe");
+            command
                 .args([
                     "-NoLogo",
                     "-NoProfile",
@@ -8111,8 +8162,8 @@ async fn install_managed_hermes_runtime_windows(
                 .env("HERMES_HOME", &hermes_home)
                 .stdin(Stdio::null())
                 .stdout(Stdio::from(log_file))
-                .stderr(Stdio::from(log_file_for_stderr))
-                .status()
+                .stderr(Stdio::from(log_file_for_stderr));
+            status_embedded_hermes_runtime(&mut command, &runtime_permit)
         })
         .await
         .map_err(|error| AppError::new("hermes_runtime_install_failed", error.to_string()))?
@@ -14467,6 +14518,11 @@ mod tests {
         std::ffi::OsString::from_wide(&[b'e' as u16, b'n' as u16, 0xd800])
     }
 
+    fn test_runtime_permit() -> EmbeddedHermesRuntimePermit {
+        embedded_hermes_runtime_permit_for_mode(EmbeddedHermesMode::Enabled)
+            .expect("enabled test configuration must issue a runtime permit")
+    }
+
     #[test]
     fn embedded_adapter_mode_absence_preserves_enabled_default() {
         assert_eq!(
@@ -14586,6 +14642,55 @@ mod tests {
         assert_eq!(resolve_calls.get(), 1);
         assert_eq!(install_calls.get(), 1);
         assert_eq!(spawn_calls.get(), 1);
+    }
+
+    #[test]
+    fn embedded_adapter_process_launch_source_audit_is_complete() {
+        let source = include_str!("hermes_bridge.rs");
+        let production = source
+            .split_once("#[cfg(test)]\nmod tests")
+            .expect("test module boundary must remain discoverable")
+            .0;
+        let direct_process_terminals: Vec<&str> = production
+            .lines()
+            .map(str::trim)
+            .filter(|line| {
+                line.contains(".spawn()")
+                    || line.contains(".output()")
+                    || line.contains(".status()") && !line.contains("response.status()")
+            })
+            .collect();
+
+        assert_eq!(
+            direct_process_terminals,
+            vec![
+                "command.spawn()",
+                "command.status()",
+                "command.spawn()",
+                "command.status()",
+                "command.output()",
+            ],
+            "every non-test process launch must terminate in a reviewed Hermes-permit or OS-only helper",
+        );
+        for (symbol, expected_sites) in [
+            ("spawn_embedded_hermes_runtime(", 8),
+            ("status_embedded_hermes_runtime(", 4),
+            ("spawn_os_helper(", 2),
+            ("status_os_helper(", 3),
+            ("output_os_helper(", 3),
+        ] {
+            assert_eq!(
+                production.matches(symbol).count(),
+                expected_sites,
+                "review the classified process-site inventory for {symbol}",
+            );
+        }
+        assert!(production.contains(
+            "fn spawn_embedded_hermes_runtime(\n    command: &mut Command,\n    _runtime_permit: &EmbeddedHermesRuntimePermit,"
+        ));
+        assert!(production.contains(
+            "fn status_embedded_hermes_runtime(\n    command: &mut Command,\n    _runtime_permit: &EmbeddedHermesRuntimePermit,"
+        ));
     }
 
     #[test]
@@ -15584,7 +15689,9 @@ assert capped["has_more"] is True, capped
     #[test]
     fn mcp_login_command_passes_server_as_discrete_argument() {
         let connection = oauth_test_connection();
-        let cmd = build_hermes_mcp_login_command(&connection, "linear", Some("work"));
+        let runtime_permit = test_runtime_permit();
+        let cmd =
+            build_hermes_mcp_login_command(&connection, "linear", Some("work"), &runtime_permit);
         let program = cmd.get_program().to_string_lossy().to_string();
         let args: Vec<String> = cmd
             .get_args()
@@ -15620,7 +15727,8 @@ assert capped["has_more"] is True, capped
     #[test]
     fn mcp_login_command_omits_profile_when_none() {
         let connection = oauth_test_connection();
-        let cmd = build_hermes_mcp_login_command(&connection, "linear", None);
+        let runtime_permit = test_runtime_permit();
+        let cmd = build_hermes_mcp_login_command(&connection, "linear", None, &runtime_permit);
         let args: Vec<String> = cmd
             .get_args()
             .map(|a| a.to_string_lossy().to_string())
@@ -15707,7 +15815,14 @@ assert capped["has_more"] is True, capped
     #[test]
     fn skill_reset_command_passes_name_as_discrete_argument() {
         let connection = oauth_test_connection();
-        let cmd = build_hermes_skill_reset_command(&connection, "pdf", false, Some("work"));
+        let runtime_permit = test_runtime_permit();
+        let cmd = build_hermes_skill_reset_command(
+            &connection,
+            "pdf",
+            false,
+            Some("work"),
+            &runtime_permit,
+        );
         let program = cmd.get_program().to_string_lossy().to_string();
         let args: Vec<String> = cmd
             .get_args()
@@ -15720,7 +15835,8 @@ assert capped["has_more"] is True, capped
     #[test]
     fn skill_reset_command_adds_restore_flag_and_omits_profile() {
         let connection = oauth_test_connection();
-        let cmd = build_hermes_skill_reset_command(&connection, "pdf", true, None);
+        let runtime_permit = test_runtime_permit();
+        let cmd = build_hermes_skill_reset_command(&connection, "pdf", true, None, &runtime_permit);
         let args: Vec<String> = cmd
             .get_args()
             .map(|a| a.to_string_lossy().to_string())
@@ -15742,7 +15858,15 @@ assert capped["has_more"] is True, capped
     #[test]
     fn skill_tap_list_command_passes_profile_as_discrete_argument() {
         let connection = oauth_test_connection();
-        let cmd = build_hermes_skill_tap_command(&connection, "list", None, None, Some("work"));
+        let runtime_permit = test_runtime_permit();
+        let cmd = build_hermes_skill_tap_command(
+            &connection,
+            "list",
+            None,
+            None,
+            Some("work"),
+            &runtime_permit,
+        );
         let program = cmd.get_program().to_string_lossy().to_string();
         let args: Vec<String> = cmd
             .get_args()
@@ -15755,12 +15879,14 @@ assert capped["has_more"] is True, capped
     #[test]
     fn skill_tap_add_command_passes_repo_and_path_as_discrete_arguments() {
         let connection = oauth_test_connection();
+        let runtime_permit = test_runtime_permit();
         let cmd = build_hermes_skill_tap_command(
             &connection,
             "add",
             Some("acme/runbooks"),
             Some("skills/ops"),
             None,
+            &runtime_permit,
         );
         let args: Vec<String> = cmd
             .get_args()
@@ -15782,12 +15908,14 @@ assert capped["has_more"] is True, capped
     #[test]
     fn skill_tap_remove_command_omits_path_and_profile() {
         let connection = oauth_test_connection();
+        let runtime_permit = test_runtime_permit();
         let cmd = build_hermes_skill_tap_command(
             &connection,
             "remove",
             Some("acme/runbooks"),
             None,
             None,
+            &runtime_permit,
         );
         let args: Vec<String> = cmd
             .get_args()
