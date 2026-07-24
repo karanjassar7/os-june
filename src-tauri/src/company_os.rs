@@ -310,6 +310,7 @@ pub async fn transcribe_audio(
     mime_type: &str,
     language: Option<&str>,
     context: Option<&str>,
+    idempotency_key: &str,
 ) -> Result<TranscriptionResult, AppError> {
     let token = access_token().await?;
     transcribe_audio_at(
@@ -357,9 +358,13 @@ pub(crate) async fn transcribe_audio_at(
     if let Some(context) = context.map(str::trim).filter(|value| !value.is_empty()) {
         form = form.text("context", context.to_string());
     }
-    let response = http_client()
-        .post(format!("{}/api/ext/v2/voice/transcribe", api_url()))
-        .bearer_auth(&token)
+    let response = client
+        .post(format!(
+            "{}/api/ext/v2/voice/transcribe",
+            base_url.trim_end_matches('/')
+        ))
+        .bearer_auth(token)
+        .header("Idempotency-Key", idempotency_key)
         .multipart(form)
         .send()
         .await

@@ -115,6 +115,10 @@ impl TranscriptionRequest {
                 .to_string()
         })
     }
+
+    pub fn idempotency_key(&self) -> String {
+        transcription_idempotency_key(&self.operation_id())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -314,6 +318,7 @@ struct P3aReportResponse {
 pub async fn transcribe_saved_audio(
     request: TranscriptionRequest,
 ) -> Result<TranscriptionProviderResult, AppError> {
+    let idempotency_key = request.idempotency_key();
     let audio = read_audio(&request.audio_path).await?;
     let filename = filename_for_audio(&request.audio_path, "recording.wav");
     let response = crate::company_os::transcribe_audio(
@@ -322,6 +327,7 @@ pub async fn transcribe_saved_audio(
         audio_mime(&request.audio_path),
         normalized_language(request.language.as_deref()),
         request.context.as_deref(),
+        &idempotency_key,
     )
     .await?;
     Ok(TranscriptionProviderResult {
@@ -376,6 +382,7 @@ pub async fn generate_note_from_transcript(
 pub async fn dictate_transcribe(
     request: DictateTranscribeRequest,
 ) -> Result<TranscriptionProviderResult, AppError> {
+    let idempotency_key = transcription_idempotency_key(&request.utterance_id);
     let audio = read_audio(&request.audio_path).await?;
     let filename = filename_for_audio(&request.audio_path, "dictation.wav");
     let response = crate::company_os::transcribe_audio(
@@ -384,6 +391,7 @@ pub async fn dictate_transcribe(
         audio_mime(&request.audio_path),
         normalized_language(request.language.as_deref()),
         request.context.as_deref(),
+        &idempotency_key,
     )
     .await?;
     Ok(TranscriptionProviderResult {
@@ -2846,6 +2854,26 @@ fn june_api_operation_id(operation_id: &str) -> String {
     format!("june-op-{:x}", digest.finalize())
 }
 
+fn transcription_idempotency_key(operation_id: &str) -> String {
+    if let Ok(id) = uuid::Uuid::parse_str(operation_id) {
+        return id.to_string();
+    }
+
+    let mut digest = Sha256::new();
+    digest.update(b"company-os.desktop.transcription-idempotency.v1\0");
+    digest.update((operation_id.len() as u64).to_be_bytes());
+    digest.update(operation_id.as_bytes());
+    let digest = digest.finalize();
+    let mut bytes = [0_u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    // RFC 9562 version 8 is reserved for application-defined UUIDs. Keep the
+    // standard variant so every server and database parser treats this as a
+    // canonical UUID while the full logical operation remains domain-separated.
+    bytes[6] = (bytes[6] & 0x0f) | 0x80;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    uuid::Uuid::from_bytes(bytes).to_string()
+}
+
 fn june_api_url() -> String {
     crate::os_accounts::load_local_env();
     std::env::var("JUNE_API_URL")
@@ -2979,6 +3007,26 @@ mod tests {
             june_api_operation_id(&"a".repeat(JUNE_API_MAX_ID_CHARS)),
             "a".repeat(JUNE_API_MAX_ID_CHARS)
         );
+    }
+
+    #[test]
+    fn transcription_idempotency_key_is_stable_and_canonical() {
+        let logical_operation = "artifact-microphone-100-600-turn-0-saved-audio-v3";
+        let first = transcription_idempotency_key(logical_operation);
+        let second = transcription_idempotency_key(logical_operation);
+        assert_eq!(first, second);
+        assert_eq!(uuid::Uuid::parse_str(&first).unwrap().to_string(), first);
+        assert_eq!(uuid::Uuid::parse_str(&first).unwrap().get_version_num(), 8);
+        assert_ne!(
+            first,
+            transcription_idempotency_key("artifact-system-100-600-turn-0-saved-audio-v3")
+        );
+    }
+
+    #[test]
+    fn transcription_idempotency_preserves_existing_uuid() {
+        let request_id = "123e4567-e89b-42d3-a456-426614174000";
+        assert_eq!(transcription_idempotency_key(request_id), request_id);
     }
 
     #[test]
