@@ -1932,23 +1932,40 @@ fn contained_runtime_timeout(stage: &str) -> AppError {
     )
 }
 
+async fn recover_before_embedded_hermes_app_start<Recover, RecoverFuture>(
+    configured_mode: Result<EmbeddedHermesMode, EmbeddedHermesModeParseError>,
+    recover_orphans: Recover,
+) -> Result<bool, AppError>
+where
+    Recover: FnOnce() -> RecoverFuture,
+    RecoverFuture: std::future::Future<Output = Result<(), AppError>>,
+{
+    recover_orphans().await?;
+    Ok(matches!(configured_mode, Ok(EmbeddedHermesMode::Enabled)))
+}
+
 pub fn start_on_app_start(app: &tauri::App) {
-    let Ok(mode) = embedded_hermes_mode() else {
-        return;
-    };
+    let configured_mode = embedded_hermes_mode();
     let app = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         // Recovery is an app-start responsibility, not a runtime-availability
         // responsibility. A stale or missing managed install must not leave a
         // previously recorded process group running indefinitely.
-        if let Err(error) = reap_orphaned_hermes_runtimes(&app).await {
-            eprintln!(
-                "failed to recover Company OS agent runtimes during app startup: {}",
-                error.message
-            );
-            return;
-        }
-        if mode == EmbeddedHermesMode::Withdrawn {
+        let should_launch = match recover_before_embedded_hermes_app_start(configured_mode, || {
+            reap_orphaned_hermes_runtimes(&app)
+        })
+        .await
+        {
+            Ok(should_launch) => should_launch,
+            Err(error) => {
+                eprintln!(
+                    "failed to recover Company OS agent runtimes during app startup: {}",
+                    error.message
+                );
+                return;
+            }
+        };
+        if !should_launch {
             return;
         }
         if !hermes_runtime_available_for_auto_start(&app) {
@@ -14644,6 +14661,54 @@ mod tests {
         assert_eq!(spawn_calls.get(), 1);
     }
 
+    #[tokio::test]
+    async fn embedded_adapter_app_start_reaps_invalid_and_withdrawn_without_launching() {
+        let reap_calls = Cell::new(0);
+        let launch_calls = Cell::new(0);
+        let blocked_values = [
+            std::ffi::OsString::from("withdrawn"),
+            std::ffi::OsString::from("disabled"),
+            std::ffi::OsString::from(""),
+            std::ffi::OsString::from(" \t "),
+            std::ffi::OsString::from("unexpected"),
+            non_utf8_hermes_mode_value(),
+        ];
+
+        for value in blocked_values {
+            let configured_mode = embedded_hermes_mode_from_lookup(|name| {
+                assert_eq!(name, COMPANY_OS_EMBEDDED_HERMES_MODE_ENV);
+                Some(value)
+            });
+            let should_launch = recover_before_embedded_hermes_app_start(configured_mode, || {
+                reap_calls.set(reap_calls.get() + 1);
+                std::future::ready(Ok::<(), AppError>(()))
+            })
+            .await
+            .expect("OS-only orphan recovery should succeed");
+            if should_launch {
+                launch_calls.set(launch_calls.get() + 1);
+            }
+        }
+
+        assert_eq!(reap_calls.get(), 6);
+        assert_eq!(launch_calls.get(), 0);
+
+        let should_launch = recover_before_embedded_hermes_app_start(
+            EmbeddedHermesMode::from_config(Some(OsStr::new("enabled"))),
+            || {
+                reap_calls.set(reap_calls.get() + 1);
+                std::future::ready(Ok::<(), AppError>(()))
+            },
+        )
+        .await
+        .expect("enabled mode should recover before launch authorization");
+        if should_launch {
+            launch_calls.set(launch_calls.get() + 1);
+        }
+        assert_eq!(reap_calls.get(), 7);
+        assert_eq!(launch_calls.get(), 1, "positive control must reach launch");
+    }
+
     #[test]
     fn embedded_adapter_process_launch_source_audit_is_complete() {
         let source = include_str!("hermes_bridge.rs");
@@ -14691,6 +14756,13 @@ mod tests {
         assert!(production.contains(
             "fn status_embedded_hermes_runtime(\n    command: &mut Command,\n    _runtime_permit: &EmbeddedHermesRuntimePermit,"
         ));
+        assert_eq!(
+            production
+                .matches("recover_before_embedded_hermes_app_start")
+                .count(),
+            2,
+            "app start must remain wired through recovery-before-launch authorization",
+        );
     }
 
     #[test]
