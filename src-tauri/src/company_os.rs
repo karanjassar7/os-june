@@ -160,7 +160,9 @@ struct HealthUser {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TranscriptionResult {
+    pub invocation_id: String,
     pub text: String,
     pub provider: String,
     pub language: Option<String>,
@@ -310,6 +312,40 @@ pub async fn transcribe_audio(
     context: Option<&str>,
 ) -> Result<TranscriptionResult, AppError> {
     let token = access_token().await?;
+    transcribe_audio_at(
+        http_client(),
+        &api_url(),
+        &token,
+        audio,
+        filename,
+        mime_type,
+        language,
+        context,
+        idempotency_key,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn transcribe_audio_at(
+    client: &reqwest::Client,
+    base_url: &str,
+    token: &str,
+    audio: Vec<u8>,
+    filename: &str,
+    mime_type: &str,
+    language: Option<&str>,
+    context: Option<&str>,
+    idempotency_key: &str,
+) -> Result<TranscriptionResult, AppError> {
+    let idempotency_key = uuid::Uuid::parse_str(idempotency_key)
+        .map_err(|_| {
+            AppError::new(
+                "company_os_request_invalid",
+                "Transcription request identity must be a UUID.",
+            )
+        })?
+        .to_string();
     let part = Part::bytes(audio)
         .file_name(filename.to_string())
         .mime_str(mime_type)
@@ -1182,6 +1218,70 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[tokio::test]
+    async fn transcription_posts_required_idempotency_key_through_ext_v2() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("fixture bind");
+        let address = listener.local_addr().expect("fixture address");
+        let fixture = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("transcription request");
+            let request = read_http_request(&mut stream).await;
+            write_json_response(
+                &mut stream,
+                "200 OK",
+                r#"{"data":{"invocationId":"123e4567-e89b-42d3-a456-426614174001","text":"hello from Company OS","provider":"qualified-fixture","model":"fixture-transcribe-v1","configDigest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","durationMs":12,"inputBytes":4,"inputAudioSeconds":1,"replayed":false,"createdAt":"2026-07-24T00:00:00.000Z","finishedAt":"2026-07-24T00:00:00.012Z"}}"#,
+            )
+            .await;
+            request
+        });
+
+        let idempotency_key = "123e4567-e89b-42d3-a456-426614174000";
+        let result = transcribe_audio_at(
+            &reqwest::Client::new(),
+            &format!("http://{address}"),
+            &token(),
+            vec![1, 2, 3, 4],
+            "dictation.wav",
+            "audio/wav",
+            Some("en"),
+            Some("customer names"),
+            idempotency_key,
+        )
+        .await
+        .expect("transcription response");
+        assert_eq!(result.invocation_id, "123e4567-e89b-42d3-a456-426614174001");
+        assert_eq!(result.text, "hello from Company OS");
+        assert_eq!(result.provider, "qualified-fixture");
+
+        let request = fixture.await.expect("fixture result");
+        assert!(request.starts_with("POST /api/ext/v2/voice/transcribe "));
+        assert!(request
+            .to_ascii_lowercase()
+            .contains(&format!("idempotency-key: {idempotency_key}")));
+        assert!(request.contains("name=\"audio\""));
+        assert!(request.contains("name=\"language\""));
+        assert!(request.contains("name=\"context\""));
+    }
+
+    #[tokio::test]
+    async fn transcription_rejects_non_uuid_identity_before_network() {
+        let error = transcribe_audio_at(
+            &reqwest::Client::new(),
+            "http://127.0.0.1:1",
+            &token(),
+            vec![1],
+            "dictation.wav",
+            "audio/wav",
+            None,
+            None,
+            "not-a-uuid",
+        )
+        .await
+        .expect_err("invalid request identity must fail closed");
+        assert_eq!(error.code, "company_os_request_invalid");
     }
 
     #[tokio::test]
