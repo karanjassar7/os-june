@@ -7,6 +7,7 @@
 use crate::domain::types::AppError;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     fs,
@@ -135,6 +136,15 @@ pub struct SelectedFileIdentity {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SelectedPathIdentity {
+    pub lexical_path_sha256: String,
+    pub canonical_path_sha256: String,
+    pub parent_identity: SelectedFileIdentity,
+    pub file_identity: SelectedFileIdentity,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SelectedAudioReference {
     pub path: PathBuf,
     pub file_name: String,
@@ -143,6 +153,68 @@ pub struct SelectedAudioReference {
     pub sha256: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_identity: Option<SelectedFileIdentity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_identity: Option<SelectedPathIdentity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection_binding_sha256: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SelectedAudioBinding<'a> {
+    version: &'static str,
+    action: &'a JournalActionIdentity,
+    path_identity: &'a SelectedPathIdentity,
+    file_name: &'a str,
+    mime_type: &'a str,
+    byte_length: u64,
+    sha256: &'a str,
+}
+
+pub fn selected_lexical_path_sha256(path: &Path) -> String {
+    selected_path_sha256(b"company-os.desktop-selected-lexical-path.v1\0", path)
+}
+
+pub fn selected_canonical_path_sha256(path: &Path) -> String {
+    selected_path_sha256(b"company-os.desktop-selected-canonical-path.v1\0", path)
+}
+
+fn selected_path_sha256(domain: &[u8], path: &Path) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(domain);
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let bytes = path.as_os_str().as_bytes();
+        hasher.update((bytes.len() as u64).to_be_bytes());
+        hasher.update(bytes);
+    }
+    #[cfg(not(unix))]
+    {
+        let encoded = path.to_string_lossy();
+        let bytes = encoded.as_bytes();
+        hasher.update((bytes.len() as u64).to_be_bytes());
+        hasher.update(bytes);
+    }
+    format!("{:x}", hasher.finalize())
+}
+
+pub fn selected_audio_binding_sha256(
+    action: &JournalActionIdentity,
+    audio: &SelectedAudioReference,
+) -> Option<String> {
+    let path_identity = audio.path_identity.as_ref()?;
+    let binding = SelectedAudioBinding {
+        version: "company-os.desktop-selected-audio-binding.v1",
+        action,
+        path_identity,
+        file_name: &audio.file_name,
+        mime_type: &audio.mime_type,
+        byte_length: audio.byte_length,
+        sha256: &audio.sha256,
+    };
+    let bytes = serde_json::to_vec(&binding).expect("selected audio binding is serializable");
+    Some(format!("{:x}", Sha256::digest(bytes)))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -471,27 +543,10 @@ fn validate_journal(journal: &DeviceActionJournal) -> Result<(), AppError> {
         if !action_ids.insert(entry.identity.action_id)
             || !valid_sha256(&entry.identity.payload_digest)
             || entry.identity.requested_at >= entry.identity.expires_at
-            || entry.selected_audio.as_ref().is_some_and(|audio| {
-                !audio.path.is_absolute()
-                    || audio.file_name.is_empty()
-                    || audio.file_name.chars().count() > 240
-                    || !matches!(
-                        audio.mime_type.as_str(),
-                        "audio/wav"
-                            | "audio/mpeg"
-                            | "audio/flac"
-                            | "audio/x-m4a"
-                            | "audio/mp4"
-                            | "audio/ogg"
-                            | "audio/webm"
-                    )
-                    || audio.byte_length == 0
-                    || !valid_sha256(&audio.sha256)
-                    || audio
-                        .file_identity
-                        .as_ref()
-                        .is_some_and(|identity| identity.device == 0 && identity.inode == 0)
-            })
+            || entry
+                .selected_audio
+                .as_ref()
+                .is_some_and(|audio| !valid_selected_audio_reference(&entry.identity, audio))
             || (entry.stage.may_resume_file() && entry.selected_audio.is_none())
             || (matches!(
                 entry.stage,
@@ -502,6 +557,56 @@ fn validate_journal(journal: &DeviceActionJournal) -> Result<(), AppError> {
         }
     }
     Ok(())
+}
+
+fn valid_selected_audio_reference(
+    action: &JournalActionIdentity,
+    audio: &SelectedAudioReference,
+) -> bool {
+    if !audio.path.is_absolute()
+        || audio.file_name.is_empty()
+        || audio.file_name.chars().count() > 240
+        || !matches!(
+            audio.mime_type.as_str(),
+            "audio/wav"
+                | "audio/mpeg"
+                | "audio/flac"
+                | "audio/x-m4a"
+                | "audio/mp4"
+                | "audio/ogg"
+                | "audio/webm"
+        )
+        || audio.byte_length == 0
+        || !valid_sha256(&audio.sha256)
+        || audio
+            .file_identity
+            .as_ref()
+            .is_some_and(|identity| !valid_file_identity(identity))
+    {
+        return false;
+    }
+
+    match (
+        audio.path_identity.as_ref(),
+        audio.selection_binding_sha256.as_ref(),
+    ) {
+        (None, None) => true,
+        (Some(path_identity), Some(binding)) => {
+            valid_sha256(&path_identity.lexical_path_sha256)
+                && valid_sha256(&path_identity.canonical_path_sha256)
+                && valid_file_identity(&path_identity.parent_identity)
+                && valid_file_identity(&path_identity.file_identity)
+                && audio.file_identity.as_ref() == Some(&path_identity.file_identity)
+                && path_identity.lexical_path_sha256 == selected_lexical_path_sha256(&audio.path)
+                && valid_sha256(binding)
+                && selected_audio_binding_sha256(action, audio).as_ref() == Some(binding)
+        }
+        _ => false,
+    }
+}
+
+fn valid_file_identity(identity: &SelectedFileIdentity) -> bool {
+    identity.device != 0 && identity.inode != 0
 }
 
 fn write_journal(path: &Path, journal: &mut DeviceActionJournal) -> Result<(), AppError> {
@@ -590,6 +695,33 @@ mod tests {
         }
     }
 
+    fn bound_reference(path: PathBuf) -> SelectedAudioReference {
+        let file_identity = SelectedFileIdentity {
+            device: 7,
+            inode: 11,
+        };
+        let mut reference = SelectedAudioReference {
+            path: path.clone(),
+            file_name: path.file_name().unwrap().to_string_lossy().into_owned(),
+            mime_type: "audio/wav".to_string(),
+            byte_length: 4,
+            sha256: "b".repeat(64),
+            file_identity: Some(file_identity.clone()),
+            path_identity: Some(SelectedPathIdentity {
+                lexical_path_sha256: selected_lexical_path_sha256(&path),
+                canonical_path_sha256: "c".repeat(64),
+                parent_identity: SelectedFileIdentity {
+                    device: 7,
+                    inode: 10,
+                },
+                file_identity,
+            }),
+            selection_binding_sha256: None,
+        };
+        reference.selection_binding_sha256 = selected_audio_binding_sha256(&identity(), &reference);
+        reference
+    }
+
     #[test]
     fn private_atomic_journal_round_trip_contains_no_credentials_or_audio() {
         let directory = tempfile::tempdir().unwrap();
@@ -599,17 +731,7 @@ mod tests {
             entries: vec![DeviceActionJournalEntry {
                 identity: identity(),
                 stage: JournalStage::FileSelected,
-                selected_audio: Some(SelectedAudioReference {
-                    path: PathBuf::from("/tmp/customer-call.wav"),
-                    file_name: "customer-call.wav".to_string(),
-                    mime_type: "audio/wav".to_string(),
-                    byte_length: 4,
-                    sha256: "b".repeat(64),
-                    file_identity: Some(SelectedFileIdentity {
-                        device: 7,
-                        inode: 11,
-                    }),
-                }),
+                selected_audio: Some(bound_reference(PathBuf::from("/tmp/customer-call.wav"))),
                 transcription_invocation_id: None,
                 updated_at: "2026-07-24T00:01:00Z".parse().unwrap(),
             }],
@@ -635,6 +757,8 @@ mod tests {
                 "byteLength",
                 "sha256",
                 "fileIdentity",
+                "pathIdentity",
+                "selectionBindingSha256",
             ])
         );
         #[cfg(unix)]
@@ -686,6 +810,31 @@ mod tests {
             .unwrap()
             .file_identity
             .is_none());
+        assert!(parsed.entries[0]
+            .selected_audio
+            .as_ref()
+            .unwrap()
+            .path_identity
+            .is_none());
+    }
+
+    #[test]
+    fn bound_selected_path_rejects_path_or_action_identity_tampering() {
+        let action = identity();
+        let reference = bound_reference(PathBuf::from("/tmp/customer-call.wav"));
+        assert!(valid_selected_audio_reference(&action, &reference));
+
+        let mut changed_path = reference.clone();
+        changed_path.path = PathBuf::from("/tmp/customer-call-hard-link.wav");
+        assert!(!valid_selected_audio_reference(&action, &changed_path));
+
+        let mut changed_action = action.clone();
+        changed_action.action_id = Uuid::new_v4();
+        assert!(!valid_selected_audio_reference(&changed_action, &reference));
+
+        let mut missing_binding = reference;
+        missing_binding.selection_binding_sha256 = None;
+        assert!(!valid_selected_audio_reference(&action, &missing_binding));
     }
 
     #[test]
@@ -723,6 +872,8 @@ mod tests {
                     byte_length: 1,
                     sha256: "c".repeat(64),
                     file_identity: None,
+                    path_identity: None,
+                    selection_binding_sha256: None,
                 }),
                 ..base
             }],
