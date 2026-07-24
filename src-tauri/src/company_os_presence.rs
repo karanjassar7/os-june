@@ -5,11 +5,18 @@
 //! local agent authority. The server derives device and token identity from
 //! the existing conversation-v1 bearer.
 
-use crate::company_os;
+use crate::{
+    company_os,
+    company_os_device_action::{
+        self, DeviceActionExecutionOutcome, DeviceActionPoll, LiveDeviceActionFence,
+    },
+};
 use chrono::{DateTime, Utc};
 use reqwest::{header::RETRY_AFTER, Method, StatusCode};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
+    future::Future,
+    pin::Pin,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -41,6 +48,7 @@ struct PresenceInner {
     lease: Mutex<Option<LeaseState>>,
     operation: Mutex<()>,
     control: watch::Sender<PresenceControl>,
+    action_fence: watch::Sender<Option<LiveDeviceActionFence>>,
     started: AtomicBool,
 }
 
@@ -63,12 +71,14 @@ impl Default for DevicePresenceManager {
             enabled: false,
             exiting: false,
         });
+        let (action_fence, _) = watch::channel(None);
         Self {
             inner: Arc::new(PresenceInner {
                 process_owner_id: Uuid::new_v4(),
                 lease: Mutex::new(None),
                 operation: Mutex::new(()),
                 control,
+                action_fence,
                 started: AtomicBool::new(false),
             }),
         }
@@ -165,7 +175,7 @@ enum GenerationExpectation {
 pub fn setup(app: &mut tauri::App) {
     let manager = app.state::<DevicePresenceManager>().inner().clone();
     let client_version = app.package_info().version.to_string();
-    manager.start(client_version);
+    manager.start(client_version, app.handle().clone());
     manager.resume();
 }
 
@@ -186,13 +196,13 @@ pub async fn pause(app: &tauri::AppHandle) {
 }
 
 impl DevicePresenceManager {
-    fn start(&self, client_version: String) {
+    fn start(&self, client_version: String, app: tauri::AppHandle) {
         if !claim_loop_start(&self.inner.started) {
             return;
         }
         let manager = self.clone();
         tauri::async_runtime::spawn(async move {
-            manager.run(client_version).await;
+            manager.run(client_version, app).await;
         });
     }
 
@@ -205,7 +215,7 @@ impl DevicePresenceManager {
         }
     }
 
-    async fn run(&self, client_version: String) {
+    async fn run(&self, client_version: String, app: tauri::AppHandle) {
         let mut control = self.inner.control.subscribe();
         let mut rejected_token_prefix: Option<String> = None;
         let mut prior_generation = None;
@@ -306,21 +316,148 @@ impl DevicePresenceManager {
             // during POST. pause_and_close waits on `operation`, then consumes
             // this lease and sends the bounded DELETE.
             *self.inner.lease.lock().await = Some(lease.clone());
+            self.inner
+                .action_fence
+                .send_replace(Some(LiveDeviceActionFence {
+                    process_owner_id: self.inner.process_owner_id,
+                    lease_generation: lease.lease_generation,
+                    manifest_digest: lease.manifest_digest,
+                    device_id: expected_device_id,
+                    token_prefix: metadata.token_prefix.clone(),
+                    expires_at: lease.expires_at,
+                }));
             drop(_operation);
 
+            let mut next_renewal = Instant::now() + RENEWAL_CADENCE;
+            let mut next_action_poll = Instant::now();
+            let mut suppressed_action_id = None;
+            let mut action_execution: Option<
+                Pin<Box<dyn Future<Output = DeviceActionExecutionOutcome> + Send>>,
+            > = None;
+
             'renewal: loop {
-                match wait_control(RENEWAL_CADENCE, &mut control).await {
-                    Wake::Exit => return,
-                    Wake::Paused => break,
-                    Wake::Elapsed => {}
-                }
                 let current = match self.inner.lease.lock().await.clone() {
                     Some(lease) => lease,
                     None => return,
                 };
                 if Instant::now() >= current.expires_at {
                     *self.inner.lease.lock().await = None;
+                    self.inner.action_fence.send_replace(None);
                     break;
+                }
+
+                let next_timer = if action_execution.is_some() {
+                    next_renewal
+                } else {
+                    next_renewal.min(next_action_poll)
+                };
+                let wait = next_timer.saturating_duration_since(Instant::now());
+                let event = if let Some(execution) = action_execution.as_mut() {
+                    tokio::select! {
+                        outcome = execution.as_mut() => LeaseLoopEvent::Action(outcome),
+                        wake = wait_control(wait, &mut control) => LeaseLoopEvent::Wake(wake),
+                    }
+                } else {
+                    LeaseLoopEvent::Wake(wait_control(wait, &mut control).await)
+                };
+                match event {
+                    LeaseLoopEvent::Action(DeviceActionExecutionOutcome::Settled) => {
+                        action_execution = None;
+                        suppressed_action_id = None;
+                        next_action_poll =
+                            Instant::now() + company_os_device_action::ACTION_POLL_CADENCE;
+                        continue;
+                    }
+                    LeaseLoopEvent::Action(DeviceActionExecutionOutcome::Abandoned(action_id)) => {
+                        action_execution = None;
+                        suppressed_action_id = Some(action_id);
+                        next_action_poll =
+                            Instant::now() + company_os_device_action::ACTION_POLL_CADENCE;
+                        continue;
+                    }
+                    LeaseLoopEvent::Wake(Wake::Exit) => return,
+                    LeaseLoopEvent::Wake(Wake::Paused) => break,
+                    LeaseLoopEvent::Wake(Wake::Elapsed) => {}
+                }
+
+                if action_execution.is_none() && Instant::now() >= next_action_poll {
+                    next_action_poll =
+                        Instant::now() + company_os_device_action::ACTION_POLL_CADENCE;
+                    let (token, current_metadata) =
+                        match company_os::conversation_credential().await {
+                            Ok(credential) => credential,
+                            Err(_) => {
+                                *self.inner.lease.lock().await = None;
+                                self.inner.action_fence.send_replace(None);
+                                break;
+                            }
+                        };
+                    if lease_credential_changed(
+                        &metadata.token_prefix,
+                        &metadata.device_id,
+                        &current_metadata.token_prefix,
+                        &current_metadata.device_id,
+                    ) {
+                        drop(token);
+                        *self.inner.lease.lock().await = None;
+                        self.inner.action_fence.send_replace(None);
+                        break;
+                    }
+                    let _operation = self.inner.operation.lock().await;
+                    if !control.borrow().enabled || control.borrow().exiting {
+                        continue;
+                    }
+                    let fence_receiver = self.inner.action_fence.subscribe();
+                    let action = company_os_device_action::poll_and_claim_if_live(
+                        company_os::http_client(),
+                        &company_os::api_url(),
+                        &token,
+                        &fence_receiver,
+                        suppressed_action_id,
+                    )
+                    .await;
+                    drop(_operation);
+                    match action {
+                        Ok(DeviceActionPoll::Idle) => suppressed_action_id = None,
+                        Ok(DeviceActionPoll::Suppressed(action_id)) => {
+                            suppressed_action_id = Some(action_id);
+                        }
+                        Ok(DeviceActionPoll::Claimed(claimed)) => {
+                            let app = app.clone();
+                            let fence_receiver = self.inner.action_fence.subscribe();
+                            let base_url = company_os::api_url();
+                            action_execution = Some(Box::pin(async move {
+                                company_os_device_action::execute_claimed_action(
+                                    app,
+                                    company_os::http_client(),
+                                    &base_url,
+                                    token,
+                                    *claimed,
+                                    fence_receiver,
+                                )
+                                .await
+                            }));
+                        }
+                        Err(company_os_device_action::ActionClientError::AuthTerminal) => {
+                            rejected_token_prefix = Some(current_metadata.token_prefix);
+                            *self.inner.lease.lock().await = None;
+                            self.inner.action_fence.send_replace(None);
+                            break;
+                        }
+                        Err(company_os_device_action::ActionClientError::Retryable) => {}
+                        Err(
+                            company_os_device_action::ActionClientError::FenceTerminal
+                            | company_os_device_action::ActionClientError::Contract,
+                        ) => {
+                            self.inner.action_fence.send_replace(None);
+                            return;
+                        }
+                    }
+                    continue;
+                }
+
+                if Instant::now() < next_renewal {
+                    continue;
                 }
                 let (token, current_metadata) = loop {
                     match company_os::conversation_credential().await {
@@ -334,6 +471,7 @@ impl DevicePresenceManager {
                         }
                         Err(_) => {
                             *self.inner.lease.lock().await = None;
+                            self.inner.action_fence.send_replace(None);
                             break 'renewal;
                         }
                     }
@@ -348,6 +486,7 @@ impl DevicePresenceManager {
                     // through POST; never PATCH a lease with another token.
                     drop(token);
                     *self.inner.lease.lock().await = None;
+                    self.inner.action_fence.send_replace(None);
                     break;
                 }
                 let request = FenceRequest {
@@ -389,17 +528,30 @@ impl DevicePresenceManager {
                             Ok(lease) => lease,
                             Err(_) => return,
                         };
-                        *self.inner.lease.lock().await = Some(renewed);
+                        *self.inner.lease.lock().await = Some(renewed.clone());
+                        self.inner
+                            .action_fence
+                            .send_replace(Some(LiveDeviceActionFence {
+                                process_owner_id: self.inner.process_owner_id,
+                                lease_generation: renewed.lease_generation,
+                                manifest_digest: renewed.manifest_digest,
+                                device_id: expected_device_id,
+                                token_prefix: current_metadata.token_prefix,
+                                expires_at: renewed.expires_at,
+                            }));
+                        next_renewal = Instant::now() + RENEWAL_CADENCE;
                     }
                     Err(AttemptError::AuthTerminal) => {
                         rejected_token_prefix = Some(current_metadata.token_prefix);
                         *self.inner.lease.lock().await = None;
+                        self.inner.action_fence.send_replace(None);
                         break;
                     }
                     Err(AttemptError::Retryable { .. }) => {
                         drop(_operation);
                         sleep_until_expiry_or_control(current.expires_at, &mut control).await;
                         *self.inner.lease.lock().await = None;
+                        self.inner.action_fence.send_replace(None);
                         break;
                     }
                     Err(AttemptError::Interrupted) => break,
@@ -417,6 +569,7 @@ impl DevicePresenceManager {
             enabled: false,
             exiting,
         });
+        self.inner.action_fence.send_replace(None);
         let _operation = self.inner.operation.lock().await;
         let Some(lease) = self.inner.lease.lock().await.take() else {
             return;
@@ -687,6 +840,12 @@ enum Wake {
     Elapsed,
     Paused,
     Exit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LeaseLoopEvent {
+    Wake(Wake),
+    Action(DeviceActionExecutionOutcome),
 }
 
 async fn wait_until_enabled(control: &mut watch::Receiver<PresenceControl>) -> Wake {
@@ -1343,8 +1502,20 @@ mod tests {
         let manager = DevicePresenceManager::default();
         manager.resume();
         assert!(manager.inner.control.borrow().enabled);
+        manager
+            .inner
+            .action_fence
+            .send_replace(Some(LiveDeviceActionFence {
+                process_owner_id: manager.inner.process_owner_id,
+                lease_generation: 1,
+                manifest_digest: MANIFEST_DIGEST,
+                device_id: Uuid::parse_str(DEVICE).unwrap(),
+                token_prefix: "coext_test".to_string(),
+                expires_at: Instant::now() + EXPECTED_LEASE_TTL,
+            }));
         manager.pause_and_close(false).await;
         assert!(!manager.inner.control.borrow().enabled);
+        assert!(manager.inner.action_fence.borrow().is_none());
         // Failed revocation keeps the credential authoritative; the command
         // follows this transition and resumes the existing loop.
         manager.resume();
@@ -1368,8 +1539,13 @@ mod tests {
             .split("#[cfg(test)]")
             .next()
             .unwrap();
+        let action = include_str!("company_os_device_action.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
 
         assert!(root.contains(".manage(company_os_presence::DevicePresenceManager::default())"));
+        assert!(root.contains("pub mod company_os_device_action;"));
         assert!(root.contains("company_os_presence::setup(app);"));
         assert!(root.contains("block_on(company_os_presence::shutdown(app))"));
         assert_eq!(
@@ -1378,6 +1554,10 @@ mod tests {
         );
         assert!(auth.contains("company_os_presence::resume(&app)"));
         assert!(auth.contains("company_os_presence::pause(&app).await"));
+        assert!(presence.contains("poll_and_claim_if_live"));
+        assert!(presence.contains("DeviceActionPoll::Claimed(claimed)"));
+        assert!(presence.contains("execute_claimed_action"));
         assert!(!presence.contains("hermes_bridge::"));
+        assert!(!action.contains("hermes_bridge::"));
     }
 }

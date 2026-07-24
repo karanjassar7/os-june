@@ -160,7 +160,9 @@ struct HealthUser {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TranscriptionResult {
+    pub invocation_id: String,
     pub text: String,
     pub provider: String,
     pub language: Option<String>,
@@ -326,7 +328,7 @@ pub async fn transcribe_audio(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn transcribe_audio_at(
+pub(crate) async fn transcribe_audio_at(
     client: &reqwest::Client,
     base_url: &str,
     token: &str,
@@ -1255,6 +1257,7 @@ mod tests {
         )
         .await
         .expect("transcription response");
+        assert_eq!(result.invocation_id, "123e4567-e89b-42d3-a456-426614174001");
         assert_eq!(result.text, "hello from Company OS");
         assert_eq!(result.provider, "qualified-fixture");
 
