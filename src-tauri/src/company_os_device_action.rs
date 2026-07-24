@@ -250,6 +250,7 @@ struct SelectedAudio {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SelectedAudioRecoveryError {
+    UnboundSelection,
     IdentityChanged,
     ContentChanged,
     Unavailable,
@@ -263,7 +264,8 @@ enum RecoveryFailureDisposition {
 
 fn recovery_failure_disposition(error: SelectedAudioRecoveryError) -> RecoveryFailureDisposition {
     match error {
-        SelectedAudioRecoveryError::IdentityChanged
+        SelectedAudioRecoveryError::UnboundSelection
+        | SelectedAudioRecoveryError::IdentityChanged
         | SelectedAudioRecoveryError::ContentChanged => {
             RecoveryFailureDisposition::AbandonWithoutExternalEffect
         }
@@ -568,7 +570,12 @@ async fn perform_claimed_action(
                     app,
                     runtime,
                     action_id,
-                    "The selected audio file changed or is no longer available.",
+                    match error {
+                        SelectedAudioRecoveryError::UnboundSelection => {
+                            "This audio selection was saved by an older desktop version and must be selected again."
+                        }
+                        _ => "The selected audio file changed or is no longer available.",
+                    },
                 )
                 .await;
             }
@@ -1686,7 +1693,10 @@ async fn read_selected_audio_reference(
             if path_identity.lexical_path_sha256
                 == selected_lexical_path_sha256(&reference.path)
                 && selected_audio_binding_sha256(action, reference).as_ref() == Some(binding) => {}
-        (None, None) => {}
+        // Keep the legacy journal shape deserializable, but never recover file
+        // authority that predates the path/action binding. The caller
+        // quarantines this entry without reading or crossing an external edge.
+        (None, None) => return Err(SelectedAudioRecoveryError::UnboundSelection),
         _ => return Err(SelectedAudioRecoveryError::IdentityChanged),
     }
     let selected = read_selected_audio_with_identity(
@@ -2541,7 +2551,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn legacy_selected_file_reference_preserves_exact_content_restart_recovery() {
+    async fn legacy_unbound_selected_file_requires_reselection_without_external_effect() {
         let directory = tempfile::tempdir().unwrap();
         let selected_path = directory.path().join("selected.wav");
         tokio::fs::write(&selected_path, b"selected-file-contents")
@@ -2554,10 +2564,37 @@ mod tests {
         legacy_reference.path_identity = None;
         legacy_reference.selection_binding_sha256 = None;
 
-        let recovered = read_selected_audio_reference(&legacy_reference, &action_identity)
+        let hard_link_path = directory.path().join("legacy-hard-link.wav");
+        std::fs::hard_link(&selected_path, &hard_link_path).unwrap();
+        legacy_reference.path = hard_link_path;
+
+        let error = read_selected_audio_reference(&legacy_reference, &action_identity)
             .await
-            .expect("pre-C7.3 journals retain exact-content restart recovery");
-        assert_eq!(recovered.sha256, legacy_reference.sha256);
+            .unwrap_err();
+        assert_eq!(error, SelectedAudioRecoveryError::UnboundSelection);
+        assert_eq!(
+            recovery_failure_disposition(error),
+            RecoveryFailureDisposition::AbandonWithoutExternalEffect
+        );
+        std::fs::remove_file(&legacy_reference.path).unwrap();
+        assert_eq!(
+            read_selected_audio_reference(&legacy_reference, &action_identity)
+                .await
+                .unwrap_err(),
+            SelectedAudioRecoveryError::UnboundSelection
+        );
+
+        let production = include_str!("company_os_device_action.rs")
+            .split("match read_selected_audio_reference(reference, &recovered.identity).await")
+            .nth(1)
+            .unwrap()
+            .split("Err(_) =>")
+            .next()
+            .unwrap();
+        assert!(production.contains("must be selected again"));
+        assert!(production.contains("abandon_for_recovery"));
+        assert!(!production.contains("settle_and_present_failure"));
+        assert!(!production.contains("transcribe_with_one_safe_retry"));
     }
 
     #[test]
