@@ -10,7 +10,7 @@ use crate::{
     company_os_device_action_runtime::{
         self as action_runtime, DeviceActionControl, DeviceActionJournalEntry, DeviceActionRuntime,
         DeviceActionUiPhase, DeviceActionUiStatus, JournalActionIdentity, JournalStage,
-        SelectedAudioReference,
+        SelectedAudioReference, SelectedFileIdentity,
     },
 };
 use chrono::{DateTime, Utc};
@@ -243,6 +243,7 @@ struct SelectedAudio {
     filename: String,
     mime_type: &'static str,
     sha256: String,
+    file_identity: Option<SelectedFileIdentity>,
 }
 
 pub(crate) fn live_fence_matches(
@@ -1459,6 +1460,13 @@ async fn pick_one_audio_file(app: &tauri::AppHandle) -> Result<Option<PathBuf>, 
 }
 
 async fn read_selected_audio(path: &Path) -> Result<SelectedAudio, ()> {
+    read_selected_audio_with_identity(path, None).await
+}
+
+async fn read_selected_audio_with_identity(
+    path: &Path,
+    expected_identity: Option<&SelectedFileIdentity>,
+) -> Result<SelectedAudio, ()> {
     if !path.is_absolute() {
         return Err(());
     }
@@ -1473,9 +1481,19 @@ async fn read_selected_audio(path: &Path) -> Result<SelectedAudio, ()> {
         .filter(|value| !value.is_empty() && value.chars().count() <= 240)
         .ok_or(())?
         .to_string();
-    let file = tokio::fs::File::open(path).await.map_err(|_| ())?;
+    let mut options = tokio::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
+    }
+    let file = options.open(path).await.map_err(|_| ())?;
     let metadata = file.metadata().await.map_err(|_| ())?;
     if !metadata.is_file() || metadata.len() == 0 || metadata.len() > MAX_AUDIO_BYTES {
+        return Err(());
+    }
+    let file_identity = selected_file_identity(&metadata);
+    if expected_identity.is_some() && file_identity.as_ref() != expected_identity {
         return Err(());
     }
     let mut bytes = Vec::with_capacity(metadata.len() as usize);
@@ -1493,7 +1511,22 @@ async fn read_selected_audio(path: &Path) -> Result<SelectedAudio, ()> {
         filename,
         mime_type,
         sha256,
+        file_identity,
     })
+}
+
+#[cfg(unix)]
+fn selected_file_identity(metadata: &std::fs::Metadata) -> Option<SelectedFileIdentity> {
+    use std::os::unix::fs::MetadataExt;
+    Some(SelectedFileIdentity {
+        device: metadata.dev(),
+        inode: metadata.ino(),
+    })
+}
+
+#[cfg(not(unix))]
+fn selected_file_identity(_metadata: &std::fs::Metadata) -> Option<SelectedFileIdentity> {
+    None
 }
 
 impl SelectedAudio {
@@ -1504,6 +1537,7 @@ impl SelectedAudio {
             mime_type: self.mime_type.to_string(),
             byte_length: self.bytes.len() as u64,
             sha256: self.sha256.clone(),
+            file_identity: self.file_identity.clone(),
         }
     }
 }
@@ -1511,7 +1545,9 @@ impl SelectedAudio {
 async fn read_selected_audio_reference(
     reference: &SelectedAudioReference,
 ) -> Result<SelectedAudio, ()> {
-    let selected = read_selected_audio(&reference.path).await?;
+    let selected =
+        read_selected_audio_with_identity(&reference.path, reference.file_identity.as_ref())
+            .await?;
     if selected.filename != reference.file_name
         || selected.mime_type != reference.mime_type
         || selected.bytes.len() as u64 != reference.byte_length
@@ -1701,6 +1737,7 @@ mod tests {
                 mime_type: "audio/wav".to_string(),
                 byte_length: 5,
                 sha256: "b".repeat(64),
+                file_identity: None,
             }),
             transcription_invocation_id: matches!(
                 stage,
@@ -1718,6 +1755,7 @@ mod tests {
             filename: "issue.wav".to_string(),
             mime_type: "audio/wav",
             sha256: format!("{:x}", Sha256::digest(bytes)),
+            file_identity: None,
         }
     }
 
@@ -2172,6 +2210,74 @@ mod tests {
             std::os::unix::fs::symlink(&actual, &linked).unwrap();
             assert!(read_selected_audio(&linked).await.is_err());
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn selected_file_recovery_rejects_path_change_before_reading_replacement() {
+        let directory = tempfile::tempdir().unwrap();
+        let selected_path = directory.path().join("selected.wav");
+        tokio::fs::write(&selected_path, b"selected-file-contents")
+            .await
+            .unwrap();
+        let selected = read_selected_audio(&selected_path).await.unwrap();
+        let reference = selected.reference();
+        assert!(reference.file_identity.is_some());
+
+        let changed_path = directory.path().join("changed.wav");
+        tokio::fs::write(&changed_path, b"selected-file-contents")
+            .await
+            .unwrap();
+        let mut changed_reference = reference.clone();
+        changed_reference.path = changed_path;
+        assert!(read_selected_audio_reference(&changed_reference)
+            .await
+            .is_err());
+
+        tokio::fs::remove_file(&selected_path).await.unwrap();
+        tokio::fs::write(&selected_path, b"selected-file-contents")
+            .await
+            .unwrap();
+        assert!(read_selected_audio_reference(&reference).await.is_err());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn selected_file_recovery_rejects_symlink_substitution() {
+        let directory = tempfile::tempdir().unwrap();
+        let selected_path = directory.path().join("selected.wav");
+        let replacement_path = directory.path().join("replacement.wav");
+        tokio::fs::write(&selected_path, b"selected-file-contents")
+            .await
+            .unwrap();
+        tokio::fs::write(&replacement_path, b"selected-file-contents")
+            .await
+            .unwrap();
+        let reference = read_selected_audio(&selected_path)
+            .await
+            .unwrap()
+            .reference();
+
+        tokio::fs::remove_file(&selected_path).await.unwrap();
+        std::os::unix::fs::symlink(&replacement_path, &selected_path).unwrap();
+        assert!(read_selected_audio_reference(&reference).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn legacy_selected_file_reference_preserves_exact_content_restart_recovery() {
+        let directory = tempfile::tempdir().unwrap();
+        let selected_path = directory.path().join("selected.wav");
+        tokio::fs::write(&selected_path, b"selected-file-contents")
+            .await
+            .unwrap();
+        let selected = read_selected_audio(&selected_path).await.unwrap();
+        let mut legacy_reference = selected.reference();
+        legacy_reference.file_identity = None;
+
+        let recovered = read_selected_audio_reference(&legacy_reference)
+            .await
+            .expect("pre-C7.3 journals retain exact-content restart recovery");
+        assert_eq!(recovered.sha256, legacy_reference.sha256);
     }
 
     #[test]

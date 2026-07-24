@@ -38,6 +38,12 @@ const HERMES_ORPHAN_EXIT_TIMEOUT: Duration = Duration::from_secs(2);
 const HERMES_RUNTIME_LAUNCH_BARRIER_SCRIPT: &str =
     "IFS= read -r _june_runtime_release || exit 1; exec \"$@\"";
 const JUNE_HERMES_COMMAND_ENV: &str = "JUNE_HERMES_COMMAND";
+/// Process-start configuration for the optional embedded Hermes adapter.
+/// `enabled` preserves the existing desktop runtime. `withdrawn` (or
+/// `disabled`) prevents every runtime/CLI resolution before install or spawn.
+/// Missing configuration remains enabled for compatibility; an unknown value
+/// fails closed as withdrawn.
+const COMPANY_OS_EMBEDDED_HERMES_MODE_ENV: &str = "COMPANY_OS_EMBEDDED_HERMES_MODE";
 // Set to 1/true/yes to spawn Hermes without the macOS Seatbelt jail. An escape
 // hatch for debugging a runtime that won't boot under the profile — leaving the
 // agent able to write anywhere the user can, so only flip it knowingly.
@@ -618,6 +624,44 @@ const ISOLATED_HERMES_ENV_VARS: &[&str] = &[
 /// Only Rust-held C3 orchestration can authorize a server-owned, no-tools turn.
 const COMPANY_OS_HERMES_CONTAINED_SESSION_TOKEN_ENV: &str =
     "COMPANY_OS_HERMES_CONTAINED_SESSION_TOKEN";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EmbeddedHermesMode {
+    Enabled,
+    Withdrawn,
+}
+
+impl EmbeddedHermesMode {
+    fn from_config(value: Option<&str>) -> Self {
+        match value.map(str::trim).filter(|value| !value.is_empty()) {
+            None | Some("enabled") => Self::Enabled,
+            Some("withdrawn" | "disabled") => Self::Withdrawn,
+            Some(_) => Self::Withdrawn,
+        }
+    }
+}
+
+fn embedded_hermes_mode() -> EmbeddedHermesMode {
+    EmbeddedHermesMode::from_config(
+        std::env::var(COMPANY_OS_EMBEDDED_HERMES_MODE_ENV)
+            .ok()
+            .as_deref(),
+    )
+}
+
+fn embedded_hermes_unavailable() -> AppError {
+    AppError::new(
+        "hermes_adapter_unavailable",
+        "The optional embedded Hermes adapter is unavailable.",
+    )
+}
+
+fn require_embedded_hermes() -> Result<(), AppError> {
+    match embedded_hermes_mode() {
+        EmbeddedHermesMode::Enabled => Ok(()),
+        EmbeddedHermesMode::Withdrawn => Err(embedded_hermes_unavailable()),
+    }
+}
 
 /// The pinned runtime's `hermes-cli` composite includes its own browser and
 /// direct cua-driver tool. Company OS owns both trust boundaries, so interactive
@@ -1320,6 +1364,7 @@ where
     F: FnOnce(ContainedHermesRuntimeBinding) -> Fut,
     Fut: std::future::Future<Output = Result<(), AppError>>,
 {
+    require_embedded_hermes().map_err(|_| contained_runtime_unavailable())?;
     let local_runtime = crate::providers::local_generation_settings();
     let endpoint_model = validate_contained_turn_request(&request, &local_runtime)?;
     let prompt = request
@@ -1841,6 +1886,9 @@ pub fn start_on_app_start(app: &tauri::App) {
             );
             return;
         }
+        if embedded_hermes_mode() == EmbeddedHermesMode::Withdrawn {
+            return;
+        }
         if !hermes_runtime_available_for_auto_start(&app) {
             return;
         }
@@ -1964,6 +2012,7 @@ async fn start_hermes_bridge_inner(
     // loser of the race blocks here and then short-circuits below once it
     // sees the winner's running process.
     let _start_guard = bridge.start_lock.lock().await;
+    require_embedded_hermes()?;
 
     // Count this start as in-progress for the whole spawn->register window so a
     // concurrent `shutdown` waits for it (below) before draining. Ownership
@@ -7604,6 +7653,7 @@ async fn resolve_hermes_command(
     app: &AppHandle,
     hermes_home: &Path,
 ) -> Result<HermesCommandResolution, AppError> {
+    require_embedded_hermes()?;
     if let Ok(command) = std::env::var(JUNE_HERMES_COMMAND_ENV) {
         let command = command.trim();
         if !command.is_empty() {
@@ -7832,6 +7882,9 @@ fn home_dir_candidates() -> Vec<PathBuf> {
 }
 
 fn hermes_runtime_available_for_auto_start(app: &AppHandle) -> bool {
+    if embedded_hermes_mode() == EmbeddedHermesMode::Withdrawn {
+        return false;
+    }
     if bundled_hermes_command(app).is_some() {
         return true;
     }
@@ -14345,6 +14398,32 @@ async fn wait_for_hermes(base_url: &str, token: &str) -> Result<(), AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_adapter_mode_defaults_enabled_and_withdraws_fail_closed() {
+        assert_eq!(
+            EmbeddedHermesMode::from_config(None),
+            EmbeddedHermesMode::Enabled
+        );
+        assert_eq!(
+            EmbeddedHermesMode::from_config(Some(" enabled ")),
+            EmbeddedHermesMode::Enabled
+        );
+        for value in ["withdrawn", "disabled", "unexpected", "api-key-canary"] {
+            assert_eq!(
+                EmbeddedHermesMode::from_config(Some(value)),
+                EmbeddedHermesMode::Withdrawn
+            );
+        }
+    }
+
+    #[test]
+    fn embedded_adapter_unavailable_error_exposes_no_configuration_value() {
+        let error = embedded_hermes_unavailable();
+        assert_eq!(error.code, "hermes_adapter_unavailable");
+        assert!(!error.message.contains(COMPANY_OS_EMBEDDED_HERMES_MODE_ENV));
+        assert!(!error.message.contains("api-key-canary"));
+    }
 
     // The bundled MCP scripts are written verbatim into the Hermes home and
     // evaluated at import time by the runtime venv. A NameError in module

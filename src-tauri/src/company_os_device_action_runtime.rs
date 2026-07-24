@@ -128,12 +128,21 @@ pub struct JournalActionIdentity {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SelectedFileIdentity {
+    pub device: u64,
+    pub inode: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SelectedAudioReference {
     pub path: PathBuf,
     pub file_name: String,
     pub mime_type: String,
     pub byte_length: u64,
     pub sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_identity: Option<SelectedFileIdentity>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -478,6 +487,10 @@ fn validate_journal(journal: &DeviceActionJournal) -> Result<(), AppError> {
                     )
                     || audio.byte_length == 0
                     || !valid_sha256(&audio.sha256)
+                    || audio
+                        .file_identity
+                        .as_ref()
+                        .is_some_and(|identity| identity.device == 0 && identity.inode == 0)
             })
             || (entry.stage.may_resume_file() && entry.selected_audio.is_none())
             || (matches!(
@@ -592,6 +605,10 @@ mod tests {
                     mime_type: "audio/wav".to_string(),
                     byte_length: 4,
                     sha256: "b".repeat(64),
+                    file_identity: Some(SelectedFileIdentity {
+                        device: 7,
+                        inode: 11,
+                    }),
                 }),
                 transcription_invocation_id: None,
                 updated_at: "2026-07-24T00:01:00Z".parse().unwrap(),
@@ -602,10 +619,24 @@ mod tests {
         let bytes = fs::read(&path).unwrap();
         let text = String::from_utf8(bytes).unwrap();
         let value = serde_json::from_str::<serde_json::Value>(&text).unwrap();
-        assert!(!text.contains("coext_"));
+        assert!(!text.contains("coext_credential_canary"));
+        assert!(!text.contains("private local audio words canary"));
         assert!(!text.contains("rawAudio"));
         assert!(!text.contains("transcriptText"));
         assert!(value["entries"][0]["transcriptionInvocationId"].is_null());
+        let selected = value["entries"][0]["selectedAudio"].as_object().unwrap();
+        let keys = selected.keys().map(String::as_str).collect::<HashSet<_>>();
+        assert_eq!(
+            keys,
+            HashSet::from([
+                "path",
+                "fileName",
+                "mimeType",
+                "byteLength",
+                "sha256",
+                "fileIdentity",
+            ])
+        );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -622,6 +653,39 @@ mod tests {
                 0o700
             );
         }
+    }
+
+    #[test]
+    fn legacy_journal_without_file_identity_remains_readable() {
+        let journal = serde_json::json!({
+            "version": JOURNAL_VERSION,
+            "entries": [{
+                "actionId": "11111111-1111-4111-8111-111111111111",
+                "deviceId": "22222222-2222-4222-8222-222222222222",
+                "payloadDigest": "a".repeat(64),
+                "transcriptionIdempotencyKey": "33333333-3333-4333-8333-333333333333",
+                "requestedAt": "2026-07-24T00:00:00Z",
+                "expiresAt": "2026-07-24T00:10:00Z",
+                "stage": "file_selected",
+                "selectedAudio": {
+                    "path": "/tmp/customer-call.wav",
+                    "fileName": "customer-call.wav",
+                    "mimeType": "audio/wav",
+                    "byteLength": 4,
+                    "sha256": "b".repeat(64),
+                },
+                "transcriptionInvocationId": null,
+                "updatedAt": "2026-07-24T00:01:00Z",
+            }],
+        });
+        let parsed: DeviceActionJournal = serde_json::from_value(journal).unwrap();
+        validate_journal(&parsed).unwrap();
+        assert!(parsed.entries[0]
+            .selected_audio
+            .as_ref()
+            .unwrap()
+            .file_identity
+            .is_none());
     }
 
     #[test]
@@ -658,6 +722,7 @@ mod tests {
                     mime_type: "audio/wav".to_string(),
                     byte_length: 1,
                     sha256: "c".repeat(64),
+                    file_identity: None,
                 }),
                 ..base
             }],

@@ -23,6 +23,7 @@ const LOCAL_TURN_CONTRACT: &str = "company-os.desktop-local-turn.v1";
 const LOCAL_EXECUTION_PROFILE: &str = "company-os.hermes-text-no-tools.v1";
 const CLIENT_PROFILE: &str = "conversation-v1";
 const MAX_TEXT_BYTES: usize = 16_000;
+const MAX_MANAGED_TEXT_UNITS: usize = 8_000;
 const MAX_RETAINED_TERMINAL_ENTRIES: usize = 100;
 const MAX_PENDING_SUBMISSIONS: usize = 32;
 
@@ -62,6 +63,16 @@ pub struct CopilotMessage {
     status: Option<String>,
     revision: Option<u64>,
     created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManagedConversationTurn {
+    messages: Vec<CopilotMessage>,
+    request_id: String,
+    run_id: String,
+    context_snapshot_id: String,
+    pending: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -269,6 +280,8 @@ struct SubmissionIntent {
 struct ConversationOutbox {
     version: String,
     #[serde(default)]
+    managed_submissions: Vec<SubmissionIntent>,
+    #[serde(default)]
     submissions: Vec<SubmissionIntent>,
     entries: Vec<OutboxEntry>,
 }
@@ -277,6 +290,7 @@ impl Default for ConversationOutbox {
     fn default() -> Self {
         Self {
             version: OUTBOX_VERSION.to_string(),
+            managed_submissions: Vec::new(),
             submissions: Vec::new(),
             entries: Vec::new(),
         }
@@ -385,6 +399,55 @@ pub async fn company_os_copilot_list_messages(
         }
     }
     Ok(messages)
+}
+
+/// Stages the request identity before admitting the turn through the canonical
+/// server-owned Agent Work route. Embedded desktop runtimes are not consulted.
+#[tauri::command]
+pub async fn company_os_copilot_submit_message(
+    app: AppHandle,
+    state: State<'_, ConversationOutboxState>,
+    input: SubmitTurnInput,
+) -> Result<ManagedConversationTurn, AppError> {
+    let _submission_guard = state.submission.lock().await;
+    let submission = stage_managed_submission(&app, &state, input).await?;
+    submit_staged_managed_message(&app, &state, &submission).await
+}
+
+#[tauri::command]
+pub async fn company_os_copilot_resume_managed_messages(
+    app: AppHandle,
+    state: State<'_, ConversationOutboxState>,
+) -> Result<Vec<ManagedConversationTurn>, AppError> {
+    let _submission_guard = state.submission.lock().await;
+    let submissions = {
+        let _io_guard = state.io.lock().await;
+        read_outbox(&outbox_path(&app)?)?.managed_submissions
+    };
+    let mut turns = Vec::with_capacity(submissions.len());
+    for submission in submissions {
+        turns.push(submit_staged_managed_message(&app, &state, &submission).await?);
+    }
+    Ok(turns)
+}
+
+async fn submit_staged_managed_message(
+    app: &AppHandle,
+    state: &ConversationOutboxState,
+    submission: &SubmissionIntent,
+) -> Result<ManagedConversationTurn, AppError> {
+    let turn: ManagedConversationTurn = post_typed(
+        &format!("/api/copilot/sessions/{}/messages", submission.session_id),
+        serde_json::json!({
+            "text": submission.text,
+            "intent": "auto",
+            "requestId": submission.client_event_id,
+        }),
+    )
+    .await?;
+    validate_managed_turn(&turn, submission)?;
+    finish_managed_submission(app, state, submission).await?;
+    Ok(turn)
 }
 
 #[tauri::command]
@@ -907,6 +970,37 @@ async fn persist_turn_and_finish_submission(
     write_outbox(&path, &mut outbox)
 }
 
+async fn finish_managed_submission(
+    app: &AppHandle,
+    state: &ConversationOutboxState,
+    submission: &SubmissionIntent,
+) -> Result<(), AppError> {
+    let _guard = state.io.lock().await;
+    let path = outbox_path(app)?;
+    let mut outbox = read_outbox(&path)?;
+    finish_managed_submission_in_outbox(&mut outbox, submission)?;
+    write_outbox(&path, &mut outbox)
+}
+
+fn finish_managed_submission_in_outbox(
+    outbox: &mut ConversationOutbox,
+    submission: &SubmissionIntent,
+) -> Result<(), AppError> {
+    if !outbox
+        .managed_submissions
+        .iter()
+        .any(|candidate| candidate == submission)
+    {
+        return Err(conflict(
+            "Durable managed-message intent changed before the server acknowledged it.",
+        ));
+    }
+    outbox
+        .managed_submissions
+        .retain(|candidate| candidate != submission);
+    Ok(())
+}
+
 fn finish_submission(
     outbox: &mut ConversationOutbox,
     turn: DesktopLocalTurn,
@@ -991,6 +1085,74 @@ async fn stage_submission(
     Ok(submission)
 }
 
+async fn stage_managed_submission(
+    app: &AppHandle,
+    state: &ConversationOutboxState,
+    input: SubmitTurnInput,
+) -> Result<SubmissionIntent, AppError> {
+    let prepared = validate_managed_submit_input(input)?;
+    let _guard = state.io.lock().await;
+    let path = outbox_path(app)?;
+    let mut outbox = read_outbox(&path)?;
+    let submission = insert_or_reuse_managed_submission(
+        &mut outbox,
+        SubmissionIntent {
+            session_id: prepared.session_id,
+            client_event_id: prepared.client_event_id,
+            text: prepared.text,
+            client_created_at: prepared.client_created_at.ok_or_else(invalid_response)?,
+            updated_at: now(),
+        },
+    )?;
+    write_outbox(&path, &mut outbox)?;
+    Ok(submission)
+}
+
+fn validate_managed_submit_input(mut input: SubmitTurnInput) -> Result<PrepareTurnInput, AppError> {
+    require_uuid(&input.session_id, "session id")?;
+    input.text = input.text.trim().to_string();
+    if input.text.is_empty() || input.text.encode_utf16().count() > MAX_MANAGED_TEXT_UNITS {
+        return Err(invalid_request(
+            "Managed messages must contain between 1 and 8,000 text units.",
+        ));
+    }
+    let client_created_at = input.client_created_at.unwrap_or_else(now);
+    if chrono::DateTime::parse_from_rfc3339(&client_created_at).is_err() {
+        return Err(invalid_request("Client timestamp is invalid."));
+    }
+    Ok(PrepareTurnInput {
+        session_id: input.session_id,
+        client_event_id: uuid::Uuid::new_v4().to_string(),
+        text: input.text,
+        client_created_at: Some(client_created_at),
+    })
+}
+
+fn insert_or_reuse_managed_submission(
+    outbox: &mut ConversationOutbox,
+    candidate: SubmissionIntent,
+) -> Result<SubmissionIntent, AppError> {
+    if let Some(existing) = outbox
+        .managed_submissions
+        .iter()
+        .find(|submission| submission.session_id == candidate.session_id)
+    {
+        if existing.text == candidate.text {
+            return Ok(existing.clone());
+        }
+        return Err(conflict(
+            "A previous managed message for this conversation is still waiting to be recovered.",
+        ));
+    }
+    if outbox.managed_submissions.len() >= MAX_PENDING_SUBMISSIONS {
+        return Err(conflict(
+            "Too many managed messages are waiting for connection recovery.",
+        ));
+    }
+    outbox.managed_submissions.push(candidate.clone());
+    Ok(candidate)
+}
+
 fn insert_or_reuse_submission(
     outbox: &mut ConversationOutbox,
     candidate: SubmissionIntent,
@@ -1033,6 +1195,34 @@ fn validate_prepare_input(mut input: PrepareTurnInput) -> Result<PrepareTurnInpu
         return Err(invalid_request("Client timestamp is invalid."));
     }
     Ok(input)
+}
+
+fn validate_managed_turn(
+    turn: &ManagedConversationTurn,
+    submission: &SubmissionIntent,
+) -> Result<(), AppError> {
+    if turn.request_id != submission.client_event_id || !turn.pending {
+        return Err(invalid_response());
+    }
+    require_uuid(&turn.run_id, "run id").map_err(|_| invalid_response())?;
+    require_uuid(&turn.context_snapshot_id, "context snapshot id")
+        .map_err(|_| invalid_response())?;
+    if turn.messages.len() != 2
+        || turn.messages[0].role != "user"
+        || turn.messages[1].role != "assistant"
+        || turn.messages[0].content.as_deref() != Some(submission.text.as_str())
+    {
+        return Err(invalid_response());
+    }
+    for message in &turn.messages {
+        require_uuid(&message.id, "message id").map_err(|_| invalid_response())?;
+        if message.session_id != submission.session_id
+            || chrono::DateTime::parse_from_rfc3339(&message.created_at).is_err()
+        {
+            return Err(invalid_response());
+        }
+    }
+    Ok(())
 }
 
 fn validate_turn(
@@ -1500,6 +1690,35 @@ mod tests {
         }
     }
 
+    fn managed_turn(submission: &SubmissionIntent) -> ManagedConversationTurn {
+        ManagedConversationTurn {
+            messages: vec![
+                CopilotMessage {
+                    id: "123e4567-e89b-42d3-a456-426614174080".to_string(),
+                    session_id: submission.session_id.clone(),
+                    role: "user".to_string(),
+                    content: Some(submission.text.clone()),
+                    status: Some("active".to_string()),
+                    revision: Some(1),
+                    created_at: "2026-07-20T00:00:00.000Z".to_string(),
+                },
+                CopilotMessage {
+                    id: "123e4567-e89b-42d3-a456-426614174081".to_string(),
+                    session_id: submission.session_id.clone(),
+                    role: "assistant".to_string(),
+                    content: Some("Working on it...".to_string()),
+                    status: Some("active".to_string()),
+                    revision: Some(1),
+                    created_at: "2026-07-20T00:00:00.001Z".to_string(),
+                },
+            ],
+            request_id: submission.client_event_id.clone(),
+            run_id: "123e4567-e89b-42d3-a456-426614174082".to_string(),
+            context_snapshot_id: "123e4567-e89b-42d3-a456-426614174083".to_string(),
+            pending: true,
+        }
+    }
+
     #[test]
     fn prepared_turn_requires_exact_no_tools_profile() {
         let turn = turn();
@@ -1567,6 +1786,7 @@ mod tests {
         let turn = turn();
         let mut outbox = ConversationOutbox {
             version: OUTBOX_VERSION.to_string(),
+            managed_submissions: Vec::new(),
             submissions: Vec::new(),
             entries: vec![OutboxEntry {
                 session_id: turn.session_id.clone(),
@@ -1652,6 +1872,82 @@ mod tests {
     }
 
     #[test]
+    fn managed_submission_reuses_identity_and_never_enters_local_runtime_outbox() {
+        let turn = turn();
+        let original = submission(&turn, "Run on the server");
+        let mut outbox = ConversationOutbox::default();
+        let inserted = insert_or_reuse_managed_submission(&mut outbox, original.clone())
+            .expect("first managed submission");
+        assert_eq!(inserted, original);
+
+        let mut replay = original.clone();
+        replay.client_event_id = "123e4567-e89b-42d3-a456-426614174099".to_string();
+        let retained = insert_or_reuse_managed_submission(&mut outbox, replay)
+            .expect("managed retry reuses request identity");
+        assert_eq!(retained.client_event_id, original.client_event_id);
+        assert!(outbox.entries.is_empty());
+        assert!(outbox.submissions.is_empty());
+
+        validate_managed_turn(&managed_turn(&original), &original)
+            .expect("canonical managed result");
+        finish_managed_submission_in_outbox(&mut outbox, &original)
+            .expect("managed acknowledgement");
+        assert!(outbox.managed_submissions.is_empty());
+        assert!(outbox.entries.is_empty());
+    }
+
+    #[test]
+    fn managed_result_fails_closed_on_request_session_or_role_drift() {
+        let turn = turn();
+        let pending = submission(&turn, "Run on the server");
+        let mut wrong_request = managed_turn(&pending);
+        wrong_request.request_id = "123e4567-e89b-42d3-a456-426614174099".to_string();
+        assert_eq!(
+            validate_managed_turn(&wrong_request, &pending)
+                .expect_err("request drift must fail")
+                .code,
+            "company_os_response_invalid"
+        );
+
+        let mut wrong_session = managed_turn(&pending);
+        wrong_session.messages[0].session_id = "123e4567-e89b-42d3-a456-426614174099".to_string();
+        assert_eq!(
+            validate_managed_turn(&wrong_session, &pending)
+                .expect_err("session drift must fail")
+                .code,
+            "company_os_response_invalid"
+        );
+
+        let mut wrong_role = managed_turn(&pending);
+        wrong_role.messages[1].role = "tool".to_string();
+        assert_eq!(
+            validate_managed_turn(&wrong_role, &pending)
+                .expect_err("role drift must fail")
+                .code,
+            "company_os_response_invalid"
+        );
+    }
+
+    #[test]
+    fn managed_input_matches_server_utf16_text_limit() {
+        let accepted = validate_managed_submit_input(SubmitTurnInput {
+            session_id: "123e4567-e89b-42d3-a456-426614174000".to_string(),
+            text: "x".repeat(MAX_MANAGED_TEXT_UNITS),
+            client_created_at: Some("2026-07-24T00:00:00.000Z".to_string()),
+        })
+        .expect("8,000 server text units remain valid");
+        assert_eq!(accepted.text.encode_utf16().count(), MAX_MANAGED_TEXT_UNITS);
+
+        let rejected = validate_managed_submit_input(SubmitTurnInput {
+            session_id: "123e4567-e89b-42d3-a456-426614174000".to_string(),
+            text: "x".repeat(MAX_MANAGED_TEXT_UNITS + 1),
+            client_created_at: None,
+        })
+        .expect_err("8,001 server text units must fail locally");
+        assert_eq!(rejected.code, "company_os_bad_request");
+    }
+
+    #[test]
     fn legacy_outbox_without_submissions_remains_readable() {
         let legacy = serde_json::json!({
             "version": OUTBOX_VERSION,
@@ -1659,6 +1955,7 @@ mod tests {
         });
         let parsed: ConversationOutbox =
             serde_json::from_value(legacy).expect("backward-compatible outbox");
+        assert!(parsed.managed_submissions.is_empty());
         assert!(parsed.submissions.is_empty());
     }
 }
