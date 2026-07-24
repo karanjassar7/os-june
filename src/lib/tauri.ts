@@ -1801,9 +1801,30 @@ export type CompanyOsCopilotMessage = {
   sessionId: string;
   role: "user" | "assistant" | "system" | "tool";
   content: string | null;
+  turn: CompanyOsCopilotTurn | null;
+  parentMessageId: string | null;
   status?: "active" | "deleted";
   revision?: number;
   createdAt: string;
+};
+
+export type CompanyOsCopilotTurn = {
+  kind:
+    | "message"
+    | "question"
+    | "method"
+    | "voice"
+    | "typer"
+    | "draft-edit"
+    | "variants"
+    | "result";
+  text?: string;
+  options?: string[];
+  variants?: unknown[];
+  title?: string;
+  lines?: string[];
+  proposedActionId?: string;
+  data?: unknown;
 };
 
 export type CompanyOsManagedConversationTurn = {
@@ -1914,6 +1935,8 @@ export async function companyOsCopilotListMessages(sessionId: string) {
 export async function companyOsCopilotSubmitMessage(input: {
   sessionId: string;
   text: string;
+  answer?: string;
+  questionMessageId?: string;
   clientCreatedAt?: string;
 }) {
   return invoke<CompanyOsManagedConversationTurn>("company_os_copilot_submit_message", { input });

@@ -60,6 +60,33 @@ function sessionTime(session: CompanyOsCopilotSession) {
   }).format(date);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isDonnaInteraction(message: CompanyOsCopilotMessage) {
+  if (message.role !== "assistant" || message.turn?.kind !== "question") return false;
+  const lifecycle = isRecord(message.turn.data) ? message.turn.data.lifecycle : undefined;
+  return lifecycle === "donna_clarification" || lifecycle === "donna_approval";
+}
+
+function unresolvedInteraction(messages: CompanyOsCopilotMessage[]) {
+  const interactionIds = new Set(messages.filter(isDonnaInteraction).map((message) => message.id));
+  const resolvedQuestions = new Set(
+    messages
+      .filter(
+        (message) =>
+          message.role === "user" &&
+          message.parentMessageId &&
+          interactionIds.has(message.parentMessageId),
+      )
+      .map((message) => message.parentMessageId as string),
+  );
+  return [...messages]
+    .reverse()
+    .find((message) => isDonnaInteraction(message) && !resolvedQuestions.has(message.id));
+}
+
 export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWorkspaceProps) {
   const [sessions, setSessions] = useState<CompanyOsCopilotSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>();
@@ -193,40 +220,46 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
     }
   }, [client, creating, sending]);
 
-  const sendMessage = useCallback(async () => {
-    const text = draft.trim();
-    if (!text || sending || text.length > MAX_MESSAGE_TEXT_UNITS) return;
-    setSending(true);
-    setError(undefined);
-    try {
-      let sessionId = activeSessionRef.current;
-      if (!sessionId) {
-        const session = await client.createSession(titleForMessage(text));
-        sessionId = session.id;
-        setSessions((current) => [session, ...current]);
-        setActiveSessionId(sessionId);
-        activeSessionRef.current = sessionId;
-        localStorage.setItem(SELECTED_SESSION_KEY, sessionId);
+  const pendingInteraction = useMemo(() => unresolvedInteraction(messages), [messages]);
+
+  const sendMessage = useCallback(
+    async (interactionAnswer?: string) => {
+      const text = (interactionAnswer ?? draft).trim();
+      if (!text || sending || text.length > MAX_MESSAGE_TEXT_UNITS) return;
+      setSending(true);
+      setError(undefined);
+      try {
+        let sessionId = activeSessionRef.current;
+        if (!sessionId) {
+          const session = await client.createSession(titleForMessage(text));
+          sessionId = session.id;
+          setSessions((current) => [session, ...current]);
+          setActiveSessionId(sessionId);
+          activeSessionRef.current = sessionId;
+          localStorage.setItem(SELECTED_SESSION_KEY, sessionId);
+        }
+        setDraft("");
+        await client.submitMessage({
+          sessionId,
+          text,
+          ...(pendingInteraction ? { answer: text, questionMessageId: pendingInteraction.id } : {}),
+          clientCreatedAt: new Date().toISOString(),
+        });
+        await loadMessages(sessionId);
+        await refresh();
+      } catch (cause) {
+        setError(messageFromError(cause));
+        setDraft((current) => current || text);
+        const sessionId = activeSessionRef.current;
+        if (sessionId) {
+          await loadMessages(sessionId).catch(() => undefined);
+        }
+      } finally {
+        setSending(false);
       }
-      setDraft("");
-      await client.submitMessage({
-        sessionId,
-        text,
-        clientCreatedAt: new Date().toISOString(),
-      });
-      await loadMessages(sessionId);
-      await refresh();
-    } catch (cause) {
-      setError(messageFromError(cause));
-      setDraft((current) => current || text);
-      const sessionId = activeSessionRef.current;
-      if (sessionId) {
-        await loadMessages(sessionId).catch(() => undefined);
-      }
-    } finally {
-      setSending(false);
-    }
-  }, [client, draft, loadMessages, refresh, sending]);
+    },
+    [client, draft, loadMessages, pendingInteraction, refresh, sending],
+  );
 
   const onComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey) {
@@ -300,18 +333,39 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
               <h2>Donna</h2>
             </div>
           ) : (
-            messages.map((message) => (
-              <article key={message.id} className="company-chat-message" data-role={message.role}>
-                <span className="company-chat-message-role">
-                  {message.role === "user"
-                    ? "You"
-                    : message.role === "assistant"
-                      ? "Donna"
-                      : message.role}
-                </span>
-                <p>{message.content || ""}</p>
-              </article>
-            ))
+            messages.map((message) => {
+              const isPendingInteraction = pendingInteraction?.id === message.id;
+              const projectedText = message.turn?.text?.trim();
+              const content = message.content?.trim();
+              return (
+                <article key={message.id} className="company-chat-message" data-role={message.role}>
+                  <span className="company-chat-message-role">
+                    {message.role === "user"
+                      ? "You"
+                      : message.role === "assistant"
+                        ? "Donna"
+                        : message.role}
+                  </span>
+                  <p>{projectedText || content || ""}</p>
+                  {projectedText && content && projectedText !== content ? <p>{content}</p> : null}
+                  {isPendingInteraction && message.turn?.options?.length ? (
+                    <div className="agent-approval-actions">
+                      {message.turn.options.map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          className="btn btn-secondary"
+                          disabled={sending}
+                          onClick={() => void sendMessage(option)}
+                        >
+                          {option}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </article>
+              );
+            })
           )}
           {sending ? (
             <div className="company-chat-working" role="status">
@@ -337,8 +391,8 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
           <div className="company-chat-composer">
             <textarea
               value={draft}
-              aria-label="Message Donna"
-              placeholder="Message Donna"
+              aria-label={pendingInteraction ? "Answer Donna" : "Message Donna"}
+              placeholder={pendingInteraction ? "Answer Donna" : "Message Donna"}
               rows={1}
               disabled={initializing || sending}
               onChange={(event) => setDraft(event.currentTarget.value)}

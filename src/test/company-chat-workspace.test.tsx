@@ -28,6 +28,8 @@ const userMessage: CompanyOsCopilotMessage = {
   sessionId: session.id,
   role: "user",
   content: "What changed?",
+  turn: null,
+  parentMessageId: null,
   status: "active",
   revision: 1,
   createdAt: "2026-07-20T18:00:00.000Z",
@@ -38,6 +40,8 @@ const assistantMessage: CompanyOsCopilotMessage = {
   sessionId: session.id,
   role: "assistant",
   content: ASSISTANT_TEXT,
+  turn: { kind: "message", text: ASSISTANT_TEXT },
+  parentMessageId: userMessage.id,
   status: "active",
   revision: 1,
   createdAt: "2026-07-20T18:00:01.000Z",
@@ -69,7 +73,7 @@ describe("CompanyChatWorkspace", () => {
     HTMLElement.prototype.scrollIntoView = vi.fn();
   });
 
-  it("replays durable managed submissions through the server path before loading", async () => {
+  it("attempts managed recovery through the server path before loading", async () => {
     const resumeManagedMessages = vi.fn(async () => [managedTurn]);
     const testClient = client({
       resumeManagedMessages,
@@ -82,7 +86,25 @@ describe("CompanyChatWorkspace", () => {
     expect(resumeManagedMessages).toHaveBeenCalledTimes(1);
   });
 
-  it("sends through durable managed admission and a canonical server refresh", async () => {
+  it("surfaces recovery review while still loading the canonical conversation", async () => {
+    const testClient = client({
+      resumeManagedMessages: vi.fn(async () => {
+        throw new Error(
+          "A previous conversation request cannot be retried safely. Review the conversation and send it again if needed.",
+        );
+      }),
+      listMessages: vi.fn(async () => [assistantMessage]),
+    });
+
+    render(<CompanyChatWorkspace client={testClient} />);
+
+    expect(await screen.findByText(ASSISTANT_TEXT)).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "A previous conversation request cannot be retried safely",
+    );
+  });
+
+  it("sends through managed admission and a canonical server refresh", async () => {
     const submitMessage = vi.fn<CompanyChatClient["submitMessage"]>(async () => managedTurn);
     const listMessages = vi
       .fn()
@@ -127,6 +149,123 @@ describe("CompanyChatWorkspace", () => {
     expect(composer).toHaveValue("Do not lose this");
   });
 
+  it("renders a typed approval and resumes its parked run with the exact question identity", async () => {
+    const question: CompanyOsCopilotMessage = {
+      ...assistantMessage,
+      id: "00000000-0000-4000-8000-000000000071",
+      content: "Create one account note for Acme.",
+      turn: {
+        kind: "question",
+        text: "Create the account note?",
+        options: ["Approve once", "Deny"],
+        proposedActionId: "action-note-1",
+        data: { lifecycle: "donna_approval" },
+      },
+    };
+    const response: CompanyOsCopilotMessage = {
+      ...userMessage,
+      id: "00000000-0000-4000-8000-000000000072",
+      content: "Approve once",
+      parentMessageId: question.id,
+    };
+    const interactionTurn: CompanyOsManagedConversationTurn = {
+      ...managedTurn,
+      messages: [response],
+    };
+    const submitMessage = vi.fn<CompanyChatClient["submitMessage"]>(async () => interactionTurn);
+    const listMessages = vi
+      .fn()
+      .mockResolvedValueOnce([question])
+      .mockResolvedValueOnce([question, response])
+      .mockResolvedValue([question, response]);
+
+    render(<CompanyChatWorkspace client={client({ listMessages, submitMessage })} />);
+
+    expect(await screen.findByText("Create the account note?")).toBeVisible();
+    expect(screen.getByText("Create one account note for Acme.")).toBeVisible();
+    fireEvent.click(await screen.findByRole("button", { name: "Approve once" }));
+    await waitFor(() => expect(submitMessage).toHaveBeenCalledTimes(1));
+    expect(submitMessage).toHaveBeenCalledWith({
+      sessionId: session.id,
+      text: "Approve once",
+      answer: "Approve once",
+      questionMessageId: question.id,
+      clientCreatedAt: expect.any(String),
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Approve once" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("uses typed interaction fields for a free-text clarification response", async () => {
+    const question: CompanyOsCopilotMessage = {
+      ...assistantMessage,
+      id: "00000000-0000-4000-8000-000000000073",
+      content: "Which customer should I check?",
+      turn: {
+        kind: "question",
+        text: "Which customer should I check?",
+        options: [],
+        data: { lifecycle: "donna_clarification" },
+      },
+    };
+    const submitMessage = vi.fn<CompanyChatClient["submitMessage"]>(async () => managedTurn);
+    render(
+      <CompanyChatWorkspace
+        client={client({ listMessages: vi.fn(async () => [question]), submitMessage })}
+      />,
+    );
+
+    const composer = await screen.findByPlaceholderText("Answer Donna");
+    fireEvent.change(composer, { target: { value: "Acme" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await waitFor(() => expect(submitMessage).toHaveBeenCalledTimes(1));
+    expect(submitMessage.mock.calls[0]?.[0]).toMatchObject({
+      sessionId: session.id,
+      text: "Acme",
+      answer: "Acme",
+      questionMessageId: question.id,
+    });
+  });
+
+  it("does not treat generic question or method projections as Donna interactions", async () => {
+    const genericQuestion: CompanyOsCopilotMessage = {
+      ...assistantMessage,
+      id: "00000000-0000-4000-8000-000000000074",
+      content: "A generic projected question",
+      turn: { kind: "question", text: "A generic projected question", options: ["Continue"] },
+    };
+    const method: CompanyOsCopilotMessage = {
+      ...assistantMessage,
+      id: "00000000-0000-4000-8000-000000000075",
+      content: "A method projection",
+      turn: { kind: "method", text: "A method projection", options: ["Run"] },
+    };
+    const submitMessage = vi.fn<CompanyChatClient["submitMessage"]>(async () => managedTurn);
+    render(
+      <CompanyChatWorkspace
+        client={client({
+          listMessages: vi.fn(async () => [genericQuestion, method]),
+          submitMessage,
+        })}
+      />,
+    );
+
+    const composer = await screen.findByRole("textbox", { name: "Message Donna" });
+    expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run" })).not.toBeInTheDocument();
+    fireEvent.change(composer, { target: { value: "A fresh message" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await waitFor(() => expect(submitMessage).toHaveBeenCalledTimes(1));
+    expect(submitMessage).toHaveBeenCalledWith({
+      sessionId: session.id,
+      text: "A fresh message",
+      clientCreatedAt: expect.any(String),
+    });
+  });
+
   it("does not expose model, provider, or tool controls in the user surface", async () => {
     const hiddenPolicy = "Internal policy must not render";
     const hiddenSystemMessage: CompanyOsCopilotMessage = {
@@ -147,22 +286,16 @@ describe("CompanyChatWorkspace", () => {
     expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
   });
 
-  it("keeps managed chat independent of unavailable local runtime capabilities", async () => {
-    const executeLocalTurn = vi.fn(async () => {
-      throw new Error("embedded Hermes unavailable");
-    });
+  it("submits ordinary messages without a local Hermes, model, or provider path", async () => {
     const submitMessage = vi.fn<CompanyChatClient["submitMessage"]>(async () => managedTurn);
-    const testClient = Object.assign(
-      client({
-        submitMessage,
-        listMessages: vi
-          .fn()
-          .mockResolvedValueOnce([])
-          .mockResolvedValueOnce([userMessage])
-          .mockResolvedValueOnce([userMessage, assistantMessage]),
-      }),
-      { executeLocalTurn },
-    );
+    const testClient = client({
+      submitMessage,
+      listMessages: vi
+        .fn()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([userMessage])
+        .mockResolvedValueOnce([userMessage, assistantMessage]),
+    });
 
     render(<CompanyChatWorkspace client={testClient} />);
     const composer = await screen.findByRole("textbox", { name: "Message Donna" });
@@ -170,7 +303,11 @@ describe("CompanyChatWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     await waitFor(() => expect(submitMessage).toHaveBeenCalledTimes(1));
-    expect(executeLocalTurn).not.toHaveBeenCalled();
+    expect(Object.keys(submitMessage.mock.calls[0]?.[0] || {}).sort()).toEqual([
+      "clientCreatedAt",
+      "sessionId",
+      "text",
+    ]);
     expect(await screen.findByText(ASSISTANT_TEXT)).toBeVisible();
   });
 });
