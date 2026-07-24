@@ -10,13 +10,14 @@ use crate::{
     company_os_device_action::{
         self, DeviceActionExecutionOutcome, DeviceActionPoll, LiveDeviceActionFence,
     },
+    company_os_device_action_runtime::{
+        self as action_runtime, DeviceActionRuntime, DeviceActionUiPhase, DeviceActionUiStatus,
+    },
 };
 use chrono::{DateTime, Utc};
 use reqwest::{header::RETRY_AFTER, Method, StatusCode};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
-    future::Future,
-    pin::Pin,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -330,10 +331,7 @@ impl DevicePresenceManager {
 
             let mut next_renewal = Instant::now() + RENEWAL_CADENCE;
             let mut next_action_poll = Instant::now();
-            let mut suppressed_action_id = None;
-            let mut action_execution: Option<
-                Pin<Box<dyn Future<Output = DeviceActionExecutionOutcome> + Send>>,
-            > = None;
+            let mut action_execution: Option<ActiveDeviceActionExecution> = None;
 
             'renewal: loop {
                 let current = match self.inner.lease.lock().await.clone() {
@@ -354,7 +352,10 @@ impl DevicePresenceManager {
                 let wait = next_timer.saturating_duration_since(Instant::now());
                 let event = if let Some(execution) = action_execution.as_mut() {
                     tokio::select! {
-                        outcome = execution.as_mut() => LeaseLoopEvent::Action(outcome),
+                        outcome = &mut execution.task => match outcome {
+                            Ok(outcome) => LeaseLoopEvent::Action(outcome),
+                            Err(_) => LeaseLoopEvent::ActionTaskFailed(execution.action_id),
+                        },
                         wake = wait_control(wait, &mut control) => LeaseLoopEvent::Wake(wake),
                     }
                 } else {
@@ -363,17 +364,30 @@ impl DevicePresenceManager {
                 match event {
                     LeaseLoopEvent::Action(DeviceActionExecutionOutcome::Settled) => {
                         action_execution = None;
-                        suppressed_action_id = None;
                         next_action_poll =
                             Instant::now() + company_os_device_action::ACTION_POLL_CADENCE;
                         continue;
                     }
-                    LeaseLoopEvent::Action(DeviceActionExecutionOutcome::Abandoned(action_id)) => {
+                    LeaseLoopEvent::Action(DeviceActionExecutionOutcome::Abandoned(_)) => {
                         action_execution = None;
-                        suppressed_action_id = Some(action_id);
                         next_action_poll =
                             Instant::now() + company_os_device_action::ACTION_POLL_CADENCE;
                         continue;
+                    }
+                    LeaseLoopEvent::ActionTaskFailed(action_id) => {
+                        self.inner.action_fence.send_replace(None);
+                        app.state::<DeviceActionRuntime>().set_status(
+                            &app,
+                            DeviceActionUiStatus {
+                                phase: DeviceActionUiPhase::AuthorityLost,
+                                action_id: Some(action_id),
+                                message: "The desktop audio task stopped unexpectedly. The server will recover it safely."
+                                    .to_string(),
+                                cancellable: false,
+                                file_name: None,
+                            },
+                        );
+                        return;
                     }
                     LeaseLoopEvent::Wake(Wake::Exit) => return,
                     LeaseLoopEvent::Wake(Wake::Paused) => break,
@@ -407,26 +421,56 @@ impl DevicePresenceManager {
                     if !control.borrow().enabled || control.borrow().exiting {
                         continue;
                     }
+                    let action_runtime_state = app.state::<DeviceActionRuntime>();
+                    let recovery_entries = match action_runtime::prune_expired_entries(
+                        &app,
+                        &action_runtime_state,
+                        Utc::now(),
+                    )
+                    .await
+                    {
+                        Ok(_) => action_runtime::journal_entries(&app, &action_runtime_state).await,
+                        Err(error) => Err(error),
+                    };
+                    let recovery_entries = match recovery_entries {
+                        Ok(entries) => entries,
+                        Err(_) => {
+                            action_runtime_state.set_status(
+                                &app,
+                                DeviceActionUiStatus {
+                                    phase: DeviceActionUiPhase::Failed,
+                                    action_id: None,
+                                    message: "Desktop audio recovery data is unavailable."
+                                        .to_string(),
+                                    cancellable: false,
+                                    file_name: None,
+                                },
+                            );
+                            self.inner.action_fence.send_replace(None);
+                            return;
+                        }
+                    };
                     let fence_receiver = self.inner.action_fence.subscribe();
                     let action = company_os_device_action::poll_and_claim_if_live(
                         company_os::http_client(),
                         &company_os::api_url(),
                         &token,
                         &fence_receiver,
-                        suppressed_action_id,
+                        &recovery_entries,
                     )
                     .await;
                     drop(_operation);
                     match action {
-                        Ok(DeviceActionPoll::Idle) => suppressed_action_id = None,
+                        Ok(DeviceActionPoll::Idle) => {}
                         Ok(DeviceActionPoll::Suppressed(action_id)) => {
-                            suppressed_action_id = Some(action_id);
+                            tracing::debug!(%action_id, "Company OS is waiting for server device-action recovery");
                         }
                         Ok(DeviceActionPoll::Claimed(claimed)) => {
+                            let action_id = claimed.action_id();
                             let app = app.clone();
                             let fence_receiver = self.inner.action_fence.subscribe();
                             let base_url = company_os::api_url();
-                            action_execution = Some(Box::pin(async move {
+                            let task = tokio::spawn(async move {
                                 company_os_device_action::execute_claimed_action(
                                     app,
                                     company_os::http_client(),
@@ -436,7 +480,9 @@ impl DevicePresenceManager {
                                     fence_receiver,
                                 )
                                 .await
-                            }));
+                            });
+                            action_execution =
+                                Some(ActiveDeviceActionExecution { action_id, task });
                         }
                         Err(company_os_device_action::ActionClientError::AuthTerminal) => {
                             rejected_token_prefix = Some(current_metadata.token_prefix);
@@ -846,6 +892,12 @@ enum Wake {
 enum LeaseLoopEvent {
     Wake(Wake),
     Action(DeviceActionExecutionOutcome),
+    ActionTaskFailed(Uuid),
+}
+
+struct ActiveDeviceActionExecution {
+    action_id: Uuid,
+    task: tokio::task::JoinHandle<DeviceActionExecutionOutcome>,
 }
 
 async fn wait_until_enabled(control: &mut watch::Receiver<PresenceControl>) -> Wake {

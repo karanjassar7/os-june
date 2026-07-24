@@ -5,6 +5,7 @@ pub mod commands;
 pub mod company_os;
 pub mod company_os_conversation;
 pub mod company_os_device_action;
+pub mod company_os_device_action_runtime;
 pub mod company_os_presence;
 pub mod computer_use;
 mod computer_use_permission_drag;
@@ -329,6 +330,8 @@ pub fn run() {
             company_os::company_os_cancel_connect,
             company_os::company_os_disconnect,
             company_os::company_os_connection_metadata,
+            company_os_device_action_runtime::company_os_device_action_status,
+            company_os_device_action_runtime::company_os_device_action_cancel,
             company_os_conversation::company_os_copilot_register_device,
             company_os_conversation::company_os_copilot_list_sessions,
             company_os_conversation::company_os_copilot_create_session,
@@ -374,6 +377,7 @@ pub fn run() {
         .manage(computer_use::ComputerUseState::default())
         .manage(os_accounts::LoginFlow::default())
         .manage(company_os::ConnectFlow::default())
+        .manage(company_os_device_action_runtime::DeviceActionRuntime::default())
         .manage(company_os_presence::DevicePresenceManager::default())
         .manage(company_os_conversation::ConversationOutboxState::default())
         .manage(connectors::ConnectFlow::default())
@@ -398,6 +402,7 @@ pub fn run() {
             meeting_hud::setup(app);
             os_accounts::setup_deep_link(app);
             company_os::setup_deep_link(app);
+            company_os_device_action_runtime::setup(app);
             company_os_presence::setup(app);
             #[cfg(target_os = "macos")]
             setup_main_window_lifecycle(app);

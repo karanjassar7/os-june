@@ -2365,6 +2365,39 @@ export const COMPUTER_USE_APPROVALS_CHANGED_EVENT = "june://computer-use-approva
  * after either one changes the single native grant. */
 export const COMPUTER_USE_STATUS_CHANGED_EVENT = "june:computer-use-status-changed";
 
+export type DeviceActionUiPhase =
+  | "idle"
+  | "recovering"
+  | "waiting_for_file"
+  | "validating_file"
+  | "uploading"
+  | "completing"
+  | "cancelling"
+  | "completed"
+  | "cancelled"
+  | "failed"
+  | "authority_lost";
+
+/** Safe, presentation-only state for one server-approved desktop audio action.
+ * Bearers, claim fences, source paths, and provider results never cross IPC. */
+export type DeviceActionUiStatus = {
+  phase: DeviceActionUiPhase;
+  actionId: string | null;
+  message: string;
+  cancellable: boolean;
+  fileName: string | null;
+};
+
+export const DEVICE_ACTION_STATUS_EVENT = "company-os://device-action-status";
+
+export async function companyOsDeviceActionStatus() {
+  return invoke<DeviceActionUiStatus>("company_os_device_action_status");
+}
+
+export async function companyOsDeviceActionCancel() {
+  return invoke<boolean>("company_os_device_action_cancel");
+}
+
 export async function connectorsList() {
   return invoke<ConnectorAccount[]>("connectors_list");
 }

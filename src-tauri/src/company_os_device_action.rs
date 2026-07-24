@@ -5,18 +5,29 @@
 //! action, ask the user to select one audio file, upload that file through the
 //! existing governed transcription route, and settle the exact durable action.
 
-use crate::company_os;
+use crate::{
+    company_os,
+    company_os_device_action_runtime::{
+        self as action_runtime, DeviceActionControl, DeviceActionJournalEntry, DeviceActionRuntime,
+        DeviceActionUiPhase, DeviceActionUiStatus, JournalActionIdentity, JournalStage,
+        SelectedAudioReference,
+    },
+};
 use chrono::{DateTime, Utc};
 use reqwest::{Method, StatusCode};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     path::{Path, PathBuf},
+    sync::Arc,
     time::{Duration, Instant},
 };
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
-use tokio::{io::AsyncReadExt, sync::watch};
+use tokio::{
+    io::AsyncReadExt,
+    sync::{watch, Mutex},
+};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -26,6 +37,8 @@ const SELECTION_MODE: &str = "user_selected_audio_file";
 const NEXT_ACTION_PATH: &str = "/api/ext/v2/device-actions/next";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const SAFE_RETRY_DELAY: Duration = Duration::from_millis(250);
+const CLAIM_RENEWAL_CADENCE: Duration = Duration::from_secs(20);
+const CLAIM_RETRY_CADENCE: Duration = Duration::from_secs(2);
 const MAX_CLAIM_TTL: Duration = Duration::from_secs(90);
 const MAX_AUDIO_BYTES: u64 = 8 * 1_024 * 1_024;
 
@@ -78,7 +91,7 @@ pub(crate) struct ClaimedDeviceAction {
 }
 
 impl ClaimedDeviceAction {
-    fn action_id(&self) -> Uuid {
+    pub(crate) fn action_id(&self) -> Uuid {
         self.action.action_id
     }
 }
@@ -104,6 +117,7 @@ enum DeviceActionStatus {
     Completed,
     Failed,
     Expired,
+    Indeterminate,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -130,6 +144,7 @@ struct DeviceActionDto {
     transcription_invocation_id: Option<Uuid>,
     transcript_digest: Option<String>,
     failure_code: Option<DeviceActionFailureCode>,
+    indeterminate_reason: Option<DeviceActionIndeterminateReason>,
     requested_at: DateTime<Utc>,
     expires_at: DateTime<Utc>,
     finished_at: Option<DateTime<Utc>>,
@@ -141,6 +156,17 @@ enum DeviceActionFailureCode {
     UserCancelled,
     AudioUnavailable,
     UploadFailed,
+    RunCancelled,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+enum DeviceActionIndeterminateReason {
+    #[serde(rename = "transcription_reserved")]
+    Reserved,
+    #[serde(rename = "transcription_running")]
+    Running,
+    #[serde(rename = "transcription_indeterminate")]
+    Indeterminate,
 }
 
 #[derive(Debug, Deserialize)]
@@ -191,6 +217,16 @@ struct CompleteActionRequest<'a> {
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+struct RenewActionRequest<'a> {
+    process_owner_id: Uuid,
+    lease_generation: u64,
+    manifest_digest: &'a str,
+    payload_digest: &'a str,
+    claim_generation: u64,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 struct FailActionRequest<'a> {
     process_owner_id: Uuid,
     lease_generation: u64,
@@ -203,8 +239,10 @@ struct FailActionRequest<'a> {
 #[derive(Debug)]
 struct SelectedAudio {
     bytes: Vec<u8>,
+    path: PathBuf,
     filename: String,
     mime_type: &'static str,
+    sha256: String,
 }
 
 pub(crate) fn live_fence_matches(
@@ -221,7 +259,7 @@ pub(crate) async fn poll_and_claim_if_live(
     base_url: &str,
     token: &str,
     fence_receiver: &watch::Receiver<Option<LiveDeviceActionFence>>,
-    suppressed_action_id: Option<Uuid>,
+    recovery_entries: &[DeviceActionJournalEntry],
 ) -> Result<DeviceActionPoll, ActionClientError> {
     let fence = fence_receiver
         .borrow()
@@ -234,18 +272,18 @@ pub(crate) async fn poll_and_claim_if_live(
         return Ok(DeviceActionPoll::Idle);
     };
     validate_action(&candidate, fence.device_id)?;
-    if suppressed_action_id == Some(candidate.action_id) {
-        return Ok(DeviceActionPoll::Suppressed(candidate.action_id));
-    }
+    let recovery = recovery_entries
+        .iter()
+        .find(|entry| entry.identity.action_id == candidate.action_id);
     if candidate.status == DeviceActionStatus::Claimed
-        && candidate
-            .claim
-            .as_ref()
-            .is_some_and(|claim| claim_matches_fence(claim, &fence))
+        && candidate.claim.as_ref().is_some_and(|claim| {
+            claim_matches_fence(claim, &fence) && claim.expires_at > Utc::now()
+        })
+        && recovery.is_some_and(|entry| entry.stage.provider_effect_may_exist())
     {
-        // A response may have been lost after a previous claim. With no
-        // in-memory selected file or upload state, reopening the picker would
-        // risk an unintended duplicate. Let the server expire/recover it.
+        // A provider request may already have crossed the edge. Do not replay
+        // while the same claim remains live; the server either returns the
+        // existing invocation or terminalizes it through recovery.
         return Ok(DeviceActionPoll::Suppressed(candidate.action_id));
     }
     if !matches!(
@@ -283,74 +321,405 @@ pub(crate) async fn execute_claimed_action(
     fence_receiver: watch::Receiver<Option<LiveDeviceActionFence>>,
 ) -> DeviceActionExecutionOutcome {
     let action_id = claimed.action_id();
-    if !live_fence_matches(&fence_receiver, &claimed.fence)
-        || Instant::now() >= claimed.claim_deadline
-    {
+    let runtime = app.state::<DeviceActionRuntime>();
+    if !live_fence_matches(&fence_receiver, &claimed.fence) {
         return DeviceActionExecutionOutcome::Abandoned(action_id);
     }
-
-    let selection = pick_one_audio_file(&app).await;
-    let selected = match selection {
-        Ok(Some(path)) => match read_selected_audio(&path).await {
-            Ok(audio) => audio,
-            Err(()) => {
-                return settle_failure(
-                    client,
-                    base_url,
-                    &token,
-                    &claimed,
-                    &fence_receiver,
-                    DeviceActionFailureCode::AudioUnavailable,
-                )
-                .await;
+    let recovered =
+        match action_runtime::record_claimed(&app, &runtime, journal_identity(&claimed.action))
+            .await
+        {
+            Ok(entry) => entry,
+            Err(_) => {
+                set_action_status(
+                    &app,
+                    &runtime,
+                    DeviceActionUiPhase::Failed,
+                    Some(action_id),
+                    "Desktop audio recovery could not be saved safely.",
+                    false,
+                    None,
+                );
+                return DeviceActionExecutionOutcome::Abandoned(action_id);
             }
-        },
-        Ok(None) => {
-            return settle_failure(
-                client,
-                base_url,
-                &token,
-                &claimed,
-                &fence_receiver,
-                DeviceActionFailureCode::UserCancelled,
-            )
-            .await;
-        }
-        Err(()) => {
-            return settle_failure(
-                client,
-                base_url,
-                &token,
-                &claimed,
-                &fence_receiver,
-                DeviceActionFailureCode::AudioUnavailable,
-            )
-            .await;
-        }
+        };
+    let mut control = match runtime.begin_action(action_id) {
+        Some(control) => control,
+        None => return DeviceActionExecutionOutcome::Abandoned(action_id),
     };
-
-    if !action_authority_is_live(&token, &claimed, &fence_receiver).await {
+    if matches!(
+        recovered.stage,
+        JournalStage::UploadSucceeded
+            | JournalStage::Completing
+            | JournalStage::AwaitingServerRecovery
+    ) {
+        set_action_status(
+            &app,
+            &runtime,
+            DeviceActionUiPhase::Recovering,
+            Some(action_id),
+            "The server is reconciling an earlier desktop transcription attempt.",
+            false,
+            recovered
+                .selected_audio
+                .as_ref()
+                .map(|audio| audio.file_name.clone()),
+        );
+        runtime.finish_action(action_id);
         return DeviceActionExecutionOutcome::Abandoned(action_id);
     }
-    let transcription = match transcribe_with_one_safe_retry(
+    let claimed = Arc::new(Mutex::new(claimed));
+    let work = perform_claimed_action(
+        &app,
+        &runtime,
         client,
         base_url,
         &token,
-        &claimed,
-        &fence_receiver,
-        &selected,
-    )
-    .await
+        Arc::clone(&claimed),
+        fence_receiver.clone(),
+        &mut control,
+        recovered,
+    );
+    let renewal = renew_claim_until_failure(client, base_url, Arc::clone(&claimed), fence_receiver);
+    tokio::pin!(work);
+    tokio::pin!(renewal);
+    let outcome = tokio::select! {
+        outcome = &mut work => outcome,
+        _ = &mut renewal => {
+            let _ = action_runtime::record_stage(
+                &app,
+                &runtime,
+                action_id,
+                JournalStage::AwaitingServerRecovery,
+                None,
+            ).await;
+            set_action_status(
+                &app,
+                &runtime,
+                DeviceActionUiPhase::AuthorityLost,
+                Some(action_id),
+                "This Mac lost authority while the audio action was active. The server will recover it safely.",
+                false,
+                None,
+            );
+            DeviceActionExecutionOutcome::Abandoned(action_id)
+        }
+    };
+    runtime.finish_action(action_id);
+    outcome
+}
+
+async fn renew_claim_until_failure(
+    client: &reqwest::Client,
+    base_url: &str,
+    claimed: Arc<Mutex<ClaimedDeviceAction>>,
+    mut fence_receiver: watch::Receiver<Option<LiveDeviceActionFence>>,
+) {
+    let mut delay = CLAIM_RENEWAL_CADENCE;
+    loop {
+        let expected_fence = claimed.lock().await.fence.clone();
+        tokio::select! {
+            _ = tokio::time::sleep(delay) => {}
+            changed = fence_receiver.changed() => {
+                if changed.is_err() || !live_fence_matches(&fence_receiver, &expected_fence) {
+                    return;
+                }
+                continue;
+            }
+        }
+
+        let snapshot = claimed.lock().await.clone();
+        if !live_fence_matches(&fence_receiver, &snapshot.fence)
+            || Instant::now() >= snapshot.claim_deadline
+        {
+            return;
+        }
+        let Ok((token, metadata)) = company_os::conversation_credential().await else {
+            return;
+        };
+        if metadata.token_prefix != snapshot.fence.token_prefix
+            || metadata.device_id != snapshot.fence.device_id.to_string()
+        {
+            return;
+        }
+        let Some(claim) = snapshot.action.claim.as_ref() else {
+            return;
+        };
+        let request = RenewActionRequest {
+            process_owner_id: snapshot.fence.process_owner_id,
+            lease_generation: snapshot.fence.lease_generation,
+            manifest_digest: snapshot.fence.manifest_digest,
+            payload_digest: &snapshot.action.payload_digest,
+            claim_generation: claim.claim_generation,
+        };
+        let path = format!(
+            "/api/ext/v2/device-actions/{}/renew",
+            snapshot.action.action_id
+        );
+        let operation_started = Instant::now();
+        let renewed = post_action_with_one_safe_retry(
+            client,
+            base_url,
+            &token,
+            &path,
+            &request,
+            snapshot.claim_deadline,
+        )
+        .await;
+        let renewed = match renewed {
+            Ok(renewed) => renewed,
+            Err(ActionClientError::Retryable)
+                if Instant::now() + CLAIM_RETRY_CADENCE < snapshot.claim_deadline =>
+            {
+                delay = CLAIM_RETRY_CADENCE;
+                continue;
+            }
+            Err(_) => return,
+        };
+        let current_fence_deadline = fence_receiver
+            .borrow()
+            .as_ref()
+            .filter(|fence| fence.same_authority(&snapshot.fence))
+            .map(|fence| fence.expires_at)
+            .unwrap_or(operation_started);
+        let Ok(new_deadline) = validate_renewed_action(
+            &snapshot,
+            &renewed,
+            operation_started,
+            current_fence_deadline,
+        ) else {
+            return;
+        };
+        let mut current = claimed.lock().await;
+        if !same_action_identity(&current.action, &snapshot.action)
+            || current.action.claim != snapshot.action.claim
+        {
+            return;
+        }
+        current.action = renewed;
+        current.claim_deadline = new_deadline;
+        delay = CLAIM_RENEWAL_CADENCE;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn perform_claimed_action(
+    app: &tauri::AppHandle,
+    runtime: &DeviceActionRuntime,
+    client: &reqwest::Client,
+    base_url: &str,
+    token: &str,
+    claimed: Arc<Mutex<ClaimedDeviceAction>>,
+    mut fence_receiver: watch::Receiver<Option<LiveDeviceActionFence>>,
+    control: &mut watch::Receiver<DeviceActionControl>,
+    recovered: DeviceActionJournalEntry,
+) -> DeviceActionExecutionOutcome {
+    let action_id = recovered.identity.action_id;
+    let selected = if let Some(reference) = recovered
+        .selected_audio
+        .as_ref()
+        .filter(|_| recovered.stage.may_resume_file())
     {
-        Ok(result) => result,
-        Err(_) => {
-            return settle_failure(
+        set_action_status(
+            app,
+            runtime,
+            DeviceActionUiPhase::Recovering,
+            Some(action_id),
+            "Recovering the selected audio file without repeating completed work.",
+            true,
+            Some(reference.file_name.clone()),
+        );
+        match read_selected_audio_reference(reference).await {
+            Ok(audio) => audio,
+            Err(()) => {
+                return settle_and_present_failure(
+                    app,
+                    runtime,
+                    client,
+                    base_url,
+                    token,
+                    &claimed,
+                    &fence_receiver,
+                    DeviceActionFailureCode::AudioUnavailable,
+                    "The selected audio file changed or is no longer available.",
+                )
+                .await;
+            }
+        }
+    } else {
+        set_action_status(
+            app,
+            runtime,
+            DeviceActionUiPhase::WaitingForFile,
+            Some(action_id),
+            "Choose one audio file for the approved transcription.",
+            true,
+            None,
+        );
+        let expected_fence = claimed.lock().await.fence.clone();
+        let selection = await_action_future(
+            pick_one_audio_file(app),
+            control,
+            &mut fence_receiver,
+            &expected_fence,
+        )
+        .await;
+        let path = match selection {
+            AwaitedAction::Completed(Ok(Some(path))) => path,
+            AwaitedAction::Completed(Ok(None)) | AwaitedAction::Cancelled => {
+                return settle_and_present_failure(
+                    app,
+                    runtime,
+                    client,
+                    base_url,
+                    token,
+                    &claimed,
+                    &fence_receiver,
+                    DeviceActionFailureCode::UserCancelled,
+                    "Desktop audio transcription was cancelled.",
+                )
+                .await;
+            }
+            AwaitedAction::Completed(Err(())) => {
+                return settle_and_present_failure(
+                    app,
+                    runtime,
+                    client,
+                    base_url,
+                    token,
+                    &claimed,
+                    &fence_receiver,
+                    DeviceActionFailureCode::AudioUnavailable,
+                    "Company OS could not open the audio picker.",
+                )
+                .await;
+            }
+            AwaitedAction::AuthorityLost => {
+                return abandon_for_recovery(
+                    app,
+                    runtime,
+                    action_id,
+                    "This Mac lost authority before the file was selected.",
+                )
+                .await;
+            }
+        };
+        set_action_status(
+            app,
+            runtime,
+            DeviceActionUiPhase::ValidatingFile,
+            Some(action_id),
+            "Checking the selected audio file.",
+            true,
+            path.file_name()
+                .and_then(|value| value.to_str())
+                .map(str::to_string),
+        );
+        let audio = match read_selected_audio(&path).await {
+            Ok(audio) => audio,
+            Err(()) => {
+                return settle_and_present_failure(
+                    app,
+                    runtime,
+                    client,
+                    base_url,
+                    token,
+                    &claimed,
+                    &fence_receiver,
+                    DeviceActionFailureCode::AudioUnavailable,
+                    "The selected file is not a supported audio file.",
+                )
+                .await;
+            }
+        };
+        if action_runtime::record_selected_audio(app, runtime, action_id, audio.reference())
+            .await
+            .is_err()
+        {
+            return abandon_for_recovery(
+                app,
+                runtime,
+                action_id,
+                "The selected file could not be recorded for safe recovery.",
+            )
+            .await;
+        }
+        audio
+    };
+
+    if action_runtime::record_stage(app, runtime, action_id, JournalStage::UploadStarted, None)
+        .await
+        .is_err()
+    {
+        return abandon_for_recovery(
+            app,
+            runtime,
+            action_id,
+            "The upload could not be staged for safe recovery.",
+        )
+        .await;
+    }
+    set_action_status(
+        app,
+        runtime,
+        DeviceActionUiPhase::Uploading,
+        Some(action_id),
+        "Uploading the approved audio for server transcription.",
+        true,
+        Some(selected.filename.clone()),
+    );
+    let expected_fence = claimed.lock().await.fence.clone();
+    let upload_fence_receiver = fence_receiver.clone();
+    let upload = await_action_future(
+        transcribe_with_one_safe_retry(
+            client,
+            base_url,
+            token,
+            &claimed,
+            &upload_fence_receiver,
+            &selected,
+        ),
+        control,
+        &mut fence_receiver,
+        &expected_fence,
+    )
+    .await;
+    let transcription = match upload {
+        AwaitedAction::Completed(Ok(result)) => result,
+        AwaitedAction::Cancelled => {
+            return settle_and_present_failure(
+                app,
+                runtime,
                 client,
                 base_url,
-                &token,
+                token,
+                &claimed,
+                &fence_receiver,
+                DeviceActionFailureCode::UserCancelled,
+                "Desktop audio transcription was cancelled.",
+            )
+            .await;
+        }
+        AwaitedAction::Completed(Err(())) => {
+            return settle_and_present_failure(
+                app,
+                runtime,
+                client,
+                base_url,
+                token,
                 &claimed,
                 &fence_receiver,
                 DeviceActionFailureCode::UploadFailed,
+                "The audio upload did not finish. The server will reconcile any in-flight transcription.",
+            )
+            .await;
+        }
+        AwaitedAction::AuthorityLost => {
+            return abandon_for_recovery(
+                app,
+                runtime,
+                action_id,
+                "This Mac lost authority during upload. The server will recover the action safely.",
             )
             .await;
         }
@@ -358,28 +727,70 @@ pub(crate) async fn execute_claimed_action(
     let invocation_id = match Uuid::parse_str(&transcription.invocation_id) {
         Ok(invocation_id) => invocation_id,
         Err(_) => {
-            return settle_failure(
+            return settle_and_present_failure(
+                app,
+                runtime,
                 client,
                 base_url,
-                &token,
+                token,
                 &claimed,
                 &fence_receiver,
                 DeviceActionFailureCode::UploadFailed,
+                "Company OS returned an invalid transcription receipt.",
             )
             .await;
         }
     };
-    if !action_authority_is_live(&token, &claimed, &fence_receiver).await {
-        return DeviceActionExecutionOutcome::Abandoned(action_id);
+    if action_runtime::record_stage(
+        app,
+        runtime,
+        action_id,
+        JournalStage::UploadSucceeded,
+        Some(invocation_id),
+    )
+    .await
+    .is_err()
+    {
+        return abandon_for_recovery(
+            app,
+            runtime,
+            action_id,
+            "The transcription receipt could not be staged for recovery.",
+        )
+        .await;
     }
-    let Some(claim) = claimed.action.claim.as_ref() else {
-        return DeviceActionExecutionOutcome::Abandoned(action_id);
+    set_action_status(
+        app,
+        runtime,
+        DeviceActionUiPhase::Completing,
+        Some(action_id),
+        "Finishing the approved transcription action.",
+        false,
+        Some(selected.filename),
+    );
+    let _ = action_runtime::record_stage(
+        app,
+        runtime,
+        action_id,
+        JournalStage::Completing,
+        Some(invocation_id),
+    )
+    .await;
+    let snapshot = claimed.lock().await.clone();
+    let Some(claim) = snapshot.action.claim.as_ref() else {
+        return abandon_for_recovery(
+            app,
+            runtime,
+            action_id,
+            "The server claim receipt is unavailable.",
+        )
+        .await;
     };
     let request = CompleteActionRequest {
-        process_owner_id: claimed.fence.process_owner_id,
-        lease_generation: claimed.fence.lease_generation,
-        manifest_digest: claimed.fence.manifest_digest,
-        payload_digest: &claimed.action.payload_digest,
+        process_owner_id: snapshot.fence.process_owner_id,
+        lease_generation: snapshot.fence.lease_generation,
+        manifest_digest: snapshot.fence.manifest_digest,
+        payload_digest: &snapshot.action.payload_digest,
         claim_generation: claim.claim_generation,
         transcription_invocation_id: invocation_id,
     };
@@ -387,16 +798,99 @@ pub(crate) async fn execute_claimed_action(
     match post_action_with_one_safe_retry(
         client,
         base_url,
-        &token,
+        token,
         &path,
         &request,
-        claimed.claim_deadline,
+        snapshot.claim_deadline,
     )
     .await
-    .and_then(|completed| validate_completed_action(&claimed.action, completed, invocation_id))
-    {
-        Ok(()) => DeviceActionExecutionOutcome::Settled,
-        Err(_) => DeviceActionExecutionOutcome::Abandoned(action_id),
+    .and_then(|completed| {
+        validate_completed_action(&snapshot.action, completed, invocation_id)
+    }) {
+        Ok(()) => {
+            let _ = action_runtime::clear_entry(app, runtime, action_id).await;
+            set_action_status(
+                app,
+                runtime,
+                DeviceActionUiPhase::Completed,
+                Some(action_id),
+                "The audio was transcribed and returned to the original job.",
+                false,
+                None,
+            );
+            DeviceActionExecutionOutcome::Settled
+        }
+        Err(_) => {
+            abandon_for_recovery(
+                app,
+                runtime,
+                action_id,
+                "The transcription finished, but its completion receipt is being recovered by the server.",
+            )
+            .await
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn settle_and_present_failure(
+    app: &tauri::AppHandle,
+    runtime: &DeviceActionRuntime,
+    client: &reqwest::Client,
+    base_url: &str,
+    token: &str,
+    claimed: &Arc<Mutex<ClaimedDeviceAction>>,
+    fence_receiver: &watch::Receiver<Option<LiveDeviceActionFence>>,
+    failure_code: DeviceActionFailureCode,
+    fallback_message: &str,
+) -> DeviceActionExecutionOutcome {
+    let snapshot = claimed.lock().await.clone();
+    let action_id = snapshot.action_id();
+    let result = settle_failure(
+        client,
+        base_url,
+        token,
+        &snapshot,
+        fence_receiver,
+        failure_code,
+    )
+    .await;
+    match result {
+        Ok(DeviceActionStatus::Completed) => {
+            let _ = action_runtime::clear_entry(app, runtime, action_id).await;
+            set_action_status(
+                app,
+                runtime,
+                DeviceActionUiPhase::Completed,
+                Some(action_id),
+                "The server completed the transcription while the client was recovering.",
+                false,
+                None,
+            );
+            DeviceActionExecutionOutcome::Settled
+        }
+        Ok(DeviceActionStatus::Failed) => {
+            let _ = action_runtime::clear_entry(app, runtime, action_id).await;
+            let phase = if failure_code == DeviceActionFailureCode::UserCancelled {
+                DeviceActionUiPhase::Cancelled
+            } else {
+                DeviceActionUiPhase::Failed
+            };
+            set_action_status(
+                app,
+                runtime,
+                phase,
+                Some(action_id),
+                fallback_message,
+                false,
+                None,
+            );
+            DeviceActionExecutionOutcome::Settled
+        }
+        Ok(DeviceActionStatus::Indeterminate) | Err(_) => {
+            abandon_for_recovery(app, runtime, action_id, fallback_message).await
+        }
+        Ok(_) => abandon_for_recovery(app, runtime, action_id, fallback_message).await,
     }
 }
 
@@ -407,14 +901,16 @@ async fn settle_failure(
     claimed: &ClaimedDeviceAction,
     fence_receiver: &watch::Receiver<Option<LiveDeviceActionFence>>,
     failure_code: DeviceActionFailureCode,
-) -> DeviceActionExecutionOutcome {
+) -> Result<DeviceActionStatus, ActionClientError> {
     let action_id = claimed.action_id();
     if !action_authority_is_live(token, claimed, fence_receiver).await {
-        return DeviceActionExecutionOutcome::Abandoned(action_id);
+        return Err(ActionClientError::FenceTerminal);
     }
-    let Some(claim) = claimed.action.claim.as_ref() else {
-        return DeviceActionExecutionOutcome::Abandoned(action_id);
-    };
+    let claim = claimed
+        .action
+        .claim
+        .as_ref()
+        .ok_or(ActionClientError::Contract)?;
     let request = FailActionRequest {
         process_owner_id: claimed.fence.process_owner_id,
         lease_generation: claimed.fence.lease_generation,
@@ -424,7 +920,7 @@ async fn settle_failure(
         failure_code,
     };
     let path = format!("/api/ext/v2/device-actions/{action_id}/fail");
-    match post_action_with_one_safe_retry(
+    let settled = post_action_with_one_safe_retry(
         client,
         base_url,
         token,
@@ -432,12 +928,9 @@ async fn settle_failure(
         &request,
         claimed.claim_deadline,
     )
-    .await
-    .and_then(|failed| validate_failed_action(&claimed.action, failed, failure_code))
-    {
-        Ok(()) => DeviceActionExecutionOutcome::Settled,
-        Err(_) => DeviceActionExecutionOutcome::Abandoned(action_id),
-    }
+    .await?;
+    validate_failure_settlement(&claimed.action, &settled, failure_code)?;
+    Ok(settled.status)
 }
 
 async fn action_authority_is_live(
@@ -457,6 +950,83 @@ async fn action_authority_is_live(
                 && metadata.token_prefix == claimed.fence.token_prefix
                 && metadata.device_id == claimed.fence.device_id.to_string()
     )
+}
+
+async fn abandon_for_recovery(
+    app: &tauri::AppHandle,
+    runtime: &DeviceActionRuntime,
+    action_id: Uuid,
+    message: &str,
+) -> DeviceActionExecutionOutcome {
+    let _ = action_runtime::record_stage(
+        app,
+        runtime,
+        action_id,
+        JournalStage::AwaitingServerRecovery,
+        None,
+    )
+    .await;
+    set_action_status(
+        app,
+        runtime,
+        DeviceActionUiPhase::Recovering,
+        Some(action_id),
+        message,
+        false,
+        None,
+    );
+    DeviceActionExecutionOutcome::Abandoned(action_id)
+}
+
+fn set_action_status(
+    app: &tauri::AppHandle,
+    runtime: &DeviceActionRuntime,
+    phase: DeviceActionUiPhase,
+    action_id: Option<Uuid>,
+    message: &str,
+    cancellable: bool,
+    file_name: Option<String>,
+) {
+    runtime.set_status(
+        app,
+        DeviceActionUiStatus {
+            phase,
+            action_id,
+            message: message.to_string(),
+            cancellable,
+            file_name,
+        },
+    );
+}
+
+enum AwaitedAction<T> {
+    Completed(T),
+    Cancelled,
+    AuthorityLost,
+}
+
+async fn await_action_future<T>(
+    future: impl std::future::Future<Output = T>,
+    control: &mut watch::Receiver<DeviceActionControl>,
+    fence_receiver: &mut watch::Receiver<Option<LiveDeviceActionFence>>,
+    expected_fence: &LiveDeviceActionFence,
+) -> AwaitedAction<T> {
+    tokio::pin!(future);
+    loop {
+        tokio::select! {
+            result = &mut future => return AwaitedAction::Completed(result),
+            changed = control.changed() => {
+                if changed.is_err() || *control.borrow_and_update() == DeviceActionControl::CancelRequested {
+                    return AwaitedAction::Cancelled;
+                }
+            }
+            changed = fence_receiver.changed() => {
+                if changed.is_err() || !live_fence_matches(fence_receiver, expected_fence) {
+                    return AwaitedAction::AuthorityLost;
+                }
+            }
+        }
+    }
 }
 
 async fn next_action(
@@ -589,12 +1159,10 @@ fn validate_action(
         return Err(ActionClientError::Contract);
     }
     if let Some(claim) = &action.claim {
-        let claim_ttl = claim.expires_at.signed_duration_since(claim.claimed_at);
         if claim.claim_generation == 0
             || claim.lease_generation == 0
             || !is_manifest_digest(&claim.manifest_digest)
-            || claim_ttl <= chrono::Duration::zero()
-            || claim_ttl > chrono::Duration::seconds(90)
+            || claim.expires_at <= claim.claimed_at
             || claim.claimed_at < action.requested_at
             || claim.expires_at > action.expires_at
         {
@@ -603,8 +1171,11 @@ fn validate_action(
     }
     let claim_required = matches!(
         action.status,
-        DeviceActionStatus::Claimed | DeviceActionStatus::Completed | DeviceActionStatus::Failed
-    );
+        DeviceActionStatus::Claimed
+            | DeviceActionStatus::Completed
+            | DeviceActionStatus::Indeterminate
+    ) || (action.status == DeviceActionStatus::Failed
+        && action.failure_code != Some(DeviceActionFailureCode::RunCancelled));
     let claim_forbidden = matches!(
         action.status,
         DeviceActionStatus::Prepared | DeviceActionStatus::Pending
@@ -613,14 +1184,22 @@ fn validate_action(
         return Err(ActionClientError::Contract);
     }
     let completed = action.status == DeviceActionStatus::Completed;
+    let indeterminate = action.status == DeviceActionStatus::Indeterminate;
     let has_valid_transcription = action.transcription_invocation_id.is_some()
         && action
             .transcript_digest
             .as_ref()
             .is_some_and(|digest| is_sha256_hex(digest));
-    if (completed && !has_valid_transcription)
+    let has_indeterminate_binding = action.transcription_invocation_id.is_some()
+        && action.transcript_digest.is_none()
+        && action.indeterminate_reason.is_some();
+    if (completed && (!has_valid_transcription || action.indeterminate_reason.is_some()))
+        || (indeterminate && !has_indeterminate_binding)
         || (!completed
-            && (action.transcription_invocation_id.is_some() || action.transcript_digest.is_some()))
+            && !indeterminate
+            && (action.transcription_invocation_id.is_some()
+                || action.transcript_digest.is_some()
+                || action.indeterminate_reason.is_some()))
     {
         return Err(ActionClientError::Contract);
     }
@@ -630,7 +1209,10 @@ fn validate_action(
     }
     let terminal = matches!(
         action.status,
-        DeviceActionStatus::Completed | DeviceActionStatus::Failed | DeviceActionStatus::Expired
+        DeviceActionStatus::Completed
+            | DeviceActionStatus::Failed
+            | DeviceActionStatus::Expired
+            | DeviceActionStatus::Indeterminate
     );
     if terminal != action.finished_at.is_some() {
         return Err(ActionClientError::Contract);
@@ -659,7 +1241,16 @@ fn validate_claim_response(
         return Err(ActionClientError::FenceTerminal);
     }
     if let Some(previous) = &candidate.claim {
-        if claim.claim_generation <= previous.claim_generation {
+        let idempotent_live_claim = candidate.status == DeviceActionStatus::Claimed
+            && previous.process_owner_id == fence.process_owner_id
+            && previous.lease_generation == fence.lease_generation
+            && previous.manifest_digest == fence.manifest_digest
+            && previous.expires_at > Utc::now();
+        if idempotent_live_claim {
+            if claim != previous {
+                return Err(ActionClientError::FenceTerminal);
+            }
+        } else if claim.claim_generation <= previous.claim_generation {
             return Err(ActionClientError::FenceTerminal);
         }
     }
@@ -675,6 +1266,52 @@ fn validate_claim_response(
     Ok((operation_started + claim_ttl).min(fence.expires_at))
 }
 
+fn validate_renewed_action(
+    original: &ClaimedDeviceAction,
+    renewed: &DeviceActionDto,
+    operation_started: Instant,
+    current_fence_deadline: Instant,
+) -> Result<Instant, ActionClientError> {
+    validate_action(renewed, original.fence.device_id)?;
+    if !same_action_identity(&original.action, renewed)
+        || renewed.status != DeviceActionStatus::Claimed
+    {
+        return Err(ActionClientError::Contract);
+    }
+    let prior = original
+        .action
+        .claim
+        .as_ref()
+        .ok_or(ActionClientError::Contract)?;
+    let next = renewed.claim.as_ref().ok_or(ActionClientError::Contract)?;
+    if next.process_owner_id != prior.process_owner_id
+        || next.lease_generation != prior.lease_generation
+        || next.manifest_digest != prior.manifest_digest
+        || next.claim_generation != prior.claim_generation
+        || next.claimed_at != prior.claimed_at
+        || next.expires_at < prior.expires_at
+    {
+        return Err(ActionClientError::FenceTerminal);
+    }
+    let extension = next
+        .expires_at
+        .signed_duration_since(prior.expires_at)
+        .to_std()
+        .map_err(|_| ActionClientError::Contract)?;
+    if extension > MAX_CLAIM_TTL {
+        return Err(ActionClientError::Contract);
+    }
+    let deadline = original
+        .claim_deadline
+        .checked_add(extension)
+        .unwrap_or(current_fence_deadline)
+        .min(current_fence_deadline);
+    if deadline <= operation_started {
+        return Err(ActionClientError::FenceTerminal);
+    }
+    Ok(deadline)
+}
+
 fn validate_completed_action(
     original: &DeviceActionDto,
     completed: DeviceActionDto,
@@ -684,27 +1321,50 @@ fn validate_completed_action(
     if !same_action_identity(original, &completed)
         || completed.status != DeviceActionStatus::Completed
         || completed.transcription_invocation_id != Some(invocation_id)
-        || completed.claim != original.claim
+        || !settlement_claim_matches(original.claim.as_ref(), completed.claim.as_ref())
     {
         return Err(ActionClientError::Contract);
     }
     Ok(())
 }
 
-fn validate_failed_action(
+fn validate_failure_settlement(
     original: &DeviceActionDto,
-    failed: DeviceActionDto,
+    settled: &DeviceActionDto,
     failure_code: DeviceActionFailureCode,
 ) -> Result<(), ActionClientError> {
-    validate_action(&failed, original.payload.device_id)?;
-    if !same_action_identity(original, &failed)
-        || failed.status != DeviceActionStatus::Failed
-        || failed.failure_code != Some(failure_code)
-        || failed.claim != original.claim
+    validate_action(settled, original.payload.device_id)?;
+    if !same_action_identity(original, settled)
+        || !settlement_claim_matches(original.claim.as_ref(), settled.claim.as_ref())
     {
         return Err(ActionClientError::Contract);
     }
+    match settled.status {
+        DeviceActionStatus::Failed
+            if settled.failure_code == Some(failure_code)
+                || settled.failure_code == Some(DeviceActionFailureCode::RunCancelled) => {}
+        DeviceActionStatus::Completed | DeviceActionStatus::Indeterminate => {}
+        _ => return Err(ActionClientError::Contract),
+    }
     Ok(())
+}
+
+fn settlement_claim_matches(
+    original: Option<&DeviceActionClaim>,
+    settled: Option<&DeviceActionClaim>,
+) -> bool {
+    match (original, settled) {
+        (None, None) => true,
+        (Some(original), Some(settled)) => {
+            settled.process_owner_id == original.process_owner_id
+                && settled.lease_generation == original.lease_generation
+                && settled.manifest_digest == original.manifest_digest
+                && settled.claim_generation == original.claim_generation
+                && settled.claimed_at == original.claimed_at
+                && settled.expires_at >= original.expires_at
+        }
+        _ => false,
+    }
 }
 
 fn same_action_identity(left: &DeviceActionDto, right: &DeviceActionDto) -> bool {
@@ -799,6 +1459,9 @@ async fn pick_one_audio_file(app: &tauri::AppHandle) -> Result<Option<PathBuf>, 
 }
 
 async fn read_selected_audio(path: &Path) -> Result<SelectedAudio, ()> {
+    if !path.is_absolute() {
+        return Err(());
+    }
     let link_metadata = tokio::fs::symlink_metadata(path).await.map_err(|_| ())?;
     if link_metadata.file_type().is_symlink() || !link_metadata.is_file() {
         return Err(());
@@ -823,11 +1486,51 @@ async fn read_selected_audio(path: &Path) -> Result<SelectedAudio, ()> {
     if bytes.is_empty() || bytes.len() as u64 > MAX_AUDIO_BYTES {
         return Err(());
     }
+    let sha256 = format!("{:x}", Sha256::digest(&bytes));
     Ok(SelectedAudio {
         bytes,
+        path: path.to_path_buf(),
         filename,
         mime_type,
+        sha256,
     })
+}
+
+impl SelectedAudio {
+    fn reference(&self) -> SelectedAudioReference {
+        SelectedAudioReference {
+            path: self.path.clone(),
+            file_name: self.filename.clone(),
+            mime_type: self.mime_type.to_string(),
+            byte_length: self.bytes.len() as u64,
+            sha256: self.sha256.clone(),
+        }
+    }
+}
+
+async fn read_selected_audio_reference(
+    reference: &SelectedAudioReference,
+) -> Result<SelectedAudio, ()> {
+    let selected = read_selected_audio(&reference.path).await?;
+    if selected.filename != reference.file_name
+        || selected.mime_type != reference.mime_type
+        || selected.bytes.len() as u64 != reference.byte_length
+        || selected.sha256 != reference.sha256
+    {
+        return Err(());
+    }
+    Ok(selected)
+}
+
+fn journal_identity(action: &DeviceActionDto) -> JournalActionIdentity {
+    JournalActionIdentity {
+        action_id: action.action_id,
+        device_id: action.payload.device_id,
+        payload_digest: action.payload_digest.clone(),
+        transcription_idempotency_key: action.transcription_idempotency_key,
+        requested_at: action.requested_at,
+        expires_at: action.expires_at,
+    }
 }
 
 fn mime_type_for_path(path: &Path) -> Option<&'static str> {
@@ -847,20 +1550,30 @@ async fn transcribe_with_one_safe_retry(
     client: &reqwest::Client,
     base_url: &str,
     token: &str,
-    claimed: &ClaimedDeviceAction,
+    claimed: &Arc<Mutex<ClaimedDeviceAction>>,
     fence_receiver: &watch::Receiver<Option<LiveDeviceActionFence>>,
     selected: &SelectedAudio,
 ) -> Result<company_os::TranscriptionResult, ()> {
-    let idempotency_key = claimed.action.transcription_idempotency_key.to_string();
     for attempt in 0..2 {
-        if !live_fence_matches(fence_receiver, &claimed.fence)
-            || Instant::now() >= claimed.claim_deadline
+        let snapshot = claimed.lock().await.clone();
+        if !live_fence_matches(fence_receiver, &snapshot.fence)
+            || Instant::now() >= snapshot.claim_deadline
         {
             return Err(());
         }
-        let remaining = claimed
+        let remaining = snapshot
             .claim_deadline
             .saturating_duration_since(Instant::now());
+        let claim = snapshot.action.claim.as_ref().ok_or(())?;
+        let idempotency_key = snapshot.action.transcription_idempotency_key.to_string();
+        let authority = company_os::DeviceActionTranscriptionAuthority {
+            action_id: snapshot.action.action_id,
+            payload_digest: snapshot.action.payload_digest.clone(),
+            claim_generation: claim.claim_generation,
+            process_owner_id: snapshot.fence.process_owner_id,
+            lease_generation: snapshot.fence.lease_generation,
+            manifest_digest: snapshot.fence.manifest_digest.to_string(),
+        };
         let request = company_os::transcribe_audio_at(
             client,
             base_url,
@@ -868,9 +1581,10 @@ async fn transcribe_with_one_safe_retry(
             selected.bytes.clone(),
             &selected.filename,
             selected.mime_type,
-            claimed.action.payload.language.as_deref(),
-            claimed.action.payload.context.as_deref(),
+            snapshot.action.payload.language.as_deref(),
+            snapshot.action.payload.context.as_deref(),
             &idempotency_key,
+            Some(&authority),
         );
         let result = tokio::time::timeout(remaining, request)
             .await
@@ -935,6 +1649,7 @@ mod tests {
             transcription_invocation_id: None,
             transcript_digest: None,
             failure_code: None,
+            indeterminate_reason: None,
             requested_at: DateTime::parse_from_rfc3339("2026-07-24T02:00:00Z")
                 .unwrap()
                 .with_timezone(&Utc),
@@ -958,6 +1673,61 @@ mod tests {
                 .unwrap()
                 .with_timezone(&Utc),
         }
+    }
+
+    fn live_claimed_action(generation: u64) -> DeviceActionDto {
+        let now = Utc::now();
+        let mut action = action(DeviceActionStatus::Claimed, None);
+        action.requested_at = now - chrono::Duration::minutes(1);
+        action.expires_at = now + chrono::Duration::minutes(9);
+        action.claim = Some(DeviceActionClaim {
+            process_owner_id: Uuid::parse_str(OWNER).unwrap(),
+            lease_generation: 7,
+            manifest_digest: MANIFEST.to_string(),
+            claim_generation: generation,
+            claimed_at: now - chrono::Duration::seconds(5),
+            expires_at: now + chrono::Duration::seconds(85),
+        });
+        action
+    }
+
+    fn recovery_entry(action: &DeviceActionDto, stage: JournalStage) -> DeviceActionJournalEntry {
+        DeviceActionJournalEntry {
+            identity: journal_identity(action),
+            stage,
+            selected_audio: stage.may_resume_file().then(|| SelectedAudioReference {
+                path: PathBuf::from("/tmp/issue.wav"),
+                file_name: "issue.wav".to_string(),
+                mime_type: "audio/wav".to_string(),
+                byte_length: 5,
+                sha256: "b".repeat(64),
+            }),
+            transcription_invocation_id: matches!(
+                stage,
+                JournalStage::UploadSucceeded | JournalStage::Completing
+            )
+            .then(|| Uuid::parse_str(INVOCATION).unwrap()),
+            updated_at: Utc::now(),
+        }
+    }
+
+    fn selected_audio(bytes: &[u8]) -> SelectedAudio {
+        SelectedAudio {
+            bytes: bytes.to_vec(),
+            path: PathBuf::from("/tmp/issue.wav"),
+            filename: "issue.wav".to_string(),
+            mime_type: "audio/wav",
+            sha256: format!("{:x}", Sha256::digest(bytes)),
+        }
+    }
+
+    fn request_body(request: &[u8]) -> &[u8] {
+        let start = request
+            .windows(4)
+            .position(|window| window == b"\r\n\r\n")
+            .expect("fixture request has headers")
+            + 4;
+        &request[start..]
     }
 
     fn fence() -> LiveDeviceActionFence {
@@ -1052,7 +1822,7 @@ mod tests {
                 &format!("http://{address}"),
                 TOKEN,
                 &rx,
-                None,
+                &[],
             )
             .await,
             Err(ActionClientError::FenceTerminal)
@@ -1080,7 +1850,7 @@ mod tests {
         .await;
         let (_tx, rx) = watch::channel(Some(fence()));
         assert!(matches!(
-            poll_and_claim_if_live(&reqwest::Client::new(), &base_url, TOKEN, &rx, None).await,
+            poll_and_claim_if_live(&reqwest::Client::new(), &base_url, TOKEN, &rx, &[]).await,
             Err(ActionClientError::FenceTerminal)
         ));
         let poll = requests.recv().await.unwrap();
@@ -1093,16 +1863,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_untracked_same_process_claim_is_suppressed_until_server_recovery() {
-        let already_claimed = action(DeviceActionStatus::Claimed, Some(claim(1)));
+    async fn provider_edge_journal_suppresses_a_live_claim_until_server_recovery() {
+        let already_claimed = live_claimed_action(1);
         let (base_url, mut requests) = fixture_server(vec![ResponseSpec {
             status: "200 OK",
             body: json!({"data":{"action":action_json(&already_claimed)}}),
         }])
         .await;
         let (_tx, rx) = watch::channel(Some(fence()));
+        let recovery = recovery_entry(&already_claimed, JournalStage::UploadStarted);
         assert!(matches!(
-            poll_and_claim_if_live(&reqwest::Client::new(), &base_url, TOKEN, &rx, None).await,
+            poll_and_claim_if_live(
+                &reqwest::Client::new(),
+                &base_url,
+                TOKEN,
+                &rx,
+                &[recovery],
+            )
+            .await,
             Ok(DeviceActionPoll::Suppressed(action_id))
                 if action_id == Uuid::parse_str(ACTION).unwrap()
         ));
@@ -1135,7 +1913,7 @@ mod tests {
         .await;
         let (_tx, rx) = watch::channel(Some(fence()));
         assert!(matches!(
-            poll_and_claim_if_live(&reqwest::Client::new(), &base_url, TOKEN, &rx, None).await,
+            poll_and_claim_if_live(&reqwest::Client::new(), &base_url, TOKEN, &rx, &[]).await,
             Ok(DeviceActionPoll::Claimed(_))
         ));
         requests.recv().await.unwrap();
@@ -1179,11 +1957,8 @@ mod tests {
         ])
         .await;
         let (_tx, rx) = watch::channel(Some(claimed_action.fence.clone()));
-        let selected = SelectedAudio {
-            bytes: b"exact-audio-payload".to_vec(),
-            filename: "issue.wav".to_string(),
-            mime_type: "audio/wav",
-        };
+        let selected = selected_audio(b"exact-audio-payload");
+        let claimed_action = Arc::new(Mutex::new(claimed_action));
         let result = transcribe_with_one_safe_retry(
             &reqwest::Client::new(),
             &base_url,
@@ -1198,15 +1973,27 @@ mod tests {
 
         let first = requests.recv().await.unwrap();
         let second = requests.recv().await.unwrap();
-        let first_text = String::from_utf8_lossy(&first);
-        let second_text = String::from_utf8_lossy(&second);
+        let first_text = String::from_utf8_lossy(&first).to_ascii_lowercase();
+        let second_text = String::from_utf8_lossy(&second).to_ascii_lowercase();
         for request in [&first_text, &second_text] {
-            assert!(request.starts_with("POST /api/ext/v2/voice/transcribe "));
-            assert!(request
-                .to_ascii_lowercase()
-                .contains(&format!("idempotency-key: {IDEMPOTENCY}")));
+            assert!(request.starts_with("post /api/ext/v2/voice/transcribe "));
+            assert!(request.contains(&format!("idempotency-key: {IDEMPOTENCY}")));
+            assert!(request.contains(&format!("x-company-os-device-action-id: {ACTION}")));
+            assert!(request.contains(&format!(
+                "x-company-os-device-action-payload-digest: {}",
+                hash_payload(&payload())
+            )));
+            assert!(request.contains("x-company-os-device-action-claim-generation: 1"));
+            assert!(request.contains(&format!(
+                "x-company-os-device-action-process-owner-id: {OWNER}"
+            )));
+            assert!(request.contains("x-company-os-device-action-lease-generation: 7"));
+            assert!(request.contains(&format!(
+                "x-company-os-device-action-manifest-digest: {MANIFEST}"
+            )));
             assert!(request.contains("exact-audio-payload"));
         }
+        assert_eq!(request_body(&first), request_body(&second));
         assert!(requests.try_recv().is_err());
     }
 
@@ -1224,11 +2011,8 @@ mod tests {
             }])
             .await;
             let (_tx, rx) = watch::channel(Some(claimed_action.fence.clone()));
-            let selected = SelectedAudio {
-                bytes: b"one-attempt".to_vec(),
-                filename: "issue.wav".to_string(),
-                mime_type: "audio/wav",
-            };
+            let selected = selected_audio(b"one-attempt");
+            let claimed_action = Arc::new(Mutex::new(claimed_action));
             assert!(transcribe_with_one_safe_retry(
                 &reqwest::Client::new(),
                 &base_url,
@@ -1269,7 +2053,7 @@ mod tests {
             .await;
             let (_tx, rx) = watch::channel(Some(fence()));
             assert!(
-                poll_and_claim_if_live(&reqwest::Client::new(), &base_url, TOKEN, &rx, None,)
+                poll_and_claim_if_live(&reqwest::Client::new(), &base_url, TOKEN, &rx, &[])
                     .await
                     .is_err()
             );
@@ -1277,6 +2061,70 @@ mod tests {
             requests.recv().await.unwrap();
             assert!(requests.try_recv().is_err());
         }
+    }
+
+    #[test]
+    fn renewal_accepts_server_extension_without_changing_the_claim_fence() {
+        let original_action = live_claimed_action(3);
+        let original_deadline = Instant::now() + Duration::from_secs(70);
+        let original = ClaimedDeviceAction {
+            action: original_action.clone(),
+            fence: fence(),
+            claim_deadline: original_deadline,
+        };
+        let mut renewed = original_action;
+        renewed.claim.as_mut().unwrap().expires_at += chrono::Duration::seconds(30);
+
+        let fence_deadline = Instant::now() + Duration::from_secs(120);
+        let renewed_deadline =
+            validate_renewed_action(&original, &renewed, Instant::now(), fence_deadline)
+                .expect("the server may extend the same fenced claim");
+        assert!(renewed_deadline > original_deadline);
+        assert!(renewed_deadline <= fence_deadline);
+
+        renewed.claim.as_mut().unwrap().claim_generation += 1;
+        assert_eq!(
+            validate_renewed_action(&original, &renewed, Instant::now(), fence_deadline),
+            Err(ActionClientError::FenceTerminal)
+        );
+    }
+
+    #[test]
+    fn failure_settlement_accepts_only_bound_terminal_server_outcomes() {
+        let original = live_claimed_action(2);
+        let mut failed = original.clone();
+        failed.status = DeviceActionStatus::Failed;
+        failed.failure_code = Some(DeviceActionFailureCode::RunCancelled);
+        failed.finished_at = Some(Utc::now());
+        assert!(validate_failure_settlement(
+            &original,
+            &failed,
+            DeviceActionFailureCode::UploadFailed,
+        )
+        .is_ok());
+
+        let mut completed = original.clone();
+        completed.status = DeviceActionStatus::Completed;
+        completed.transcription_invocation_id = Some(Uuid::parse_str(INVOCATION).unwrap());
+        completed.transcript_digest = Some("c".repeat(64));
+        completed.finished_at = Some(Utc::now());
+        completed.claim.as_mut().unwrap().expires_at += chrono::Duration::seconds(20);
+        assert!(validate_failure_settlement(
+            &original,
+            &completed,
+            DeviceActionFailureCode::UserCancelled,
+        )
+        .is_ok());
+
+        completed.claim.as_mut().unwrap().lease_generation += 1;
+        assert_eq!(
+            validate_failure_settlement(
+                &original,
+                &completed,
+                DeviceActionFailureCode::UserCancelled,
+            ),
+            Err(ActionClientError::Contract)
+        );
     }
 
     #[test]
@@ -1339,6 +2187,8 @@ mod tests {
         assert!(presence.contains("poll_and_claim_if_live"));
         assert!(presence.contains("DeviceActionPoll::Claimed(claimed)"));
         assert!(presence.contains("execute_claimed_action"));
+        assert!(presence.contains("let task = tokio::spawn"));
+        assert!(presence.contains("ActiveDeviceActionExecution"));
         assert!(
             source.find("pick_one_audio_file").unwrap()
                 < source.find("transcribe_with_one_safe_retry").unwrap()

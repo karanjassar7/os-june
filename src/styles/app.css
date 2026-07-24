@@ -26964,6 +26964,83 @@ button.memory-project:hover {
   line-height: 1.4;
 }
 
+.device-action-tray {
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+}
+
+.device-action-tray-header {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-sm);
+  gap: var(--sp-2);
+}
+
+.device-action-tray-header strong {
+  min-width: 0;
+  color: var(--foreground);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  line-height: 1.35;
+}
+
+.device-action-tray-spinner {
+  margin-left: auto;
+}
+
+.device-action-tray-body {
+  display: grid;
+  min-width: 0;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-1);
+}
+
+.device-action-tray-body p,
+.device-action-tray-error {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.device-action-tray-body p {
+  color: var(--foreground);
+}
+
+.device-action-tray-body span {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-action-tray-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.device-action-tray-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-sm);
+  gap: var(--sp-1);
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-sm);
+}
+
+.device-action-tray-error {
+  color: var(--destructive);
+}
+
+.device-action-tray[data-phase="completed"] .connector-approvals-stack-mark {
+  color: var(--success);
+}
+
+.device-action-tray[data-phase="failed"] .connector-approvals-stack-mark,
+.device-action-tray[data-phase="authority_lost"] .connector-approvals-stack-mark {
+  color: var(--destructive);
+}
+
 /* The funding notice's settle: a short rise as the tray appears. */
 @keyframes connector-approvals-settle {
   from {

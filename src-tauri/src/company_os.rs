@@ -10,7 +10,6 @@
 use crate::domain::types::AppError;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use rand::RngCore;
-use reqwest::multipart::{Form, Part};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{sync::OnceLock, time::Duration};
@@ -32,6 +31,12 @@ const AUTHORIZATION_CODE_PREFIX: &str = "coauth_";
 const TOKEN_PREFIX: &str = "coext_";
 const CONVERSATION_CLIENT_PROFILE: &str = "conversation-v1";
 const CONVERSATION_SCOPES: [&str; 2] = ["ext.voice", "copilot.use"];
+const DEVICE_ACTION_ID_HEADER: &str = "x-company-os-device-action-id";
+const DEVICE_ACTION_PAYLOAD_DIGEST_HEADER: &str = "x-company-os-device-action-payload-digest";
+const DEVICE_ACTION_CLAIM_GENERATION_HEADER: &str = "x-company-os-device-action-claim-generation";
+const DEVICE_ACTION_PROCESS_OWNER_HEADER: &str = "x-company-os-device-action-process-owner-id";
+const DEVICE_ACTION_LEASE_GENERATION_HEADER: &str = "x-company-os-device-action-lease-generation";
+const DEVICE_ACTION_MANIFEST_DIGEST_HEADER: &str = "x-company-os-device-action-manifest-digest";
 const STATE_RANDOM_BYTES: usize = 24;
 const PKCE_RANDOM_BYTES: usize = 32;
 const BUILD_COMPANY_OS_WEB_URL: Option<&str> = option_env!("COMPANY_OS_WEB_URL");
@@ -166,6 +171,22 @@ pub struct TranscriptionResult {
     pub text: String,
     pub provider: String,
     pub language: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DeviceActionTranscriptionAuthority {
+    pub action_id: uuid::Uuid,
+    pub payload_digest: String,
+    pub claim_generation: u64,
+    pub process_owner_id: uuid::Uuid,
+    pub lease_generation: u64,
+    pub manifest_digest: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PreparedTranscriptionMultipart {
+    content_type: String,
+    body: Vec<u8>,
 }
 
 #[tauri::command]
@@ -323,6 +344,7 @@ pub async fn transcribe_audio(
         language,
         context,
         idempotency_key,
+        None,
     )
     .await
 }
@@ -338,6 +360,7 @@ pub(crate) async fn transcribe_audio_at(
     language: Option<&str>,
     context: Option<&str>,
     idempotency_key: &str,
+    device_action: Option<&DeviceActionTranscriptionAuthority>,
 ) -> Result<TranscriptionResult, AppError> {
     let idempotency_key = uuid::Uuid::parse_str(idempotency_key)
         .map_err(|_| {
@@ -347,25 +370,51 @@ pub(crate) async fn transcribe_audio_at(
             )
         })?
         .to_string();
-    let part = Part::bytes(audio)
-        .file_name(filename.to_string())
-        .mime_str(mime_type)
-        .map_err(|error| AppError::new("company_os_request_failed", error.to_string()))?;
-    let mut form = Form::new().part("audio", part);
-    if let Some(language) = language.map(str::trim).filter(|value| !value.is_empty()) {
-        form = form.text("language", language.to_string());
-    }
-    if let Some(context) = context.map(str::trim).filter(|value| !value.is_empty()) {
-        form = form.text("context", context.to_string());
-    }
-    let response = client
+    let prepared = prepare_transcription_multipart(
+        &audio,
+        filename,
+        mime_type,
+        language,
+        context,
+        &idempotency_key,
+    )?;
+    let mut request = client
         .post(format!(
             "{}/api/ext/v2/voice/transcribe",
             base_url.trim_end_matches('/')
         ))
         .bearer_auth(token)
-        .header("Idempotency-Key", idempotency_key)
-        .multipart(form)
+        .header("Idempotency-Key", &idempotency_key)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .header(reqwest::header::CONTENT_TYPE, prepared.content_type)
+        .header(reqwest::header::CACHE_CONTROL, "no-store")
+        .body(prepared.body);
+    if let Some(authority) = device_action {
+        validate_device_action_transcription_authority(authority)?;
+        request = request
+            .header(DEVICE_ACTION_ID_HEADER, authority.action_id.to_string())
+            .header(
+                DEVICE_ACTION_PAYLOAD_DIGEST_HEADER,
+                &authority.payload_digest,
+            )
+            .header(
+                DEVICE_ACTION_CLAIM_GENERATION_HEADER,
+                authority.claim_generation,
+            )
+            .header(
+                DEVICE_ACTION_PROCESS_OWNER_HEADER,
+                authority.process_owner_id.to_string(),
+            )
+            .header(
+                DEVICE_ACTION_LEASE_GENERATION_HEADER,
+                authority.lease_generation,
+            )
+            .header(
+                DEVICE_ACTION_MANIFEST_DIGEST_HEADER,
+                &authority.manifest_digest,
+            );
+    }
+    let response = request
         .send()
         .await
         .map_err(|error| AppError::new("company_os_unavailable", error.to_string()))?;
@@ -376,6 +425,165 @@ pub(crate) async fn transcribe_audio_at(
         }
         result => result,
     }
+}
+
+fn validate_device_action_transcription_authority(
+    authority: &DeviceActionTranscriptionAuthority,
+) -> Result<(), AppError> {
+    let digest_is_valid = authority.payload_digest.len() == 64
+        && authority
+            .payload_digest
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+    let manifest_is_valid = authority
+        .manifest_digest
+        .strip_prefix("sha256:")
+        .is_some_and(|digest| {
+            digest.len() == 64
+                && digest
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        });
+    if authority.claim_generation == 0
+        || authority.lease_generation == 0
+        || !digest_is_valid
+        || !manifest_is_valid
+    {
+        return Err(AppError::new(
+            "company_os_request_invalid",
+            "Device transcription authority is invalid.",
+        ));
+    }
+    Ok(())
+}
+
+fn prepare_transcription_multipart(
+    audio: &[u8],
+    filename: &str,
+    mime_type: &str,
+    language: Option<&str>,
+    context: Option<&str>,
+    idempotency_key: &str,
+) -> Result<PreparedTranscriptionMultipart, AppError> {
+    let filename = safe_multipart_filename(filename);
+    let language = language.map(str::trim).filter(|value| !value.is_empty());
+    let context = context.map(str::trim).filter(|value| !value.is_empty());
+    if !matches!(
+        mime_type,
+        "audio/flac"
+            | "audio/mp4"
+            | "audio/mpeg"
+            | "audio/ogg"
+            | "audio/wav"
+            | "audio/webm"
+            | "audio/x-m4a"
+    ) || language.is_some_and(|value| value.contains('\0'))
+        || context.is_some_and(|value| value.contains('\0'))
+    {
+        return Err(AppError::new(
+            "company_os_request_invalid",
+            "Transcription multipart input is invalid.",
+        ));
+    }
+
+    let boundary = deterministic_multipart_boundary(
+        audio,
+        language.unwrap_or_default().as_bytes(),
+        context.unwrap_or_default().as_bytes(),
+        idempotency_key,
+    )?;
+    let mut body = Vec::with_capacity(
+        audio.len() + language.map_or(0, str::len) + context.map_or(0, str::len) + 1_024,
+    );
+    append_multipart_header(
+        &mut body,
+        &boundary,
+        &format!(
+            "Content-Disposition: form-data; name=\"audio\"; filename=\"{filename}\"\r\nContent-Type: {mime_type}\r\n\r\n"
+        ),
+    );
+    body.extend_from_slice(audio);
+    body.extend_from_slice(b"\r\n");
+    if let Some(language) = language {
+        append_multipart_text(&mut body, &boundary, "language", language);
+    }
+    if let Some(context) = context {
+        append_multipart_text(&mut body, &boundary, "context", context);
+    }
+    body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+    Ok(PreparedTranscriptionMultipart {
+        content_type: format!("multipart/form-data; boundary={boundary}"),
+        body,
+    })
+}
+
+fn append_multipart_header(body: &mut Vec<u8>, boundary: &str, header: &str) {
+    body.extend_from_slice(format!("--{boundary}\r\n{header}").as_bytes());
+}
+
+fn append_multipart_text(body: &mut Vec<u8>, boundary: &str, name: &str, value: &str) {
+    append_multipart_header(
+        body,
+        boundary,
+        &format!("Content-Disposition: form-data; name=\"{name}\"\r\n\r\n"),
+    );
+    body.extend_from_slice(value.as_bytes());
+    body.extend_from_slice(b"\r\n");
+}
+
+fn deterministic_multipart_boundary(
+    audio: &[u8],
+    language: &[u8],
+    context: &[u8],
+    idempotency_key: &str,
+) -> Result<String, AppError> {
+    for counter in 0_u16..=u16::MAX {
+        let mut digest = Sha256::new();
+        digest.update(b"company-os.desktop.transcription-multipart.v1\0");
+        digest.update(idempotency_key.as_bytes());
+        digest.update(counter.to_be_bytes());
+        let boundary = format!("company-os-{:x}", digest.finalize());
+        let boundary_bytes = boundary.as_bytes();
+        if !contains_bytes(audio, boundary_bytes)
+            && !contains_bytes(language, boundary_bytes)
+            && !contains_bytes(context, boundary_bytes)
+        {
+            return Ok(boundary);
+        }
+    }
+    Err(AppError::new(
+        "company_os_request_invalid",
+        "Could not construct a safe transcription request.",
+    ))
+}
+
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty()
+        && haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
+}
+
+fn safe_multipart_filename(filename: &str) -> String {
+    let basename = std::path::Path::new(filename)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("audio.bin");
+    let mut safe = basename
+        .chars()
+        .take(120)
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>();
+    if safe.is_empty() || safe == "." || safe == ".." {
+        safe = "audio.bin".to_string();
+    }
+    safe
 }
 
 pub fn setup_deep_link(app: &tauri::App) {
@@ -1254,6 +1462,7 @@ mod tests {
             Some("en"),
             Some("customer names"),
             idempotency_key,
+            None,
         )
         .await
         .expect("transcription response");
@@ -1283,9 +1492,29 @@ mod tests {
             None,
             None,
             "not-a-uuid",
+            None,
         )
         .await
         .expect_err("invalid request identity must fail closed");
+        assert_eq!(error.code, "company_os_request_invalid");
+    }
+
+    #[tokio::test]
+    async fn transcription_rejects_unapproved_mime_before_network() {
+        let error = transcribe_audio_at(
+            &reqwest::Client::new(),
+            "http://127.0.0.1:1",
+            &token(),
+            vec![1],
+            "dictation.txt",
+            "text/plain",
+            None,
+            None,
+            "123e4567-e89b-42d3-a456-426614174000",
+            None,
+        )
+        .await
+        .expect_err("unapproved MIME must fail before network");
         assert_eq!(error.code, "company_os_request_invalid");
     }
 

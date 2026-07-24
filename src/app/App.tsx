@@ -24,6 +24,7 @@ import {
 import { AgentSessionsList } from "../components/agent/AgentSessionsList";
 import type { AgentSessionsListHandle } from "../components/agent/AgentSessionsList";
 import { CompanyChatWorkspace } from "../components/company-chat/CompanyChatWorkspace";
+import { DeviceActionTray } from "../components/company-chat/DeviceActionTray";
 import type { ReportCategory } from "../components/agent/composer/reportCategory";
 import { DictationHistoryView } from "../components/dictation/DictationHistoryView";
 import { FoldersWorkspace } from "../components/folders/FoldersWorkspace";
@@ -4528,6 +4529,7 @@ export function App() {
       {/* Connector action approvals (approval trust mode) can arrive from a
           routine or chat in any view, so the tray is mounted at the shell. */}
       <div className="shell-approvals-stack">
+        <DeviceActionTray />
         <ComputerUseApprovalsTray />
         <ConnectorApprovalsTray />
       </div>
