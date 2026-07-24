@@ -8,9 +8,10 @@
 use crate::{
     company_os,
     company_os_device_action_runtime::{
-        self as action_runtime, DeviceActionControl, DeviceActionJournalEntry, DeviceActionRuntime,
-        DeviceActionUiPhase, DeviceActionUiStatus, JournalActionIdentity, JournalStage,
-        SelectedAudioReference, SelectedFileIdentity,
+        self as action_runtime, selected_audio_binding_sha256, selected_canonical_path_sha256,
+        selected_lexical_path_sha256, DeviceActionControl, DeviceActionJournalEntry,
+        DeviceActionRuntime, DeviceActionUiPhase, DeviceActionUiStatus, JournalActionIdentity,
+        JournalStage, SelectedAudioReference, SelectedFileIdentity, SelectedPathIdentity,
     },
 };
 use chrono::{DateTime, Utc};
@@ -244,6 +245,30 @@ struct SelectedAudio {
     mime_type: &'static str,
     sha256: String,
     file_identity: Option<SelectedFileIdentity>,
+    path_identity: Option<SelectedPathIdentity>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SelectedAudioRecoveryError {
+    IdentityChanged,
+    ContentChanged,
+    Unavailable,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RecoveryFailureDisposition {
+    AbandonWithoutExternalEffect,
+    SettleUnavailable,
+}
+
+fn recovery_failure_disposition(error: SelectedAudioRecoveryError) -> RecoveryFailureDisposition {
+    match error {
+        SelectedAudioRecoveryError::IdentityChanged
+        | SelectedAudioRecoveryError::ContentChanged => {
+            RecoveryFailureDisposition::AbandonWithoutExternalEffect
+        }
+        SelectedAudioRecoveryError::Unavailable => RecoveryFailureDisposition::SettleUnavailable,
+    }
 }
 
 pub(crate) fn live_fence_matches(
@@ -530,9 +555,24 @@ async fn perform_claimed_action(
             true,
             Some(reference.file_name.clone()),
         );
-        match read_selected_audio_reference(reference).await {
+        match read_selected_audio_reference(reference, &recovered.identity).await {
             Ok(audio) => audio,
-            Err(()) => {
+            Err(error)
+                if recovery_failure_disposition(error)
+                    == RecoveryFailureDisposition::AbandonWithoutExternalEffect =>
+            {
+                // A changed local selection has no authority to cause an
+                // upload or settlement. Leave the exact server action to its
+                // durable recovery path without crossing another edge.
+                return abandon_for_recovery(
+                    app,
+                    runtime,
+                    action_id,
+                    "The selected audio file changed or is no longer available.",
+                )
+                .await;
+            }
+            Err(_) => {
                 return settle_and_present_failure(
                     app,
                     runtime,
@@ -542,7 +582,7 @@ async fn perform_claimed_action(
                     &claimed,
                     &fence_receiver,
                     DeviceActionFailureCode::AudioUnavailable,
-                    "The selected audio file changed or is no longer available.",
+                    "The selected audio file is no longer available.",
                 )
                 .await;
             }
@@ -633,9 +673,14 @@ async fn perform_claimed_action(
                 .await;
             }
         };
-        if action_runtime::record_selected_audio(app, runtime, action_id, audio.reference())
-            .await
-            .is_err()
+        if action_runtime::record_selected_audio(
+            app,
+            runtime,
+            action_id,
+            audio.reference(&recovered.identity),
+        )
+        .await
+        .is_err()
         {
             return abandon_for_recovery(
                 app,
@@ -1460,26 +1505,60 @@ async fn pick_one_audio_file(app: &tauri::AppHandle) -> Result<Option<PathBuf>, 
 }
 
 async fn read_selected_audio(path: &Path) -> Result<SelectedAudio, ()> {
-    read_selected_audio_with_identity(path, None).await
+    read_selected_audio_with_identity(path, None, None)
+        .await
+        .map_err(|_| ())
 }
 
 async fn read_selected_audio_with_identity(
     path: &Path,
     expected_identity: Option<&SelectedFileIdentity>,
-) -> Result<SelectedAudio, ()> {
+    expected_path_identity: Option<&SelectedPathIdentity>,
+) -> Result<SelectedAudio, SelectedAudioRecoveryError> {
     if !path.is_absolute() {
-        return Err(());
+        return Err(SelectedAudioRecoveryError::IdentityChanged);
     }
-    let link_metadata = tokio::fs::symlink_metadata(path).await.map_err(|_| ())?;
+    if expected_path_identity
+        .is_some_and(|identity| identity.lexical_path_sha256 != selected_lexical_path_sha256(path))
+    {
+        return Err(SelectedAudioRecoveryError::IdentityChanged);
+    }
+    let link_metadata = tokio::fs::symlink_metadata(path)
+        .await
+        .map_err(|_| SelectedAudioRecoveryError::Unavailable)?;
     if link_metadata.file_type().is_symlink() || !link_metadata.is_file() {
-        return Err(());
+        return Err(if expected_path_identity.is_some() {
+            SelectedAudioRecoveryError::IdentityChanged
+        } else {
+            SelectedAudioRecoveryError::Unavailable
+        });
     }
-    let mime_type = mime_type_for_path(path).ok_or(())?;
+    let canonical_path = tokio::fs::canonicalize(path)
+        .await
+        .map_err(|_| SelectedAudioRecoveryError::Unavailable)?;
+    if expected_path_identity.is_some_and(|identity| {
+        identity.canonical_path_sha256 != selected_canonical_path_sha256(&canonical_path)
+    }) {
+        return Err(SelectedAudioRecoveryError::IdentityChanged);
+    }
+    let canonical_parent = canonical_path
+        .parent()
+        .ok_or(SelectedAudioRecoveryError::IdentityChanged)?;
+    let parent_metadata = tokio::fs::metadata(canonical_parent)
+        .await
+        .map_err(|_| SelectedAudioRecoveryError::Unavailable)?;
+    let parent_identity = selected_file_identity(&parent_metadata);
+    if expected_path_identity
+        .is_some_and(|identity| parent_identity.as_ref() != Some(&identity.parent_identity))
+    {
+        return Err(SelectedAudioRecoveryError::IdentityChanged);
+    }
+    let mime_type = mime_type_for_path(path).ok_or(SelectedAudioRecoveryError::IdentityChanged)?;
     let filename = path
         .file_name()
         .and_then(|value| value.to_str())
         .filter(|value| !value.is_empty() && value.chars().count() <= 240)
-        .ok_or(())?
+        .ok_or(SelectedAudioRecoveryError::IdentityChanged)?
         .to_string();
     let mut options = tokio::fs::OpenOptions::new();
     options.read(true);
@@ -1487,24 +1566,72 @@ async fn read_selected_audio_with_identity(
     {
         options.custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
     }
-    let file = options.open(path).await.map_err(|_| ())?;
-    let metadata = file.metadata().await.map_err(|_| ())?;
+    let file = options
+        .open(path)
+        .await
+        .map_err(|_| SelectedAudioRecoveryError::Unavailable)?;
+    let metadata = file
+        .metadata()
+        .await
+        .map_err(|_| SelectedAudioRecoveryError::Unavailable)?;
     if !metadata.is_file() || metadata.len() == 0 || metadata.len() > MAX_AUDIO_BYTES {
-        return Err(());
+        return Err(SelectedAudioRecoveryError::Unavailable);
     }
     let file_identity = selected_file_identity(&metadata);
     if expected_identity.is_some() && file_identity.as_ref() != expected_identity {
-        return Err(());
+        return Err(SelectedAudioRecoveryError::IdentityChanged);
+    }
+    if expected_path_identity
+        .is_some_and(|identity| file_identity.as_ref() != Some(&identity.file_identity))
+    {
+        return Err(SelectedAudioRecoveryError::IdentityChanged);
+    }
+
+    // Recheck the pathname after opening but before reading any content. The
+    // descriptor protects the bytes; these checks protect the user-approved
+    // lexical name and its parent/file identity from path substitution.
+    let current_link_metadata = tokio::fs::symlink_metadata(path)
+        .await
+        .map_err(|_| SelectedAudioRecoveryError::IdentityChanged)?;
+    if current_link_metadata.file_type().is_symlink() || !current_link_metadata.is_file() {
+        return Err(SelectedAudioRecoveryError::IdentityChanged);
+    }
+    let current_path_metadata = tokio::fs::metadata(path)
+        .await
+        .map_err(|_| SelectedAudioRecoveryError::IdentityChanged)?;
+    if selected_file_identity(&current_path_metadata) != file_identity {
+        return Err(SelectedAudioRecoveryError::IdentityChanged);
+    }
+    let current_canonical_path = tokio::fs::canonicalize(path)
+        .await
+        .map_err(|_| SelectedAudioRecoveryError::IdentityChanged)?;
+    if current_canonical_path != canonical_path {
+        return Err(SelectedAudioRecoveryError::IdentityChanged);
+    }
+    let current_parent_metadata = tokio::fs::metadata(canonical_parent)
+        .await
+        .map_err(|_| SelectedAudioRecoveryError::IdentityChanged)?;
+    if selected_file_identity(&current_parent_metadata) != parent_identity {
+        return Err(SelectedAudioRecoveryError::IdentityChanged);
     }
     let mut bytes = Vec::with_capacity(metadata.len() as usize);
     file.take(MAX_AUDIO_BYTES + 1)
         .read_to_end(&mut bytes)
         .await
-        .map_err(|_| ())?;
+        .map_err(|_| SelectedAudioRecoveryError::Unavailable)?;
     if bytes.is_empty() || bytes.len() as u64 > MAX_AUDIO_BYTES {
-        return Err(());
+        return Err(SelectedAudioRecoveryError::Unavailable);
     }
     let sha256 = format!("{:x}", Sha256::digest(&bytes));
+    let path_identity = match (parent_identity.clone(), file_identity.clone()) {
+        (Some(parent_identity), Some(file_identity)) => Some(SelectedPathIdentity {
+            lexical_path_sha256: selected_lexical_path_sha256(path),
+            canonical_path_sha256: selected_canonical_path_sha256(&canonical_path),
+            parent_identity,
+            file_identity,
+        }),
+        _ => None,
+    };
     Ok(SelectedAudio {
         bytes,
         path: path.to_path_buf(),
@@ -1512,6 +1639,7 @@ async fn read_selected_audio_with_identity(
         mime_type,
         sha256,
         file_identity,
+        path_identity,
     })
 }
 
@@ -1530,30 +1658,49 @@ fn selected_file_identity(_metadata: &std::fs::Metadata) -> Option<SelectedFileI
 }
 
 impl SelectedAudio {
-    fn reference(&self) -> SelectedAudioReference {
-        SelectedAudioReference {
+    fn reference(&self, action: &JournalActionIdentity) -> SelectedAudioReference {
+        let mut reference = SelectedAudioReference {
             path: self.path.clone(),
             file_name: self.filename.clone(),
             mime_type: self.mime_type.to_string(),
             byte_length: self.bytes.len() as u64,
             sha256: self.sha256.clone(),
             file_identity: self.file_identity.clone(),
-        }
+            path_identity: self.path_identity.clone(),
+            selection_binding_sha256: None,
+        };
+        reference.selection_binding_sha256 = selected_audio_binding_sha256(action, &reference);
+        reference
     }
 }
 
 async fn read_selected_audio_reference(
     reference: &SelectedAudioReference,
-) -> Result<SelectedAudio, ()> {
-    let selected =
-        read_selected_audio_with_identity(&reference.path, reference.file_identity.as_ref())
-            .await?;
+    action: &JournalActionIdentity,
+) -> Result<SelectedAudio, SelectedAudioRecoveryError> {
+    match (
+        reference.path_identity.as_ref(),
+        reference.selection_binding_sha256.as_ref(),
+    ) {
+        (Some(path_identity), Some(binding))
+            if path_identity.lexical_path_sha256
+                == selected_lexical_path_sha256(&reference.path)
+                && selected_audio_binding_sha256(action, reference).as_ref() == Some(binding) => {}
+        (None, None) => {}
+        _ => return Err(SelectedAudioRecoveryError::IdentityChanged),
+    }
+    let selected = read_selected_audio_with_identity(
+        &reference.path,
+        reference.file_identity.as_ref(),
+        reference.path_identity.as_ref(),
+    )
+    .await?;
     if selected.filename != reference.file_name
         || selected.mime_type != reference.mime_type
         || selected.bytes.len() as u64 != reference.byte_length
         || selected.sha256 != reference.sha256
     {
-        return Err(());
+        return Err(SelectedAudioRecoveryError::ContentChanged);
     }
     Ok(selected)
 }
@@ -1738,6 +1885,8 @@ mod tests {
                 byte_length: 5,
                 sha256: "b".repeat(64),
                 file_identity: None,
+                path_identity: None,
+                selection_binding_sha256: None,
             }),
             transcription_invocation_id: matches!(
                 stage,
@@ -1756,6 +1905,7 @@ mod tests {
             mime_type: "audio/wav",
             sha256: format!("{:x}", Sha256::digest(bytes)),
             file_identity: None,
+            path_identity: None,
         }
     }
 
@@ -2214,31 +2364,122 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
-    async fn selected_file_recovery_rejects_path_change_before_reading_replacement() {
+    async fn selected_file_recovery_rejects_hard_link_path_substitution_without_external_effect() {
+        use std::os::unix::fs::MetadataExt;
+
         let directory = tempfile::tempdir().unwrap();
         let selected_path = directory.path().join("selected.wav");
         tokio::fs::write(&selected_path, b"selected-file-contents")
             .await
             .unwrap();
+        let action_identity = journal_identity(&action(DeviceActionStatus::Pending, None));
         let selected = read_selected_audio(&selected_path).await.unwrap();
-        let reference = selected.reference();
-        assert!(reference.file_identity.is_some());
+        let reference = selected.reference(&action_identity);
+        let hard_link_path = directory.path().join("same-inode.wav");
+        std::fs::hard_link(&selected_path, &hard_link_path).unwrap();
+        assert_eq!(
+            std::fs::metadata(&selected_path).unwrap().ino(),
+            std::fs::metadata(&hard_link_path).unwrap().ino()
+        );
 
-        let changed_path = directory.path().join("changed.wav");
-        tokio::fs::write(&changed_path, b"selected-file-contents")
+        let mut changed_reference = reference.clone();
+        changed_reference.path = hard_link_path;
+        let error = read_selected_audio_reference(&changed_reference, &action_identity)
+            .await
+            .unwrap_err();
+        assert_eq!(error, SelectedAudioRecoveryError::IdentityChanged);
+        assert_eq!(
+            recovery_failure_disposition(error),
+            RecoveryFailureDisposition::AbandonWithoutExternalEffect
+        );
+
+        let production = include_str!("company_os_device_action.rs")
+            .split("match read_selected_audio_reference(reference, &recovered.identity).await")
+            .nth(1)
+            .unwrap()
+            .split("Err(_) =>")
+            .next()
+            .unwrap();
+        assert!(production.contains("abandon_for_recovery"));
+        assert!(!production.contains("settle_and_present_failure"));
+        assert!(!production.contains("transcribe_with_one_safe_retry"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn selected_file_recovery_rejects_rename_and_replaced_inode() {
+        let directory = tempfile::tempdir().unwrap();
+        let selected_path = directory.path().join("selected.wav");
+        tokio::fs::write(&selected_path, b"selected-file-contents")
             .await
             .unwrap();
-        let mut changed_reference = reference.clone();
-        changed_reference.path = changed_path;
-        assert!(read_selected_audio_reference(&changed_reference)
+        let action_identity = journal_identity(&action(DeviceActionStatus::Pending, None));
+        let reference = read_selected_audio(&selected_path)
             .await
-            .is_err());
+            .unwrap()
+            .reference(&action_identity);
 
+        let renamed_path = directory.path().join("renamed.wav");
+        tokio::fs::rename(&selected_path, &renamed_path)
+            .await
+            .unwrap();
+        let mut renamed_reference = reference.clone();
+        renamed_reference.path = renamed_path;
+        assert_eq!(
+            read_selected_audio_reference(&renamed_reference, &action_identity)
+                .await
+                .unwrap_err(),
+            SelectedAudioRecoveryError::IdentityChanged
+        );
+
+        tokio::fs::rename(&renamed_reference.path, &selected_path)
+            .await
+            .unwrap();
         tokio::fs::remove_file(&selected_path).await.unwrap();
         tokio::fs::write(&selected_path, b"selected-file-contents")
             .await
             .unwrap();
-        assert!(read_selected_audio_reference(&reference).await.is_err());
+        assert_eq!(
+            read_selected_audio_reference(&reference, &action_identity)
+                .await
+                .unwrap_err(),
+            SelectedAudioRecoveryError::IdentityChanged
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn selected_file_recovery_rejects_parent_substitution_even_with_rebound_path_hashes() {
+        let directory = tempfile::tempdir().unwrap();
+        let approved_parent = directory.path().join("approved");
+        let changed_parent = directory.path().join("changed");
+        tokio::fs::create_dir_all(&approved_parent).await.unwrap();
+        tokio::fs::create_dir_all(&changed_parent).await.unwrap();
+        let selected_path = approved_parent.join("selected.wav");
+        let changed_path = changed_parent.join("selected.wav");
+        tokio::fs::write(&selected_path, b"selected-file-contents")
+            .await
+            .unwrap();
+        std::fs::hard_link(&selected_path, &changed_path).unwrap();
+        let action_identity = journal_identity(&action(DeviceActionStatus::Pending, None));
+        let mut reference = read_selected_audio(&selected_path)
+            .await
+            .unwrap()
+            .reference(&action_identity);
+
+        reference.path = changed_path.clone();
+        let path_identity = reference.path_identity.as_mut().unwrap();
+        path_identity.lexical_path_sha256 = selected_lexical_path_sha256(&changed_path);
+        path_identity.canonical_path_sha256 =
+            selected_canonical_path_sha256(&tokio::fs::canonicalize(&changed_path).await.unwrap());
+        reference.selection_binding_sha256 =
+            selected_audio_binding_sha256(&action_identity, &reference);
+        assert_eq!(
+            read_selected_audio_reference(&reference, &action_identity)
+                .await
+                .unwrap_err(),
+            SelectedAudioRecoveryError::IdentityChanged
+        );
     }
 
     #[cfg(unix)]
@@ -2253,14 +2494,50 @@ mod tests {
         tokio::fs::write(&replacement_path, b"selected-file-contents")
             .await
             .unwrap();
+        let action_identity = journal_identity(&action(DeviceActionStatus::Pending, None));
         let reference = read_selected_audio(&selected_path)
             .await
             .unwrap()
-            .reference();
+            .reference(&action_identity);
 
         tokio::fs::remove_file(&selected_path).await.unwrap();
         std::os::unix::fs::symlink(&replacement_path, &selected_path).unwrap();
-        assert!(read_selected_audio_reference(&reference).await.is_err());
+        assert_eq!(
+            read_selected_audio_reference(&reference, &action_identity)
+                .await
+                .unwrap_err(),
+            SelectedAudioRecoveryError::IdentityChanged
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn selected_file_recovery_rejects_changed_content_and_resumes_unchanged_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let selected_path = directory.path().join("selected.wav");
+        tokio::fs::write(&selected_path, b"selected-file-contents")
+            .await
+            .unwrap();
+        let action_identity = journal_identity(&action(DeviceActionStatus::Pending, None));
+        let reference = read_selected_audio(&selected_path)
+            .await
+            .unwrap()
+            .reference(&action_identity);
+
+        let recovered = read_selected_audio_reference(&reference, &action_identity)
+            .await
+            .expect("unchanged selected file resumes");
+        assert_eq!(recovered.sha256, reference.sha256);
+
+        tokio::fs::write(&selected_path, b"changed-file-contents!")
+            .await
+            .unwrap();
+        assert_eq!(
+            read_selected_audio_reference(&reference, &action_identity)
+                .await
+                .unwrap_err(),
+            SelectedAudioRecoveryError::ContentChanged
+        );
     }
 
     #[tokio::test]
@@ -2270,11 +2547,14 @@ mod tests {
         tokio::fs::write(&selected_path, b"selected-file-contents")
             .await
             .unwrap();
+        let action_identity = journal_identity(&action(DeviceActionStatus::Pending, None));
         let selected = read_selected_audio(&selected_path).await.unwrap();
-        let mut legacy_reference = selected.reference();
+        let mut legacy_reference = selected.reference(&action_identity);
         legacy_reference.file_identity = None;
+        legacy_reference.path_identity = None;
+        legacy_reference.selection_binding_sha256 = None;
 
-        let recovered = read_selected_audio_reference(&legacy_reference)
+        let recovered = read_selected_audio_reference(&legacy_reference, &action_identity)
             .await
             .expect("pre-C7.3 journals retain exact-content restart recovery");
         assert_eq!(recovered.sha256, legacy_reference.sha256);
