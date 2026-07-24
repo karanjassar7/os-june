@@ -453,6 +453,15 @@ export function App() {
     folderId: string;
     knownSessionIds: Set<string>;
   } | null>(null);
+  const [managedNewConversationRequestId, setManagedNewConversationRequestId] = useState<string>();
+  const startManagedConversation = useCallback(() => {
+    restoreTargetRef.current = { view: "company-chat" };
+    pendingSessionProjectRef.current = null;
+    setAgentOrigin(undefined);
+    setActiveAgentSession(undefined);
+    setManagedNewConversationRequestId(makeTabId());
+    setActiveView("company-chat");
+  }, [setActiveAgentSession]);
   const agentMenuBarSessionsRef = useRef<HermesSessionInfo[]>([]);
   const agentMenuBarWorkingSessionIdsRef = useRef<Set<string>>(new Set());
   const agentMenuBarWaitingSessionIdsRef = useRef<Set<string>>(new Set());
@@ -1278,21 +1287,11 @@ export function App() {
     applyNav(nav);
   }
 
-  // Drive live state to a brand-new chat: arm the new-session handshake so the
-  // agent workspace opens on the hero instead of restoring the last
-  // conversation. Mirrors handleNewAgentSession (applyNav alone would only swap
-  // state, leaving the previous chat on screen under a "New chat" label).
+  // Drive live state to a brand-new server-owned conversation. The request id
+  // is consumed by CompanyChatWorkspace after its canonical session list loads.
   const armNewChatLive = useCallback(() => {
-    restoreTargetRef.current = { view: "agent" };
-    pendingSessionProjectRef.current = null;
-    setAgentOrigin(undefined);
-    markAgentNewSessionPending();
-    setActiveAgentSession(undefined);
-    setActiveView("agent");
-    window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent<AgentNewSessionDetail>(AGENT_NEW_SESSION_EVENT));
-    }, 0);
-  }, []);
+    startManagedConversation();
+  }, [startManagedConversation]);
 
   // The "+" / ⌘T affordance: a new tab is always a fresh chat.
   function openNewChatTab() {
@@ -2095,14 +2094,7 @@ export function App() {
     }
 
     void installMenuBarListener<void>(AGENT_MENU_BAR_NEW_SESSION_EVENT, () => {
-      pendingSessionProjectRef.current = null;
-      setAgentOrigin(undefined);
-      markAgentNewSessionPending();
-      setActiveAgentSession(undefined);
-      setActiveView("agent");
-      window.setTimeout(() => {
-        window.dispatchEvent(new CustomEvent<AgentNewSessionDetail>(AGENT_NEW_SESSION_EVENT));
-      }, 0);
+      startManagedConversation();
     });
 
     void installMenuBarListener<string>(AGENT_MENU_BAR_OPEN_SESSION_EVENT, (sessionId) => {
@@ -2144,7 +2136,7 @@ export function App() {
       aborted = true;
       for (const unlisten of unlisteners) unlisten();
     };
-  }, [handleAgentHudVisibilityRequest, publishAgentMenuBarState]);
+  }, [handleAgentHudVisibilityRequest, publishAgentMenuBarState, startManagedConversation]);
 
   // Dev-tools response gallery (window.__agentGallery): showing it jumps to the
   // Agent view so the command works no matter which view is active.
@@ -2580,19 +2572,11 @@ export function App() {
     [state.selectedFolderId],
   );
 
-  // Mirrors the sidebar's "New session" button so the agent sessions list
-  // can start a fresh chat with the same pending-session handshake. Memoized
-  // so the ⌘N keydown listener below subscribes once instead of every render.
+  // The product-level New session action always starts the server brain. Local
+  // Hermes sessions remain reachable only through their explicit local views.
   const handleNewAgentSession = useCallback(() => {
-    pendingSessionProjectRef.current = null;
-    setAgentOrigin(undefined);
-    markAgentNewSessionPending();
-    setActiveAgentSession(undefined);
-    setActiveView("agent");
-    window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent<AgentNewSessionDetail>(AGENT_NEW_SESSION_EVENT));
-    }, 0);
-  }, []);
+    startManagedConversation();
+  }, [startManagedConversation]);
 
   /** stored session id (not the runtime session id). */
   const handleRenameAgentSession = useCallback(
@@ -3723,12 +3707,7 @@ export function App() {
         onRemoveNoteFromFolder={(noteId, folderId) =>
           void handleRemoveNoteFromFolder(noteId, folderId)
         }
-        onNewAgentSession={() => {
-          pendingSessionProjectRef.current = null;
-          setAgentOrigin(undefined);
-          setActiveAgentSession(undefined);
-          setActiveView("agent");
-        }}
+        onNewAgentSession={handleNewAgentSession}
         onRenameAgentSession={handleRenameAgentSession}
         onSelectAgentSession={(session) => {
           if (takeNewTabIntent()) {
@@ -3926,7 +3905,14 @@ export function App() {
                   }}
                 />
               ) : activeView === "company-chat" ? (
-                <CompanyChatWorkspace />
+                <CompanyChatWorkspace
+                  newConversationRequestId={managedNewConversationRequestId}
+                  onNewConversationRequestHandled={(requestId) => {
+                    setManagedNewConversationRequestId((current) =>
+                      current === requestId ? undefined : current,
+                    );
+                  }}
+                />
               ) : activeView === "agent" ? (
                 // The origin crumbs render inside the workspace's own sticky
                 // session bar, so they persist while the chat scrolls beneath.

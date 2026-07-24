@@ -58,11 +58,12 @@ describe("folders UI", () => {
     hermesMocks.deleteHermesSession.mockResolvedValue(undefined);
   });
 
-  it("renders the primary entries and starts agent sessions from the sidebar", async () => {
+  it("renders the primary entries and starts managed conversations from the sidebar", async () => {
     const user = userEvent.setup();
     const onChangeView = vi.fn();
-    const onNewSession = vi.fn();
-    window.addEventListener(AGENT_NEW_SESSION_EVENT, onNewSession);
+    const onNewManagedSession = vi.fn();
+    const onLocalSessionEvent = vi.fn();
+    window.addEventListener(AGENT_NEW_SESSION_EVENT, onLocalSessionEvent);
     render(
       <Sidebar
         notes={notes}
@@ -72,7 +73,10 @@ describe("folders UI", () => {
         onDeleteNote={vi.fn()}
         onOpenMoveDialog={vi.fn()}
         onRemoveNoteFromFolder={vi.fn()}
-        onNewAgentSession={() => onChangeView("agent")}
+        onNewAgentSession={() => {
+          onNewManagedSession();
+          onChangeView("company-chat");
+        }}
         onRenameAgentSession={vi.fn()}
         onSelectAgentSession={vi.fn()}
       />,
@@ -87,10 +91,11 @@ describe("folders UI", () => {
     await user.click(screen.getByRole("button", { name: "New session" }));
 
     expect(onChangeView).toHaveBeenCalledWith("notes");
-    expect(onChangeView).toHaveBeenCalledWith("agent");
-    await waitFor(() => expect(onNewSession).toHaveBeenCalled());
+    expect(onChangeView).toHaveBeenCalledWith("company-chat");
+    expect(onNewManagedSession).toHaveBeenCalledTimes(1);
+    expect(onLocalSessionEvent).not.toHaveBeenCalled();
 
-    window.removeEventListener(AGENT_NEW_SESSION_EVENT, onNewSession);
+    window.removeEventListener(AGENT_NEW_SESSION_EVENT, onLocalSessionEvent);
   });
 
   it("renders agent sessions in the sidebar and selects them", async () => {
@@ -140,7 +145,7 @@ describe("folders UI", () => {
     expect(onSelectAgentSession).toHaveBeenCalledWith(expect.objectContaining({ id: "session-1" }));
   });
 
-  it("marks new session active until an existing agent session is selected", async () => {
+  it("keeps new session as a command instead of a local-agent active page", async () => {
     const user = userEvent.setup();
     const onNewAgentSession = vi.fn();
     render(
@@ -161,8 +166,8 @@ describe("folders UI", () => {
     const newSessionButton = screen.getByRole("button", {
       name: "New session",
     });
-    expect(newSessionButton).toHaveAttribute("data-active", "true");
-    expect(newSessionButton).toHaveAttribute("aria-current", "page");
+    expect(newSessionButton).not.toHaveAttribute("data-active");
+    expect(newSessionButton).not.toHaveAttribute("aria-current");
 
     act(() => {
       window.dispatchEvent(
@@ -190,8 +195,8 @@ describe("folders UI", () => {
     await user.click(newSessionButton);
 
     expect(onNewAgentSession).toHaveBeenCalledTimes(1);
-    expect(newSessionButton).toHaveAttribute("data-active", "true");
-    expect(newSessionButton).toHaveAttribute("aria-current", "page");
+    expect(newSessionButton).not.toHaveAttribute("data-active");
+    expect(newSessionButton).not.toHaveAttribute("aria-current");
   });
 
   it("pins agent sessions in a dedicated sidebar section", async () => {

@@ -1806,6 +1806,14 @@ export type CompanyOsCopilotMessage = {
   createdAt: string;
 };
 
+export type CompanyOsManagedConversationTurn = {
+  messages: CompanyOsCopilotMessage[];
+  requestId: string;
+  runId: string;
+  contextSnapshotId: string;
+  pending: true;
+};
+
 export type CompanyOsLocalModelMessage = {
   role: "system" | "user" | "assistant";
   content: string;
@@ -1903,6 +1911,20 @@ export async function companyOsCopilotListMessages(sessionId: string) {
   return invoke<CompanyOsCopilotMessage[]>("company_os_copilot_list_messages", { sessionId });
 }
 
+export async function companyOsCopilotSubmitMessage(input: {
+  sessionId: string;
+  text: string;
+  clientCreatedAt?: string;
+}) {
+  return invoke<CompanyOsManagedConversationTurn>("company_os_copilot_submit_message", { input });
+}
+
+export async function companyOsCopilotResumeManagedMessages() {
+  return invoke<CompanyOsManagedConversationTurn[]>("company_os_copilot_resume_managed_messages");
+}
+
+/** Compatibility-only desktop-local turn preparation. Managed chat must use
+ * companyOsCopilotSubmitMessage instead. */
 export async function companyOsCopilotSubmitTurn(input: {
   sessionId: string;
   text: string;

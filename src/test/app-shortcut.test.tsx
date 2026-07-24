@@ -83,6 +83,8 @@ const mocks = vi.hoisted(() => ({
   companyOsCopilotListSessions: vi.fn(),
   companyOsCopilotCreateSession: vi.fn(),
   companyOsCopilotListMessages: vi.fn(),
+  companyOsCopilotSubmitMessage: vi.fn(),
+  companyOsCopilotResumeManagedMessages: vi.fn(),
   companyOsCopilotSubmitTurn: vi.fn(),
   companyOsCopilotResumeSubmissions: vi.fn(),
   companyOsCopilotExecuteTurn: vi.fn(),
@@ -226,6 +228,8 @@ vi.mock("../lib/tauri", () => ({
   companyOsCopilotListSessions: mocks.companyOsCopilotListSessions,
   companyOsCopilotCreateSession: mocks.companyOsCopilotCreateSession,
   companyOsCopilotListMessages: mocks.companyOsCopilotListMessages,
+  companyOsCopilotSubmitMessage: mocks.companyOsCopilotSubmitMessage,
+  companyOsCopilotResumeManagedMessages: mocks.companyOsCopilotResumeManagedMessages,
   companyOsCopilotSubmitTurn: mocks.companyOsCopilotSubmitTurn,
   companyOsCopilotResumeSubmissions: mocks.companyOsCopilotResumeSubmissions,
   companyOsCopilotExecuteTurn: mocks.companyOsCopilotExecuteTurn,
@@ -389,6 +393,16 @@ describe("App shortcuts", () => {
     mocks.companyOsCopilotRegisterDevice.mockResolvedValue({});
     mocks.companyOsCopilotListSessions.mockResolvedValue({ data: [] });
     mocks.companyOsCopilotListMessages.mockResolvedValue([]);
+    mocks.companyOsCopilotCreateSession.mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000101",
+      title: "New conversation",
+      summary: null,
+      status: "active",
+      lastMessageAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    mocks.companyOsCopilotResumeManagedMessages.mockResolvedValue([]);
     mocks.companyOsCopilotResumeSubmissions.mockResolvedValue([]);
     mocks.companyOsCopilotPendingTurns.mockResolvedValue([]);
     mocks.ensureHermesBridgeSession.mockResolvedValue({});
@@ -761,22 +775,19 @@ describe("App shortcuts", () => {
     expect(screen.getByLabelText("Recoverable recording")).toBeInTheDocument();
   });
 
-  it("starts a new session with Command-N", async () => {
-    const onNewSession = vi.fn();
-    window.addEventListener(AGENT_NEW_SESSION_EVENT, onNewSession);
+  it("starts a server-owned conversation with Command-N", async () => {
+    render(<App />);
 
-    try {
-      render(<App />);
+    await waitFor(() => expect(mocks.getNote).toHaveBeenCalledWith("note-1"));
 
-      await waitFor(() => expect(mocks.getNote).toHaveBeenCalledWith("note-1"));
+    fireEvent.keyDown(window, { key: "n", metaKey: true });
 
-      fireEvent.keyDown(window, { key: "n", metaKey: true });
-
-      await waitFor(() => expect(onNewSession).toHaveBeenCalled());
-      expect(mocks.createNote).not.toHaveBeenCalled();
-    } finally {
-      window.removeEventListener(AGENT_NEW_SESSION_EVENT, onNewSession);
-    }
+    expect(await screen.findByRole("textbox", { name: "Message Donna" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(mocks.companyOsCopilotCreateSession).toHaveBeenCalledWith("New conversation"),
+    );
+    expect(mocks.gatewayRequest).not.toHaveBeenCalledWith("session.create", expect.anything());
+    expect(mocks.createNote).not.toHaveBeenCalled();
   });
 
   it("opens a report draft from the account menu while a session is active", async () => {
@@ -865,7 +876,7 @@ describe("App shortcuts", () => {
       expect(chatTab).toHaveAttribute("data-active", "true");
 
       await user.click(screen.getByRole("button", { name: "New tab" }));
-      expect(await screen.findByRole("heading", { name: HERO_GREETING })).toBeInTheDocument();
+      expect(await screen.findByRole("textbox", { name: "Message Donna" })).toBeInTheDocument();
 
       fireEvent.keyDown(window, { key: "1", metaKey: true });
 
@@ -916,7 +927,7 @@ describe("App shortcuts", () => {
       );
 
       await user.click(screen.getByRole("button", { name: "New tab" }));
-      expect(await screen.findByRole("heading", { name: HERO_GREETING })).toBeInTheDocument();
+      expect(await screen.findByRole("textbox", { name: "Message Donna" })).toBeInTheDocument();
 
       fireEvent.keyDown(window, { key: "1", metaKey: true });
 
@@ -943,7 +954,7 @@ describe("App shortcuts", () => {
     }
   });
 
-  it("keeps each agent tab tied to its selected session", async () => {
+  it("does not let local-session events take over a managed chat tab", async () => {
     const restoreNavigator = stubNavigatorPlatform(
       "MacIntel",
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
@@ -981,7 +992,7 @@ describe("App shortcuts", () => {
       );
 
       await user.click(screen.getByRole("button", { name: "New tab" }));
-      expect(await screen.findByRole("tab", { name: "New session" })).toHaveAttribute(
+      expect(await screen.findByRole("tab", { name: "Donna" })).toHaveAttribute(
         "data-active",
         "true",
       );
@@ -1004,12 +1015,8 @@ describe("App shortcuts", () => {
         );
       });
 
-      await waitFor(() =>
-        expect(screen.getByRole("tab", { name: "Second session" })).toHaveAttribute(
-          "data-active",
-          "true",
-        ),
-      );
+      expect(screen.getByRole("tab", { name: "Donna" })).toHaveAttribute("data-active", "true");
+      expect(screen.queryByRole("tab", { name: "Second session" })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Show all 2 tabs" }));
       await user.click(screen.getByRole("menuitem", { name: "First session" }));
@@ -1055,7 +1062,7 @@ describe("App shortcuts", () => {
     await waitFor(() =>
       expect(screen.queryByRole("tab", { name: "New note" })).not.toBeInTheDocument(),
     );
-    expect(screen.getByRole("tab", { name: "New session" })).toHaveAttribute("data-active", "true");
+    expect(screen.getByRole("tab", { name: "Donna" })).toHaveAttribute("data-active", "true");
   });
 
   it("closes the active tab from the native close-tab menu event", async () => {
@@ -1084,7 +1091,7 @@ describe("App shortcuts", () => {
     await waitFor(() =>
       expect(screen.queryByRole("tab", { name: "New note" })).not.toBeInTheDocument(),
     );
-    expect(screen.getByRole("tab", { name: "New session" })).toHaveAttribute("data-active", "true");
+    expect(screen.getByRole("tab", { name: "Donna" })).toHaveAttribute("data-active", "true");
     expect(closeTabListenerCount()).toBe(1);
   });
 
@@ -1448,7 +1455,7 @@ describe("App shortcuts", () => {
     }
   });
 
-  it("starts a session with Ctrl-N and creates a note with Ctrl-Shift-N on Windows", async () => {
+  it("starts a server conversation with Ctrl-N and creates a note with Ctrl-Shift-N on Windows", async () => {
     const restoreNavigator = stubNavigatorPlatform(
       "Win32",
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
@@ -1466,7 +1473,11 @@ describe("App shortcuts", () => {
       expect(mocks.createNote).not.toHaveBeenCalled();
 
       fireEvent.keyDown(window, { key: "n", ctrlKey: true });
-      await waitFor(() => expect(onNewSession).toHaveBeenCalled());
+      expect(await screen.findByRole("textbox", { name: "Message Donna" })).toBeInTheDocument();
+      await waitFor(() =>
+        expect(mocks.companyOsCopilotCreateSession).toHaveBeenCalledWith("New conversation"),
+      );
+      expect(onNewSession).not.toHaveBeenCalled();
       expect(mocks.createNote).not.toHaveBeenCalled();
 
       fireEvent.keyDown(window, { key: "n", ctrlKey: true, shiftKey: true });
