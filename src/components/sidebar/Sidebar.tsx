@@ -55,7 +55,6 @@ import {
 import { createPortal } from "react-dom";
 import {
   AGENT_SESSION_RENAMED_EVENT,
-  markAgentNewSessionPending,
   type AgentSessionRenamedDetail,
   type AgentSessionsChangedDetail,
 } from "../agent/AgentWorkspace";
@@ -65,7 +64,6 @@ import { AccountAvatar, accountDisplayName } from "../account/AccountAvatar";
 import { type ReportCategory, reportCategoryDef } from "../agent/composer/reportCategory";
 import {
   AGENT_DELETE_SESSION_EVENT,
-  AGENT_NEW_SESSION_EVENT,
   AGENT_SESSIONS_CHANGED_EVENT,
   emitAgentSessionsChanged,
 } from "../../lib/agent-events";
@@ -884,9 +882,7 @@ export function Sidebar({
 
   function handleNewAgentSession() {
     setSelectedAgentSessionId(undefined);
-    markAgentNewSessionPending();
     onNewAgentSession();
-    dispatchAgentEvent(AGENT_NEW_SESSION_EVENT);
   }
 
   function togglePinnedAgentSession(sessionId: string) {
@@ -1117,8 +1113,6 @@ export function Sidebar({
     menu?.kind === "agent-session"
       ? agentSessions.find((session) => session.id === menu.sessionId)
       : undefined;
-  const newAgentSessionActive = activeView === "agent" && !selectedAgentSessionId;
-
   return (
     <aside
       className="sidebar"
@@ -1171,13 +1165,7 @@ export function Sidebar({
           </label>
 
           <nav className="sidebar-nav" aria-label="Primary">
-            <button
-              type="button"
-              className="sidebar-nav-item"
-              data-active={newAgentSessionActive || undefined}
-              aria-current={newAgentSessionActive ? "page" : undefined}
-              onClick={handleNewAgentSession}
-            >
+            <button type="button" className="sidebar-nav-item" onClick={handleNewAgentSession}>
               <span className="sidebar-nav-icon">
                 <IconPlusMedium size={15} />
               </span>

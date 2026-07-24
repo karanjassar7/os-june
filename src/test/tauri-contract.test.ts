@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   checkRecordingSourceReadiness,
+  companyOsCopilotResumeManagedMessages,
+  companyOsCopilotSubmitMessage,
   ensureHermesBridgeGateway,
   finishRecording,
   getNote,
@@ -91,6 +93,24 @@ describe("Tauri command contracts", () => {
     await ensureHermesBridgeGateway();
 
     expect(mocks.invoke).toHaveBeenCalledWith("ensure_hermes_bridge_gateway");
+  });
+
+  it("admits managed chat through the server-brain commands", async () => {
+    await companyOsCopilotSubmitMessage({
+      sessionId: "session-1",
+      text: "Check the customer status",
+      clientCreatedAt: "2026-07-24T00:00:00.000Z",
+    });
+    await companyOsCopilotResumeManagedMessages();
+
+    expect(mocks.invoke).toHaveBeenNthCalledWith(1, "company_os_copilot_submit_message", {
+      input: {
+        sessionId: "session-1",
+        text: "Check the customer status",
+        clientCreatedAt: "2026-07-24T00:00:00.000Z",
+      },
+    });
+    expect(mocks.invoke).toHaveBeenNthCalledWith(2, "company_os_copilot_resume_managed_messages");
   });
 
   it("opens the Company OS community through a dedicated command", async () => {

@@ -5,32 +5,27 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { messageFromError } from "../../lib/errors";
 import {
   companyOsCopilotCreateSession,
-  companyOsCopilotExecuteTurn,
   companyOsCopilotListMessages,
   companyOsCopilotListSessions,
-  companyOsCopilotPendingTurns,
   companyOsCopilotRegisterDevice,
-  companyOsCopilotResumeSubmissions,
-  companyOsCopilotSubmitTurn,
+  companyOsCopilotResumeManagedMessages,
+  companyOsCopilotSubmitMessage,
   type CompanyOsCopilotMessage,
   type CompanyOsCopilotSession,
-  type CompanyOsPendingLocalTurn,
 } from "../../lib/tauri";
 import "./company-chat.css";
 
 const SELECTED_SESSION_KEY = "company-os:selected-company-chat-session";
 const REFRESH_INTERVAL_MS = 5_000;
-const MAX_MESSAGE_BYTES = 16_000;
+const MAX_MESSAGE_TEXT_UNITS = 8_000;
 
 export type CompanyChatClient = {
   registerDevice: () => Promise<unknown>;
   listSessions: () => Promise<{ data: CompanyOsCopilotSession[] }>;
   createSession: (title?: string) => Promise<CompanyOsCopilotSession>;
   listMessages: (sessionId: string) => Promise<CompanyOsCopilotMessage[]>;
-  submitTurn: typeof companyOsCopilotSubmitTurn;
-  resumeSubmissions: () => ReturnType<typeof companyOsCopilotResumeSubmissions>;
-  executeTurn: typeof companyOsCopilotExecuteTurn;
-  pendingTurns: () => Promise<CompanyOsPendingLocalTurn[]>;
+  submitMessage: typeof companyOsCopilotSubmitMessage;
+  resumeManagedMessages: () => ReturnType<typeof companyOsCopilotResumeManagedMessages>;
 };
 
 const defaultClient: CompanyChatClient = {
@@ -38,14 +33,14 @@ const defaultClient: CompanyChatClient = {
   listSessions: () => companyOsCopilotListSessions(100),
   createSession: companyOsCopilotCreateSession,
   listMessages: companyOsCopilotListMessages,
-  submitTurn: companyOsCopilotSubmitTurn,
-  resumeSubmissions: companyOsCopilotResumeSubmissions,
-  executeTurn: companyOsCopilotExecuteTurn,
-  pendingTurns: companyOsCopilotPendingTurns,
+  submitMessage: companyOsCopilotSubmitMessage,
+  resumeManagedMessages: companyOsCopilotResumeManagedMessages,
 };
 
 type CompanyChatWorkspaceProps = {
   client?: CompanyChatClient;
+  newConversationRequestId?: string;
+  onNewConversationRequestHandled?: (requestId: string) => void;
 };
 
 function titleForSession(session: CompanyOsCopilotSession) {
@@ -67,7 +62,11 @@ function sessionTime(session: CompanyOsCopilotSession) {
   }).format(date);
 }
 
-export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWorkspaceProps) {
+export function CompanyChatWorkspace({
+  client = defaultClient,
+  newConversationRequestId,
+  onNewConversationRequestHandled,
+}: CompanyChatWorkspaceProps) {
   const [sessions, setSessions] = useState<CompanyOsCopilotSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>();
   const [messages, setMessages] = useState<CompanyOsCopilotMessage[]>([]);
@@ -78,6 +77,7 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
   const [error, setError] = useState<string>();
   const activeSessionRef = useRef(activeSessionId);
   const messageRequestRef = useRef(0);
+  const handledNewConversationRequestRef = useRef<string>();
   const transcriptEndRef = useRef<HTMLDivElement>(null);
   activeSessionRef.current = activeSessionId;
 
@@ -125,17 +125,9 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
         await client.registerDevice();
         let recoveryError: string | undefined;
         try {
-          await client.resumeSubmissions();
+          await client.resumeManagedMessages();
         } catch (cause) {
           recoveryError = messageFromError(cause);
-        }
-        const pending = await client.pendingTurns();
-        for (const entry of pending) {
-          try {
-            await client.executeTurn(entry.sessionId, entry.turnId);
-          } catch (cause) {
-            recoveryError ||= messageFromError(cause);
-          }
         }
         if (!cancelled) {
           await refresh();
@@ -168,7 +160,7 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
   }, [refresh, sending]);
 
   useEffect(() => {
-    transcriptEndRef.current?.scrollIntoView({ block: "end" });
+    transcriptEndRef.current?.scrollIntoView?.({ block: "end" });
   }, [messages, sending]);
 
   const selectSession = useCallback(
@@ -207,9 +199,25 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
     }
   }, [client, creating, sending]);
 
+  useEffect(() => {
+    if (
+      initializing ||
+      !newConversationRequestId ||
+      handledNewConversationRequestRef.current === newConversationRequestId
+    ) {
+      return;
+    }
+    handledNewConversationRequestRef.current = newConversationRequestId;
+    void createConversation().then((sessionId) => {
+      if (sessionId) {
+        onNewConversationRequestHandled?.(newConversationRequestId);
+      }
+    });
+  }, [createConversation, initializing, newConversationRequestId, onNewConversationRequestHandled]);
+
   const sendMessage = useCallback(async () => {
     const text = draft.trim();
-    if (!text || sending || new TextEncoder().encode(text).length > MAX_MESSAGE_BYTES) return;
+    if (!text || sending || text.length > MAX_MESSAGE_TEXT_UNITS) return;
     setSending(true);
     setError(undefined);
     try {
@@ -223,13 +231,12 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
         localStorage.setItem(SELECTED_SESSION_KEY, sessionId);
       }
       setDraft("");
-      const turn = await client.submitTurn({
+      await client.submitMessage({
         sessionId,
         text,
         clientCreatedAt: new Date().toISOString(),
       });
       await loadMessages(sessionId);
-      await client.executeTurn(sessionId, turn.id);
       await refresh();
     } catch (cause) {
       setError(messageFromError(cause));
@@ -250,7 +257,7 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
     }
   };
 
-  const draftBytes = useMemo(() => new TextEncoder().encode(draft.trim()).length, [draft]);
+  const draftTextUnits = useMemo(() => draft.trim().length, [draft]);
   const activeSession = sessions.find((session) => session.id === activeSessionId);
   const syncLabel = initializing
     ? "Connecting..."
@@ -344,7 +351,7 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
               {error}
             </p>
           ) : null}
-          {draftBytes > MAX_MESSAGE_BYTES ? (
+          {draftTextUnits > MAX_MESSAGE_TEXT_UNITS ? (
             <p className="company-chat-error" role="alert">
               Message is too long
             </p>
@@ -364,7 +371,9 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
               className="company-chat-send"
               aria-label="Send message"
               title="Send message"
-              disabled={!draft.trim() || draftBytes > MAX_MESSAGE_BYTES || initializing || sending}
+              disabled={
+                !draft.trim() || draftTextUnits > MAX_MESSAGE_TEXT_UNITS || initializing || sending
+              }
               onClick={() => void sendMessage()}
             >
               <IconArrowUp size={16} />

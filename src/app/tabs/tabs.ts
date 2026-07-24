@@ -27,11 +27,10 @@ export type Tab = {
   nav: TabNav;
 };
 
-// A fresh tab lands on the agent hero — a new chat. The caller arms the
-// new-session handshake so the workspace opens on the hero rather than
-// restoring the last conversation.
+// A fresh tab lands on the server-owned managed conversation surface. The
+// caller separately arms creation of an exact canonical server session.
 export function defaultNav(): TabNav {
-  return { view: "agent" };
+  return { view: "company-chat" };
 }
 
 export function makeTabId(): string {

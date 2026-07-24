@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { defaultNav, navEquals, reorderTabs, type Tab, type TabNav } from "../app/tabs/tabs";
 
 describe("tab navigation snapshots", () => {
-  it("a fresh tab lands on the agent hero (a new chat)", () => {
-    expect(defaultNav()).toEqual({ view: "agent" });
+  it("a fresh tab lands on the server-owned conversation surface", () => {
+    expect(defaultNav()).toEqual({ view: "company-chat" });
   });
 
   it("treats different views as different", () => {
