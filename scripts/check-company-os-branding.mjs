@@ -1,8 +1,18 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
-import { extname, join, relative, resolve } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, extname, join, relative, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
@@ -93,6 +103,19 @@ const bundleLegacyAllowlist = [
   /\bJune (System Audio|Dictation Helper)\b/,
   /\[\/?June project context\]/,
 ];
+const bundleProvenanceSegments = [
+  "/Contents/Resources/native/hermes/python/",
+  "/Contents/Resources/native/hermes/site-packages/",
+  "/Contents/Resources/native/hermes/hermes-agent/optional-skills/",
+  "/Contents/Resources/native/hermes/hermes-agent/skills/index-cache/",
+  "/Contents/Resources/native/hermes/hermes-agent/skills/research/research-paper-writing/templates/",
+];
+const calendarJune = /\bJune(?:\s+\d{1,2},)?\s+\d{4}\b/g;
+
+function isBundleProvenanceFile(file) {
+  const normalized = file.replaceAll("\\", "/");
+  return bundleProvenanceSegments.some((segment) => normalized.includes(segment));
+}
 
 function stripBundleLegacyIdentifiers(line) {
   let residual = line;
@@ -107,13 +130,18 @@ function stripBundleLegacyIdentifiers(line) {
 }
 
 function hasUnallowlistedVisibleJune(line) {
-  return visibleJune.test(stripBundleLegacyIdentifiers(line));
+  return visibleJune.test(stripBundleLegacyIdentifiers(line).replace(calendarJune, ""));
 }
 
 function bundleFailures(path) {
   const failures = [];
   let caseInsensitiveMatches = 0;
+  let excludedProvenanceFiles = 0;
   for (const file of walk(path)) {
+    if (isBundleProvenanceFile(file)) {
+      excludedProvenanceFiles += 1;
+      continue;
+    }
     let text;
     try {
       const bytes = readFileSync(file);
@@ -131,7 +159,7 @@ function bundleFailures(path) {
       }
     }
   }
-  return { failures, caseInsensitiveMatches };
+  return { failures, caseInsensitiveMatches, excludedProvenanceFiles };
 }
 
 function assertBreakWire() {
@@ -145,10 +173,27 @@ function assertBreakWire() {
       "branding break-wire allowed visible June copy because its minified line also contained legacy identifiers",
     );
   }
+  const fixtureBundle = mkdtempSync(`${tmpdir()}/company-os-branding-break-wire-`);
+  try {
+    const companyOsOwnedResource = join(
+      fixtureBundle,
+      "Contents",
+      "Resources",
+      "company-os-owned.html",
+    );
+    mkdirSync(dirname(companyOsOwnedResource), { recursive: true });
+    writeFileSync(companyOsOwnedResource, fixture);
+    if (bundleFailures(fixtureBundle).failures.length !== 1) {
+      throw new Error("branding bundle break-wire did not reject Company OS-owned visible copy");
+    }
+  } finally {
+    rmSync(fixtureBundle, { recursive: true, force: true });
+  }
   console.log("branding break-wire: PASS (injected user-visible June copy was rejected)");
   console.log(
     "branding mixed-line break-wire: PASS (legacy identifiers cannot mask visible June copy)",
   );
+  console.log("branding bundle break-wire: PASS (Company OS-owned resource was rejected)");
 }
 
 if (breakWire) assertBreakWire();
@@ -188,6 +233,10 @@ if (bundlePath) {
     process.exitCode = 1;
   } else {
     const bundle = bundleFailures(bundlePath);
+    console.log(
+      `branding bundle provenance: ${bundle.excludedProvenanceFiles} files excluded by ${bundleProvenanceSegments.length} code-owned dependency path rules`,
+    );
+    console.log(`branding bundle provenance rules: ${bundleProvenanceSegments.join(", ")}`);
     console.log(
       `branding bundle scan: ${bundle.caseInsensitiveMatches} case-insensitive internal/provenance matches inspected`,
     );
