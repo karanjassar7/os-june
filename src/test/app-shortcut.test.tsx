@@ -83,6 +83,8 @@ const mocks = vi.hoisted(() => ({
   companyOsCopilotListSessions: vi.fn(),
   companyOsCopilotCreateSession: vi.fn(),
   companyOsCopilotListMessages: vi.fn(),
+  companyOsCopilotSubmitMessage: vi.fn(),
+  companyOsCopilotResumeManagedMessages: vi.fn(),
   companyOsCopilotSubmitTurn: vi.fn(),
   companyOsCopilotResumeSubmissions: vi.fn(),
   companyOsCopilotExecuteTurn: vi.fn(),
@@ -226,6 +228,8 @@ vi.mock("../lib/tauri", () => ({
   companyOsCopilotListSessions: mocks.companyOsCopilotListSessions,
   companyOsCopilotCreateSession: mocks.companyOsCopilotCreateSession,
   companyOsCopilotListMessages: mocks.companyOsCopilotListMessages,
+  companyOsCopilotSubmitMessage: mocks.companyOsCopilotSubmitMessage,
+  companyOsCopilotResumeManagedMessages: mocks.companyOsCopilotResumeManagedMessages,
   companyOsCopilotSubmitTurn: mocks.companyOsCopilotSubmitTurn,
   companyOsCopilotResumeSubmissions: mocks.companyOsCopilotResumeSubmissions,
   companyOsCopilotExecuteTurn: mocks.companyOsCopilotExecuteTurn,
@@ -389,6 +393,8 @@ describe("App shortcuts", () => {
     mocks.companyOsCopilotRegisterDevice.mockResolvedValue({});
     mocks.companyOsCopilotListSessions.mockResolvedValue({ data: [] });
     mocks.companyOsCopilotListMessages.mockResolvedValue([]);
+    mocks.companyOsCopilotSubmitMessage.mockResolvedValue({});
+    mocks.companyOsCopilotResumeManagedMessages.mockResolvedValue([]);
     mocks.companyOsCopilotResumeSubmissions.mockResolvedValue([]);
     mocks.companyOsCopilotPendingTurns.mockResolvedValue([]);
     mocks.ensureHermesBridgeSession.mockResolvedValue({});

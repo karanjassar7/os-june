@@ -31,15 +31,24 @@ describe("C7.3 optional desktop adapter compatibility boundary", () => {
   it("withdraws Hermes before command resolution, install, or spawn", () => {
     const start = hermes.indexOf("async fn start_hermes_bridge_inner");
     const resolve = hermes.indexOf("resolve_hermes_command(app", start);
-    const spawn = hermes.indexOf("cmd.spawn()", start);
+    const spawn = hermes.indexOf("spawn_embedded_hermes_runtime(&mut cmd, &runtime_permit)", start);
     const startBoundary = hermes.slice(start, resolve);
-    expect(startBoundary).toContain("require_embedded_hermes()?");
+    expect(startBoundary).toContain("let runtime_permit = require_embedded_hermes()?");
     expect(resolve).toBeGreaterThan(start);
     expect(spawn).toBeGreaterThan(resolve);
+    expect(hermes.slice(resolve, spawn)).toContain("&runtime_permit");
 
     const resolutionStart = hermes.indexOf("async fn resolve_hermes_command");
     const install = hermes.indexOf("install_managed_hermes_runtime(app", resolutionStart);
-    expect(hermes.slice(resolutionStart, install)).toContain("require_embedded_hermes()?");
+    const resolutionBoundary = hermes.slice(resolutionStart, install);
+    expect(resolutionBoundary).toContain("runtime_permit: &EmbeddedHermesRuntimePermit");
+    expect(hermes.slice(install, install + 100)).toContain("runtime_permit");
+
+    const spawnWrapper = hermes.indexOf("fn spawn_embedded_hermes_runtime");
+    const osHelper = hermes.indexOf("fn spawn_os_helper", spawnWrapper);
+    const spawnBoundary = hermes.slice(spawnWrapper, osHelper);
+    expect(spawnBoundary).toContain("_runtime_permit: &EmbeddedHermesRuntimePermit");
+    expect(spawnBoundary).toContain("command.spawn()");
   });
 
   it("keeps server registration, presence, and approved device actions off the Hermes wire", () => {
