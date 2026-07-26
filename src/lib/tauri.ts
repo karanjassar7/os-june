@@ -1796,6 +1796,13 @@ export type CompanyOsCopilotSessionList = {
   nextCursor: string | null;
 };
 
+export type CompanyOsCopilotConvergenceResult = {
+  throughCursor: string;
+  authorityDigest: string;
+  canonicalRefreshRequired: boolean;
+  eventCount: number;
+};
+
 export type CompanyOsCopilotMessage = {
   id: string;
   sessionId: string;
@@ -1916,6 +1923,12 @@ export async function companyOsConnectionMetadata() {
 
 export async function companyOsCopilotRegisterDevice() {
   return invoke<unknown>("company_os_copilot_register_device");
+}
+
+/** Pulls and acknowledges every durable conversation event before callers
+ * reread the canonical session and message projections. */
+export async function companyOsCopilotConverge() {
+  return invoke<CompanyOsCopilotConvergenceResult>("company_os_copilot_converge");
 }
 
 export async function companyOsCopilotListSessions(limit = 50) {

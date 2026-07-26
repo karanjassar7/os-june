@@ -333,6 +333,7 @@ pub fn run() {
             company_os_device_action_runtime::company_os_device_action_status,
             company_os_device_action_runtime::company_os_device_action_cancel,
             company_os_conversation::company_os_copilot_register_device,
+            company_os_conversation::company_os_copilot_converge,
             company_os_conversation::company_os_copilot_list_sessions,
             company_os_conversation::company_os_copilot_create_session,
             company_os_conversation::company_os_copilot_list_messages,

@@ -41,6 +41,9 @@ const MAX_OUTBOX_FILE_BYTES: usize = 1024 * 1024;
 const MAX_LEGACY_OUTBOX_FILE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_PROTECTED_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
 const OUTBOX_PROTECTED_SERVICE: &str = "ai.goodads.companyos.desktop.conversation-outbox";
+const SYNC_STATE_VERSION: &str = "company-os.desktop-conversation-sync.v1";
+const SYNC_PAGE_LIMIT: usize = 50;
+const MAX_SYNC_PAGES: usize = 100;
 
 trait ProtectedPayloadStore: Send + Sync {
     fn load(&self, account: &str) -> Result<Option<Zeroizing<String>>, AppError>;
@@ -97,6 +100,7 @@ pub struct ConversationOutboxState {
     io: Mutex<()>,
     submission: Mutex<()>,
     execution: Mutex<()>,
+    sync: Mutex<()>,
     protected_payloads: Arc<dyn ProtectedPayloadStore>,
 }
 
@@ -106,9 +110,306 @@ impl Default for ConversationOutboxState {
             io: Mutex::new(()),
             submission: Mutex::new(()),
             execution: Mutex::new(()),
+            sync: Mutex::new(()),
             protected_payloads: Arc::new(OsProtectedPayloadStore),
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SyncDevice {
+    device_id: String,
+    client_kind: String,
+    display_name: Option<String>,
+    last_ack_cursor: String,
+    last_delivered_cursor: String,
+    registered_at: String,
+    last_seen_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SyncCitation {
+    id: String,
+    source_kind: String,
+    label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SyncDraftVariant {
+    label: String,
+    text: String,
+    model: Option<String>,
+    tone: Option<String>,
+    latency_ms: Option<f64>,
+    cost_usd: Option<f64>,
+    candidate_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SyncCopilotTurn {
+    kind: String,
+    text: Option<String>,
+    options: Option<Vec<String>>,
+    variants: Option<Vec<SyncDraftVariant>>,
+    title: Option<String>,
+    lines: Option<Vec<String>>,
+    proposed_action_id: Option<String>,
+    data: Option<Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SyncedMessage {
+    id: String,
+    session_id: String,
+    role: String,
+    content: Option<String>,
+    turn: Option<SyncCopilotTurn>,
+    llm_call_id: Option<String>,
+    parent_message_id: Option<String>,
+    request_id: Option<String>,
+    agent_run_id: Option<String>,
+    token_estimate: Option<i64>,
+    context_snapshot_id: Option<String>,
+    status: String,
+    revision: u64,
+    source_device_id: Option<String>,
+    source_event_id: Option<String>,
+    producer_kind: String,
+    client_created_at: Option<String>,
+    edited_at: Option<String>,
+    deleted_at: Option<String>,
+    tombstone_reason: Option<String>,
+    citations: Vec<SyncCitation>,
+    created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SyncArtifactDerivative {
+    id: String,
+    kind: String,
+    media_type: String,
+    byte_size: u64,
+    content_sha256: String,
+    extractor_key: String,
+    extractor_version: String,
+    extractor_digest: String,
+    truncated: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "lifecycleState", rename_all = "snake_case", deny_unknown_fields)]
+enum SyncAttachment {
+    Available {
+        id: String,
+        #[serde(rename = "messageId")]
+        message_id: String,
+        #[serde(rename = "messageRevision")]
+        message_revision: u64,
+        #[serde(rename = "artifactObjectId")]
+        artifact_object_id: String,
+        position: u8,
+        #[serde(rename = "attachedAt")]
+        attached_at: String,
+        #[serde(rename = "displayName")]
+        display_name: String,
+        #[serde(rename = "mediaType")]
+        media_type: String,
+        #[serde(rename = "byteSize")]
+        byte_size: u64,
+        #[serde(rename = "contentSha256")]
+        content_sha256: String,
+        derivatives: Vec<SyncArtifactDerivative>,
+    },
+    Unavailable {
+        id: String,
+        #[serde(rename = "messageId")]
+        message_id: String,
+        #[serde(rename = "messageRevision")]
+        message_revision: u64,
+        #[serde(rename = "artifactObjectId")]
+        artifact_object_id: String,
+        position: u8,
+        #[serde(rename = "attachedAt")]
+        attached_at: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SyncedSessionTitle {
+    id: String,
+    title: Option<String>,
+    title_revision: u64,
+    updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "eventType", deny_unknown_fields)]
+enum ConversationSyncEvent {
+    #[serde(rename = "message.appended")]
+    MessageAppended {
+        cursor: String,
+        id: String,
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        #[serde(rename = "entityId")]
+        entity_id: String,
+        #[serde(rename = "entityRevision")]
+        entity_revision: u64,
+        #[serde(rename = "actorKind")]
+        actor_kind: String,
+        #[serde(rename = "sourceDeviceId")]
+        source_device_id: Option<String>,
+        #[serde(rename = "idempotencyKey")]
+        idempotency_key: String,
+        #[serde(rename = "inputSha256")]
+        input_sha256: Option<String>,
+        #[serde(rename = "occurredAt")]
+        occurred_at: String,
+        #[serde(rename = "recordedAt")]
+        recorded_at: String,
+        #[serde(rename = "entityType")]
+        entity_type: String,
+        message: SyncedMessage,
+    },
+    #[serde(rename = "message.revised")]
+    MessageRevised {
+        cursor: String,
+        id: String,
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        #[serde(rename = "entityId")]
+        entity_id: String,
+        #[serde(rename = "entityRevision")]
+        entity_revision: u64,
+        #[serde(rename = "actorKind")]
+        actor_kind: String,
+        #[serde(rename = "sourceDeviceId")]
+        source_device_id: Option<String>,
+        #[serde(rename = "idempotencyKey")]
+        idempotency_key: String,
+        #[serde(rename = "inputSha256")]
+        input_sha256: Option<String>,
+        #[serde(rename = "occurredAt")]
+        occurred_at: String,
+        #[serde(rename = "recordedAt")]
+        recorded_at: String,
+        #[serde(rename = "entityType")]
+        entity_type: String,
+        message: SyncedMessage,
+    },
+    #[serde(rename = "message.tombstoned")]
+    MessageTombstoned {
+        cursor: String,
+        id: String,
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        #[serde(rename = "entityId")]
+        entity_id: String,
+        #[serde(rename = "entityRevision")]
+        entity_revision: u64,
+        #[serde(rename = "actorKind")]
+        actor_kind: String,
+        #[serde(rename = "sourceDeviceId")]
+        source_device_id: Option<String>,
+        #[serde(rename = "idempotencyKey")]
+        idempotency_key: String,
+        #[serde(rename = "inputSha256")]
+        input_sha256: Option<String>,
+        #[serde(rename = "occurredAt")]
+        occurred_at: String,
+        #[serde(rename = "recordedAt")]
+        recorded_at: String,
+        #[serde(rename = "entityType")]
+        entity_type: String,
+        message: SyncedMessage,
+    },
+    #[serde(rename = "message.attachment_attached")]
+    MessageAttachmentAttached {
+        cursor: String,
+        id: String,
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        #[serde(rename = "entityId")]
+        entity_id: String,
+        #[serde(rename = "entityRevision")]
+        entity_revision: u64,
+        #[serde(rename = "actorKind")]
+        actor_kind: String,
+        #[serde(rename = "sourceDeviceId")]
+        source_device_id: Option<String>,
+        #[serde(rename = "idempotencyKey")]
+        idempotency_key: String,
+        #[serde(rename = "inputSha256")]
+        input_sha256: Option<String>,
+        #[serde(rename = "occurredAt")]
+        occurred_at: String,
+        #[serde(rename = "recordedAt")]
+        recorded_at: String,
+        #[serde(rename = "entityType")]
+        entity_type: String,
+        attachment: SyncAttachment,
+    },
+    #[serde(rename = "session.title_revised")]
+    SessionTitleRevised {
+        cursor: String,
+        id: String,
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        #[serde(rename = "entityId")]
+        entity_id: String,
+        #[serde(rename = "entityRevision")]
+        entity_revision: u64,
+        #[serde(rename = "actorKind")]
+        actor_kind: String,
+        #[serde(rename = "sourceDeviceId")]
+        source_device_id: Option<String>,
+        #[serde(rename = "idempotencyKey")]
+        idempotency_key: String,
+        #[serde(rename = "inputSha256")]
+        input_sha256: Option<String>,
+        #[serde(rename = "occurredAt")]
+        occurred_at: String,
+        #[serde(rename = "recordedAt")]
+        recorded_at: String,
+        #[serde(rename = "entityType")]
+        entity_type: String,
+        session: SyncedSessionTitle,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PullSyncEvents {
+    events: Vec<ConversationSyncEvent>,
+    next_cursor: String,
+    has_more: bool,
+    authority_digest: String,
+    canonical_refresh_required: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopilotConvergenceResult {
+    through_cursor: String,
+    authority_digest: String,
+    canonical_refresh_required: bool,
+    event_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ConversationSyncState {
+    version: String,
+    device_id: String,
+    through_cursor: String,
+    authority_digest: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -524,9 +825,107 @@ struct ApiError {
 }
 
 #[tauri::command]
-pub async fn company_os_copilot_register_device() -> Result<Value, AppError> {
+pub async fn company_os_copilot_register_device() -> Result<SyncDevice, AppError> {
     let (_, metadata) = credential().await?;
-    post_data(
+    register_sync_device(&metadata).await
+}
+
+#[tauri::command]
+pub async fn company_os_copilot_converge(
+    app: AppHandle,
+    state: State<'_, ConversationOutboxState>,
+) -> Result<CopilotConvergenceResult, AppError> {
+    let _sync_guard = state.sync.lock().await;
+    let (_, metadata) = credential().await?;
+    let device = register_sync_device(&metadata).await?;
+    validate_sync_device(&device, &metadata.device_id)?;
+
+    let sync_path = sync_state_path(&app)?;
+    let saved = read_sync_state(&sync_path).await?;
+    let mut authority_digest = saved
+        .filter(|saved| saved.device_id == metadata.device_id)
+        .map(|saved| saved.authority_digest);
+    let mut cursor = device.last_ack_cursor.clone();
+    let mut stable_authority: Option<String> = None;
+    let mut canonical_refresh_required = false;
+    let mut event_count = 0usize;
+
+    for page_index in 0..MAX_SYNC_PAGES {
+        let mut path = format!(
+            "/api/copilot/sync/events?deviceId={}&after={}&limit={SYNC_PAGE_LIMIT}",
+            urlencoding::encode(&metadata.device_id),
+            urlencoding::encode(&cursor),
+        );
+        if let Some(known) = authority_digest.as_deref() {
+            path.push_str("&knownAuthorityDigest=");
+            path.push_str(&urlencoding::encode(known));
+        }
+        let page: PullSyncEvents = get_typed(&path).await?;
+        validate_sync_page(&page, &cursor, authority_digest.as_deref())?;
+        if stable_authority
+            .as_deref()
+            .is_some_and(|stable| stable != page.authority_digest)
+        {
+            return Err(AppError::new(
+                "company_os_conversation_authority_changed",
+                "Conversation access changed during sync. Refresh again.",
+            ));
+        }
+        stable_authority = Some(page.authority_digest.clone());
+        authority_digest = Some(page.authority_digest.clone());
+        canonical_refresh_required |= page.canonical_refresh_required;
+        event_count = event_count
+            .checked_add(page.events.len())
+            .ok_or_else(invalid_response)?;
+        cursor = page.next_cursor;
+        if !page.has_more {
+            break;
+        }
+        if page_index + 1 == MAX_SYNC_PAGES {
+            return Err(AppError::new(
+                "company_os_conversation_sync_incomplete",
+                "Conversation sync needs another refresh.",
+            ));
+        }
+    }
+
+    let acknowledged: SyncDevice = post_typed(
+        "/api/copilot/sync/ack",
+        serde_json::json!({
+            "deviceId": metadata.device_id,
+            "throughCursor": cursor,
+        }),
+    )
+    .await?;
+    validate_sync_device(&acknowledged, &metadata.device_id)?;
+    if acknowledged.last_ack_cursor != cursor {
+        return Err(invalid_response());
+    }
+
+    let authority_digest = stable_authority.ok_or_else(invalid_response)?;
+    write_sync_state(
+        &sync_path,
+        ConversationSyncState {
+            version: SYNC_STATE_VERSION.to_string(),
+            device_id: metadata.device_id,
+            through_cursor: cursor.clone(),
+            authority_digest: authority_digest.clone(),
+        },
+    )
+    .await?;
+
+    Ok(CopilotConvergenceResult {
+        through_cursor: cursor,
+        authority_digest,
+        canonical_refresh_required,
+        event_count,
+    })
+}
+
+async fn register_sync_device(
+    metadata: &company_os::ConnectionMetadata,
+) -> Result<SyncDevice, AppError> {
+    let device: SyncDevice = post_typed(
         "/api/copilot/sync/devices",
         serde_json::json!({
             "deviceId": metadata.device_id,
@@ -534,7 +933,9 @@ pub async fn company_os_copilot_register_device() -> Result<Value, AppError> {
             "displayName": "Company OS Mac",
         }),
     )
-    .await
+    .await?;
+    validate_sync_device(&device, &metadata.device_id)?;
+    Ok(device)
 }
 
 #[tauri::command]
@@ -1826,6 +2227,432 @@ fn validate_output(
     Ok(())
 }
 
+fn validate_sync_device(device: &SyncDevice, expected_device_id: &str) -> Result<(), AppError> {
+    require_uuid(&device.device_id, "sync device id")?;
+    if device.device_id != expected_device_id
+        || device.client_kind != "desktop"
+        || device
+            .display_name
+            .as_deref()
+            .is_some_and(|name| name.trim().is_empty() || name.chars().count() > 100)
+        || parse_sync_cursor(&device.last_ack_cursor)?
+            > parse_sync_cursor(&device.last_delivered_cursor)?
+        || !valid_timestamp(&device.registered_at)
+        || !valid_timestamp(&device.last_seen_at)
+    {
+        return Err(invalid_response());
+    }
+    Ok(())
+}
+
+fn validate_sync_page(
+    page: &PullSyncEvents,
+    previous_cursor: &str,
+    known_authority_digest: Option<&str>,
+) -> Result<(), AppError> {
+    if page.events.len() > SYNC_PAGE_LIMIT || !valid_sha256_prefixed(&page.authority_digest) {
+        return Err(invalid_response());
+    }
+    let previous_sequence = parse_sync_cursor(previous_cursor)?;
+    let next_sequence = parse_sync_cursor(&page.next_cursor)?;
+    if next_sequence < previous_sequence || (page.has_more && next_sequence == previous_sequence) {
+        return Err(AppError::new(
+            "company_os_conversation_sync_invalid_cursor",
+            "Company OS returned a nonadvancing conversation sync cursor.",
+        ));
+    }
+    match known_authority_digest {
+        Some(known) if known == page.authority_digest && page.canonical_refresh_required => {
+            return Err(invalid_response())
+        }
+        Some(known) if known != page.authority_digest && !page.canonical_refresh_required => {
+            return Err(invalid_response())
+        }
+        None if page.canonical_refresh_required => return Err(invalid_response()),
+        _ => {}
+    }
+
+    let mut event_sequence = previous_sequence;
+    for event in &page.events {
+        let fields = sync_event_fields(event);
+        let sequence = parse_sync_cursor(fields.cursor)?;
+        if sequence <= event_sequence || sequence > next_sequence {
+            return Err(invalid_response());
+        }
+        event_sequence = sequence;
+        require_uuid(fields.id, "sync event id")?;
+        require_uuid(fields.session_id, "sync session id")?;
+        require_uuid(fields.entity_id, "sync entity id")?;
+        require_uuid(fields.idempotency_key, "sync idempotency key")?;
+        if fields.entity_revision == 0
+            || !matches!(
+                fields.actor_kind,
+                "user_input"
+                    | "server_agent"
+                    | "client_user"
+                    | "client_local_agent"
+                    | "legacy_unknown"
+            )
+            || fields
+                .source_device_id
+                .is_some_and(|id| uuid::Uuid::parse_str(id).is_err())
+            || fields
+                .input_sha256
+                .is_some_and(|digest| !valid_sha256_hex(digest))
+            || !valid_timestamp(fields.occurred_at)
+            || !valid_timestamp(fields.recorded_at)
+            || !valid_sync_event_payload(event)
+        {
+            return Err(invalid_response());
+        }
+    }
+    Ok(())
+}
+
+struct SyncEventFields<'a> {
+    cursor: &'a str,
+    id: &'a str,
+    session_id: &'a str,
+    entity_id: &'a str,
+    entity_revision: u64,
+    actor_kind: &'a str,
+    source_device_id: Option<&'a str>,
+    idempotency_key: &'a str,
+    input_sha256: Option<&'a str>,
+    occurred_at: &'a str,
+    recorded_at: &'a str,
+}
+
+fn sync_event_fields(event: &ConversationSyncEvent) -> SyncEventFields<'_> {
+    macro_rules! fields {
+        ($cursor:expr, $id:expr, $session_id:expr, $entity_id:expr, $entity_revision:expr,
+         $actor_kind:expr, $source_device_id:expr, $idempotency_key:expr, $input_sha256:expr,
+         $occurred_at:expr, $recorded_at:expr) => {
+            SyncEventFields {
+                cursor: $cursor,
+                id: $id,
+                session_id: $session_id,
+                entity_id: $entity_id,
+                entity_revision: *$entity_revision,
+                actor_kind: $actor_kind,
+                source_device_id: $source_device_id.as_deref(),
+                idempotency_key: $idempotency_key,
+                input_sha256: $input_sha256.as_deref(),
+                occurred_at: $occurred_at,
+                recorded_at: $recorded_at,
+            }
+        };
+    }
+    match event {
+        ConversationSyncEvent::MessageAppended {
+            cursor, id, session_id, entity_id, entity_revision, actor_kind,
+            source_device_id, idempotency_key, input_sha256, occurred_at, recorded_at, ..
+        }
+        | ConversationSyncEvent::MessageRevised {
+            cursor, id, session_id, entity_id, entity_revision, actor_kind,
+            source_device_id, idempotency_key, input_sha256, occurred_at, recorded_at, ..
+        }
+        | ConversationSyncEvent::MessageTombstoned {
+            cursor, id, session_id, entity_id, entity_revision, actor_kind,
+            source_device_id, idempotency_key, input_sha256, occurred_at, recorded_at, ..
+        }
+        | ConversationSyncEvent::MessageAttachmentAttached {
+            cursor, id, session_id, entity_id, entity_revision, actor_kind,
+            source_device_id, idempotency_key, input_sha256, occurred_at, recorded_at, ..
+        }
+        | ConversationSyncEvent::SessionTitleRevised {
+            cursor, id, session_id, entity_id, entity_revision, actor_kind,
+            source_device_id, idempotency_key, input_sha256, occurred_at, recorded_at, ..
+        } => fields!(
+            cursor, id, session_id, entity_id, entity_revision, actor_kind, source_device_id,
+            idempotency_key, input_sha256, occurred_at, recorded_at
+        ),
+    }
+}
+
+fn valid_sync_event_payload(event: &ConversationSyncEvent) -> bool {
+    match event {
+        ConversationSyncEvent::MessageAppended {
+            entity_type,
+            entity_id,
+            entity_revision,
+            session_id,
+            message,
+            ..
+        }
+        | ConversationSyncEvent::MessageRevised {
+            entity_type,
+            entity_id,
+            entity_revision,
+            session_id,
+            message,
+            ..
+        }
+        | ConversationSyncEvent::MessageTombstoned {
+            entity_type,
+            entity_id,
+            entity_revision,
+            session_id,
+            message,
+            ..
+        } => {
+            entity_type == "message"
+                && message.id.as_str() == entity_id.as_str()
+                && message.session_id.as_str() == session_id.as_str()
+                && message.revision == *entity_revision
+                && valid_synced_message(message)
+        }
+        ConversationSyncEvent::MessageAttachmentAttached {
+            entity_type,
+            entity_id,
+            entity_revision,
+            attachment,
+            ..
+        } => {
+            let (id, revision) = match attachment {
+                SyncAttachment::Available { id, message_revision, .. }
+                | SyncAttachment::Unavailable { id, message_revision, .. } => {
+                    (id, message_revision)
+                }
+            };
+            entity_type == "attachment" && id == entity_id && revision == entity_revision
+                && valid_sync_attachment(attachment)
+        }
+        ConversationSyncEvent::SessionTitleRevised {
+            entity_type,
+            entity_id,
+            entity_revision,
+            session_id,
+            session,
+            ..
+        } => {
+            entity_type == "session"
+                && session.id.as_str() == entity_id.as_str()
+                && session.id.as_str() == session_id.as_str()
+                && session.title_revision == *entity_revision
+                && uuid::Uuid::parse_str(&session.id).is_ok()
+                && session
+                    .title
+                    .as_deref()
+                    .map_or(true, |title| !title.trim().is_empty() && title.chars().count() <= 200)
+                && valid_timestamp(&session.updated_at)
+        }
+    }
+}
+
+fn valid_synced_message(message: &SyncedMessage) -> bool {
+    uuid::Uuid::parse_str(&message.id).is_ok()
+        && uuid::Uuid::parse_str(&message.session_id).is_ok()
+        && matches!(message.role.as_str(), "user" | "assistant" | "system" | "tool")
+        && matches!(message.status.as_str(), "active" | "deleted")
+        && matches!(
+            message.producer_kind.as_str(),
+            "user_input" | "server_agent" | "client_user" | "client_local_agent" | "legacy_unknown"
+        )
+        && message.revision > 0
+        && message
+            .parent_message_id
+            .as_deref()
+            .map_or(true, |id| uuid::Uuid::parse_str(id).is_ok())
+        && message
+            .agent_run_id
+            .as_deref()
+            .map_or(true, |id| uuid::Uuid::parse_str(id).is_ok())
+        && message
+            .context_snapshot_id
+            .as_deref()
+            .map_or(true, |id| uuid::Uuid::parse_str(id).is_ok())
+        && message
+            .source_device_id
+            .as_deref()
+            .map_or(true, |id| uuid::Uuid::parse_str(id).is_ok())
+        && message
+            .source_event_id
+            .as_deref()
+            .map_or(true, |id| uuid::Uuid::parse_str(id).is_ok())
+        && message
+            .tombstone_reason
+            .as_deref()
+            .map_or(true, |reason| !reason.trim().is_empty() && reason.chars().count() <= 200)
+        && message.citations.len() <= 50
+        && message.citations.iter().all(|citation| {
+            citation.id.starts_with("cite_")
+                && citation.id.len() == 21
+                && citation.id[5..].bytes().all(|byte| byte.is_ascii_hexdigit())
+                && !citation.source_kind.trim().is_empty()
+                && citation.source_kind.chars().count() <= 100
+                && !citation.label.trim().is_empty()
+                && citation.label.chars().count() <= 240
+        })
+        && valid_timestamp(&message.created_at)
+        && message.turn.as_ref().map_or(true, valid_sync_turn)
+}
+
+fn valid_sync_turn(turn: &SyncCopilotTurn) -> bool {
+    matches!(
+        turn.kind.as_str(),
+        "message" | "question" | "method" | "voice" | "typer" | "draft-edit" | "variants" | "result"
+    )
+}
+
+fn valid_sync_attachment(attachment: &SyncAttachment) -> bool {
+    let (id, message_id, revision, artifact_id, position, attached_at) = match attachment {
+        SyncAttachment::Available {
+            id, message_id, message_revision, artifact_object_id, position, attached_at,
+            display_name, media_type, byte_size, content_sha256, derivatives,
+        } => {
+            if display_name.is_empty()
+                || display_name.chars().count() > 240
+                || media_type.len() < 3
+                || media_type.len() > 255
+                || *byte_size == 0
+                || !valid_sha256_hex(content_sha256)
+                || derivatives.len() > 10
+                || derivatives.iter().any(|item| {
+                    uuid::Uuid::parse_str(&item.id).is_err()
+                        || item.kind != "text_extraction"
+                        || item.media_type != "text/plain"
+                        || item.byte_size == 0
+                        || item.byte_size > 262_144
+                        || !valid_sha256_hex(&item.content_sha256)
+                        || item.extractor_key.is_empty()
+                        || item.extractor_key.len() > 100
+                        || item.extractor_version.is_empty()
+                        || item.extractor_version.len() > 100
+                        || !valid_sha256_hex(&item.extractor_digest)
+                })
+            {
+                return false;
+            }
+            (id, message_id, message_revision, artifact_object_id, position, attached_at)
+        }
+        SyncAttachment::Unavailable {
+            id, message_id, message_revision, artifact_object_id, position, attached_at,
+        } => (id, message_id, message_revision, artifact_object_id, position, attached_at),
+    };
+    uuid::Uuid::parse_str(id).is_ok()
+        && uuid::Uuid::parse_str(message_id).is_ok()
+        && *revision > 0
+        && uuid::Uuid::parse_str(artifact_id).is_ok()
+        && *position <= 19
+        && valid_timestamp(attached_at)
+}
+
+fn parse_sync_cursor(cursor: &str) -> Result<u64, AppError> {
+    let encoded = cursor.strip_prefix("c1_").ok_or_else(invalid_response)?;
+    if encoded.len() < 2
+        || encoded.len() > 96
+        || !encoded
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    {
+        return Err(invalid_response());
+    }
+    let decoded = URL_SAFE_NO_PAD
+        .decode(encoded)
+        .map_err(|_| invalid_response())?;
+    let decoded = std::str::from_utf8(&decoded).map_err(|_| invalid_response())?;
+    if decoded != "0"
+        && (decoded.starts_with('0') || !decoded.bytes().all(|byte| byte.is_ascii_digit()))
+    {
+        return Err(invalid_response());
+    }
+    let sequence = decoded.parse::<u64>().map_err(|_| invalid_response())?;
+    if sequence > i64::MAX as u64 || URL_SAFE_NO_PAD.encode(decoded.as_bytes()) != encoded {
+        return Err(invalid_response());
+    }
+    Ok(sequence)
+}
+
+fn valid_timestamp(value: &str) -> bool {
+    chrono::DateTime::parse_from_rfc3339(value).is_ok()
+}
+
+fn sync_state_path(app: &AppHandle) -> Result<PathBuf, AppError> {
+    app.path()
+        .app_data_dir()
+        .map(|path| path.join("company-os").join("conversation-sync-v1.json"))
+        .map_err(|error| AppError::new("company_os_sync_state_unavailable", error.to_string()))
+}
+
+async fn read_sync_state(path: &Path) -> Result<Option<ConversationSyncState>, AppError> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let bytes = match fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => {
+                return Err(AppError::new(
+                    "company_os_sync_state_unavailable",
+                    error.to_string(),
+                ))
+            }
+        };
+        if bytes.len() > 1024 {
+            return Err(invalid_sync_state());
+        }
+        let state: ConversationSyncState =
+            serde_json::from_slice(&bytes).map_err(|_| invalid_sync_state())?;
+        validate_sync_state(&state)?;
+        Ok(Some(state))
+    })
+    .await
+    .map_err(|_| invalid_sync_state())?
+}
+
+async fn write_sync_state(path: &Path, state: ConversationSyncState) -> Result<(), AppError> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        validate_sync_state(&state)?;
+        let parent = path.parent().ok_or_else(invalid_sync_state)?;
+        fs::create_dir_all(parent).map_err(|error| {
+            AppError::new("company_os_sync_state_unavailable", error.to_string())
+        })?;
+        set_private_directory(parent)?;
+        let temporary = parent.join(format!(".conversation-sync-{}.tmp", uuid::Uuid::new_v4()));
+        let bytes = serde_json::to_vec(&state).map_err(|_| invalid_sync_state())?;
+        let result = (|| -> Result<(), std::io::Error> {
+            let mut file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temporary)?;
+            set_private_file(&temporary)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            fs::rename(&temporary, &path)?;
+            Ok(())
+        })();
+        if let Err(error) = result {
+            let _ = fs::remove_file(&temporary);
+            return Err(AppError::new(
+                "company_os_sync_state_unavailable",
+                error.to_string(),
+            ));
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|_| invalid_sync_state())?
+}
+
+fn validate_sync_state(state: &ConversationSyncState) -> Result<(), AppError> {
+    if state.version != SYNC_STATE_VERSION
+        || uuid::Uuid::parse_str(&state.device_id).is_err()
+        || parse_sync_cursor(&state.through_cursor).is_err()
+        || !valid_sha256_prefixed(&state.authority_digest)
+    {
+        return Err(invalid_sync_state());
+    }
+    Ok(())
+}
+
+fn invalid_sync_state() -> AppError {
+    AppError::new(
+        "company_os_sync_state_invalid",
+        "Conversation sync state on this Mac is invalid. Reconnect Company OS.",
+    )
+}
+
 async fn credential() -> Result<(String, company_os::ConnectionMetadata), AppError> {
     let token = company_os::access_token().await?;
     let metadata = company_os::load_connection_metadata()
@@ -1867,10 +2694,6 @@ fn envelope_data<T>(envelope: ApiEnvelope<T>) -> Result<T, AppError> {
         return Err(api_error(StatusCode::INTERNAL_SERVER_ERROR, error));
     }
     envelope.data.ok_or_else(invalid_response)
-}
-
-async fn post_data(path: &str, body: Value) -> Result<Value, AppError> {
-    post_typed(path, body).await
 }
 
 async fn send<T: DeserializeOwned>(

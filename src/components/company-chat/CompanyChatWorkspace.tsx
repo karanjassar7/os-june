@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { messageFromError } from "../../lib/errors";
 import {
   companyOsCopilotCreateSession,
+  companyOsCopilotConverge,
   companyOsCopilotListMessages,
   companyOsCopilotListSessions,
   companyOsCopilotRegisterDevice,
@@ -21,6 +22,9 @@ const MAX_MESSAGE_TEXT_UNITS = 8_000;
 
 export type CompanyChatClient = {
   registerDevice: () => Promise<unknown>;
+  /** Optional only for injected legacy test clients. Production always supplies
+   * the Rust-owned pull-and-ack convergence command. */
+  converge?: typeof companyOsCopilotConverge;
   listSessions: () => Promise<{ data: CompanyOsCopilotSession[] }>;
   createSession: (title?: string) => Promise<CompanyOsCopilotSession>;
   listMessages: (sessionId: string) => Promise<CompanyOsCopilotMessage[]>;
@@ -30,6 +34,7 @@ export type CompanyChatClient = {
 
 const defaultClient: CompanyChatClient = {
   registerDevice: companyOsCopilotRegisterDevice,
+  converge: companyOsCopilotConverge,
   listSessions: () => companyOsCopilotListSessions(100),
   createSession: companyOsCopilotCreateSession,
   listMessages: companyOsCopilotListMessages,
@@ -98,6 +103,7 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
   const [error, setError] = useState<string>();
   const activeSessionRef = useRef(activeSessionId);
   const messageRequestRef = useRef(0);
+  const refreshPromiseRef = useRef<Promise<string | undefined>>();
   const transcriptEndRef = useRef<HTMLDivElement>(null);
   activeSessionRef.current = activeSessionId;
 
@@ -134,15 +140,31 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
   }, [client]);
 
   const refresh = useCallback(async () => {
-    const selected = await loadSessions();
-    if (selected) await loadMessages(selected);
-  }, [loadMessages, loadSessions]);
+    if (refreshPromiseRef.current) return refreshPromiseRef.current;
+    const request = (async () => {
+      let syncError: string | undefined;
+      if (client.converge) {
+        await client.converge();
+      } else {
+        await client.registerDevice();
+        syncError = "Conversation sync verification is unavailable.";
+      }
+      const selected = await loadSessions();
+      if (selected) await loadMessages(selected);
+      return syncError;
+    })();
+    refreshPromiseRef.current = request;
+    try {
+      return await request;
+    } finally {
+      if (refreshPromiseRef.current === request) refreshPromiseRef.current = undefined;
+    }
+  }, [client, loadMessages, loadSessions]);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        await client.registerDevice();
         let recoveryError: string | undefined;
         try {
           await client.resumeManagedMessages();
@@ -150,8 +172,8 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
           recoveryError = messageFromError(cause);
         }
         if (!cancelled) {
-          await refresh();
-          setError(recoveryError);
+          const syncError = await refresh();
+          setError(recoveryError || syncError);
         }
       } catch (cause) {
         if (!cancelled) setError(messageFromError(cause));
@@ -167,14 +189,18 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
   useEffect(() => {
     const refreshVisibleConversation = () => {
       if (document.visibilityState === "hidden" || sending) return;
-      void refresh().catch((cause) => setError(messageFromError(cause)));
+      void refresh()
+        .then((syncError) => setError(syncError))
+        .catch((cause) => setError(messageFromError(cause)));
     };
     const timer = window.setInterval(refreshVisibleConversation, REFRESH_INTERVAL_MS);
     window.addEventListener("focus", refreshVisibleConversation);
+    window.addEventListener("online", refreshVisibleConversation);
     document.addEventListener("visibilitychange", refreshVisibleConversation);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", refreshVisibleConversation);
+      window.removeEventListener("online", refreshVisibleConversation);
       document.removeEventListener("visibilitychange", refreshVisibleConversation);
     };
   }, [refresh, sending]);
@@ -246,7 +272,8 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
           clientCreatedAt: new Date().toISOString(),
         });
         await loadMessages(sessionId);
-        await refresh();
+        const syncError = await refresh();
+        setError(syncError);
       } catch (cause) {
         setError(messageFromError(cause));
         setDraft((current) => current || text);
