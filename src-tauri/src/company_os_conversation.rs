@@ -417,6 +417,7 @@ struct ConversationSyncState {
 pub struct CopilotSession {
     id: String,
     title: Option<String>,
+    title_revision: u64,
     summary: Option<String>,
     status: String,
     last_message_at: Option<String>,
@@ -472,6 +473,56 @@ pub struct ManagedConversationTurn {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateSessionInput {
     title: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "eventType", deny_unknown_fields)]
+pub enum ConversationLifecycleInput {
+    #[serde(rename = "session.title_revised")]
+    SessionTitleRevised {
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        #[serde(rename = "expectedRevision")]
+        expected_revision: u64,
+        title: Option<String>,
+    },
+    #[serde(rename = "message.revised")]
+    MessageRevised {
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        #[serde(rename = "messageId")]
+        message_id: String,
+        #[serde(rename = "expectedRevision")]
+        expected_revision: u64,
+        content: String,
+    },
+    #[serde(rename = "message.tombstoned")]
+    MessageTombstoned {
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        #[serde(rename = "messageId")]
+        message_id: String,
+        #[serde(rename = "expectedRevision")]
+        expected_revision: u64,
+        reason: String,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ApplyConversationLifecycleResponse {
+    replayed: bool,
+    event: ConversationSyncEvent,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationLifecycleMutationResult {
+    replayed: bool,
+    event_type: String,
+    session_id: String,
+    entity_id: String,
+    revision: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -985,6 +1036,117 @@ pub async fn company_os_copilot_create_session(
         return Err(invalid_response());
     }
     Ok(session)
+}
+
+#[tauri::command]
+pub async fn company_os_copilot_apply_lifecycle(
+    input: ConversationLifecycleInput,
+) -> Result<ConversationLifecycleMutationResult, AppError> {
+    let (_, metadata) = credential().await?;
+    let client_event_id = uuid::Uuid::new_v4().to_string();
+    let (session_id, expected_revision, event_type, entity_id, body) = match &input {
+        ConversationLifecycleInput::SessionTitleRevised {
+            session_id,
+            expected_revision,
+            title,
+        } => {
+            require_uuid(session_id, "session id")?;
+            require_positive_revision(*expected_revision)?;
+            if title.as_deref().is_some_and(|value| {
+                value.trim().is_empty() || value.chars().count() > 200
+            }) {
+                return Err(invalid_request("Session title is invalid."));
+            }
+            (
+                session_id,
+                *expected_revision,
+                "session.title_revised",
+                session_id,
+                serde_json::json!({
+                    "deviceId": metadata.device_id,
+                    "clientEventId": client_event_id,
+                    "eventType": "session.title_revised",
+                    "expectedRevision": expected_revision,
+                    "title": title,
+                }),
+            )
+        }
+        ConversationLifecycleInput::MessageRevised {
+            session_id,
+            message_id,
+            expected_revision,
+            content,
+        } => {
+            require_uuid(session_id, "session id")?;
+            require_uuid(message_id, "message id")?;
+            require_positive_revision(*expected_revision)?;
+            if content.is_empty() || content.chars().count() > 16_000 {
+                return Err(invalid_request("Message correction is invalid."));
+            }
+            (
+                session_id,
+                *expected_revision,
+                "message.revised",
+                message_id,
+                serde_json::json!({
+                    "deviceId": metadata.device_id,
+                    "clientEventId": client_event_id,
+                    "eventType": "message.revised",
+                    "messageId": message_id,
+                    "expectedRevision": expected_revision,
+                    "content": content,
+                }),
+            )
+        }
+        ConversationLifecycleInput::MessageTombstoned {
+            session_id,
+            message_id,
+            expected_revision,
+            reason,
+        } => {
+            require_uuid(session_id, "session id")?;
+            require_uuid(message_id, "message id")?;
+            require_positive_revision(*expected_revision)?;
+            if reason.trim().is_empty() || reason.chars().count() > 200 {
+                return Err(invalid_request("Message deletion reason is invalid."));
+            }
+            (
+                session_id,
+                *expected_revision,
+                "message.tombstoned",
+                message_id,
+                serde_json::json!({
+                    "deviceId": metadata.device_id,
+                    "clientEventId": client_event_id,
+                    "eventType": "message.tombstoned",
+                    "messageId": message_id,
+                    "expectedRevision": expected_revision,
+                    "reason": reason.trim(),
+                }),
+            )
+        }
+    };
+    let response: ApplyConversationLifecycleResponse = post_typed(
+        &format!("/api/copilot/sessions/{session_id}/sync/lifecycle"),
+        body,
+    )
+    .await?;
+    validate_lifecycle_mutation_response(
+        &response,
+        event_type,
+        session_id,
+        entity_id,
+        expected_revision,
+        &metadata.device_id,
+        &client_event_id,
+    )?;
+    Ok(ConversationLifecycleMutationResult {
+        replayed: response.replayed,
+        event_type: event_type.to_string(),
+        session_id: session_id.to_string(),
+        entity_id: entity_id.to_string(),
+        revision: expected_revision + 1,
+    })
 }
 
 #[tauri::command]
@@ -2772,6 +2934,50 @@ fn require_uuid(value: &str, label: &str) -> Result<(), AppError> {
     uuid::Uuid::parse_str(value)
         .map(|_| ())
         .map_err(|_| invalid_request(&format!("Invalid {label}.")))
+}
+
+fn require_positive_revision(value: u64) -> Result<(), AppError> {
+    if value == 0 || value > i32::MAX as u64 {
+        Err(invalid_request("Invalid conversation revision."))
+    } else {
+        Ok(())
+    }
+}
+
+fn validate_lifecycle_mutation_response(
+    response: &ApplyConversationLifecycleResponse,
+    expected_event_type: &str,
+    expected_session_id: &str,
+    expected_entity_id: &str,
+    expected_revision: u64,
+    expected_device_id: &str,
+    expected_client_event_id: &str,
+) -> Result<(), AppError> {
+    let fields = sync_event_fields(&response.event);
+    let event_type = match &response.event {
+        ConversationSyncEvent::SessionTitleRevised { .. } => "session.title_revised",
+        ConversationSyncEvent::MessageRevised { .. } => "message.revised",
+        ConversationSyncEvent::MessageTombstoned { .. } => "message.tombstoned",
+        _ => return Err(invalid_response()),
+    };
+    if event_type != expected_event_type
+        || fields.session_id != expected_session_id
+        || fields.entity_id != expected_entity_id
+        || fields.entity_revision != expected_revision + 1
+        || fields.actor_kind != "client_user"
+        || fields.source_device_id != Some(expected_device_id)
+        || fields.idempotency_key != expected_client_event_id
+        || fields
+            .input_sha256
+            .map_or(true, |digest| !valid_sha256_hex(digest))
+        || parse_sync_cursor(fields.cursor).is_err()
+        || !valid_timestamp(fields.occurred_at)
+        || !valid_timestamp(fields.recorded_at)
+        || !valid_sync_event_payload(&response.event)
+    {
+        return Err(invalid_response());
+    }
+    require_uuid(fields.id, "sync event id")
 }
 
 fn require_nonempty(value: &str, label: &str) -> Result<(), AppError> {

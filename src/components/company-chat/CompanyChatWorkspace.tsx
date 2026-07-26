@@ -1,9 +1,12 @@
 import { IconArrowUp } from "central-icons/IconArrowUp";
 import { IconBubble3 } from "central-icons/IconBubble3";
+import { IconPencil } from "central-icons/IconPencil";
 import { IconPlusMedium } from "central-icons/IconPlusMedium";
+import { IconTrashCan } from "central-icons/IconTrashCan";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { messageFromError } from "../../lib/errors";
 import {
+  companyOsCopilotApplyLifecycle,
   companyOsCopilotCreateSession,
   companyOsCopilotConverge,
   companyOsCopilotListMessages,
@@ -28,6 +31,9 @@ export type CompanyChatClient = {
   listSessions: () => Promise<{ data: CompanyOsCopilotSession[] }>;
   createSession: (title?: string) => Promise<CompanyOsCopilotSession>;
   listMessages: (sessionId: string) => Promise<CompanyOsCopilotMessage[]>;
+  /** Optional only for injected legacy test clients. Production always supplies
+   * the revision-fenced lifecycle mutation command. */
+  applyLifecycle?: typeof companyOsCopilotApplyLifecycle;
   submitMessage: typeof companyOsCopilotSubmitMessage;
   resumeManagedMessages: () => ReturnType<typeof companyOsCopilotResumeManagedMessages>;
 };
@@ -38,12 +44,24 @@ const defaultClient: CompanyChatClient = {
   listSessions: () => companyOsCopilotListSessions(100),
   createSession: companyOsCopilotCreateSession,
   listMessages: companyOsCopilotListMessages,
+  applyLifecycle: companyOsCopilotApplyLifecycle,
   submitMessage: companyOsCopilotSubmitMessage,
   resumeManagedMessages: companyOsCopilotResumeManagedMessages,
 };
 
 type CompanyChatWorkspaceProps = {
   client?: CompanyChatClient;
+};
+
+type TitleEdit = {
+  draft: string;
+  expectedRevision: number;
+};
+
+type MessageEdit = {
+  messageId: string;
+  draft: string;
+  expectedRevision: number;
 };
 
 function titleForSession(session: CompanyOsCopilotSession) {
@@ -100,11 +118,15 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
   const [initializing, setInitializing] = useState(true);
   const [creating, setCreating] = useState(false);
   const [sending, setSending] = useState(false);
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [titleEdit, setTitleEdit] = useState<TitleEdit>();
+  const [messageEdit, setMessageEdit] = useState<MessageEdit>();
   const [error, setError] = useState<string>();
   const activeSessionRef = useRef(activeSessionId);
   const messageRequestRef = useRef(0);
   const refreshPromiseRef = useRef<Promise<string | undefined>>();
   const transcriptEndRef = useRef<HTMLDivElement>(null);
+  const lifecycleEditing = titleEdit !== undefined || messageEdit !== undefined;
   activeSessionRef.current = activeSessionId;
 
   const loadMessages = useCallback(
@@ -188,7 +210,7 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
 
   useEffect(() => {
     const refreshVisibleConversation = () => {
-      if (document.visibilityState === "hidden" || sending) return;
+      if (document.visibilityState === "hidden" || sending || lifecycleBusy) return;
       void refresh()
         .then((syncError) => setError(syncError))
         .catch((cause) => setError(messageFromError(cause)));
@@ -203,7 +225,7 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
       window.removeEventListener("online", refreshVisibleConversation);
       document.removeEventListener("visibilitychange", refreshVisibleConversation);
     };
-  }, [refresh, sending]);
+  }, [lifecycleBusy, refresh, sending]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: message/status changes trigger scrolling.
   useEffect(() => {
@@ -216,6 +238,8 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
       activeSessionRef.current = sessionId;
       localStorage.setItem(SELECTED_SESSION_KEY, sessionId);
       setMessages([]);
+      setTitleEdit(undefined);
+      setMessageEdit(undefined);
       setError(undefined);
       try {
         await loadMessages(sessionId);
@@ -227,7 +251,7 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
   );
 
   const createConversation = useCallback(async () => {
-    if (creating || sending) return undefined;
+    if (creating || sending || lifecycleBusy || lifecycleEditing) return undefined;
     setCreating(true);
     setError(undefined);
     try {
@@ -244,14 +268,21 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
     } finally {
       setCreating(false);
     }
-  }, [client, creating, sending]);
+  }, [client, creating, lifecycleBusy, lifecycleEditing, sending]);
 
   const pendingInteraction = useMemo(() => unresolvedInteraction(messages), [messages]);
+  const activeSession = sessions.find((session) => session.id === activeSessionId);
 
   const sendMessage = useCallback(
     async (interactionAnswer?: string) => {
       const text = (interactionAnswer ?? draft).trim();
-      if (!text || sending || text.length > MAX_MESSAGE_TEXT_UNITS) return;
+      if (
+        !text ||
+        sending ||
+        lifecycleBusy ||
+        lifecycleEditing ||
+        text.length > MAX_MESSAGE_TEXT_UNITS
+      ) return;
       setSending(true);
       setError(undefined);
       try {
@@ -285,7 +316,16 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
         setSending(false);
       }
     },
-    [client, draft, loadMessages, pendingInteraction, refresh, sending],
+    [
+      client,
+      draft,
+      lifecycleBusy,
+      lifecycleEditing,
+      loadMessages,
+      pendingInteraction,
+      refresh,
+      sending,
+    ],
   );
 
   const onComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -295,11 +335,139 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
     }
   };
 
+  const startTitleEdit = useCallback(() => {
+    if (!activeSession || lifecycleBusy || sending) return;
+    if (!client.applyLifecycle || !activeSession.titleRevision) {
+      setError("Conversation editing is unavailable until desktop sync is refreshed.");
+      return;
+    }
+    setMessageEdit(undefined);
+    setTitleEdit({
+      draft: activeSession.title || "",
+      expectedRevision: activeSession.titleRevision,
+    });
+    setError(undefined);
+  }, [activeSession, client.applyLifecycle, lifecycleBusy, sending]);
+
+  const saveTitle = useCallback(async () => {
+    const sessionId = activeSessionRef.current;
+    const title = titleEdit?.draft.trim();
+    if (!client.applyLifecycle || !sessionId || !titleEdit || !title || title.length > 200) return;
+    setLifecycleBusy(true);
+    setError(undefined);
+    try {
+      await client.applyLifecycle({
+        eventType: "session.title_revised",
+        sessionId,
+        expectedRevision: titleEdit.expectedRevision,
+        title,
+      });
+      setTitleEdit(undefined);
+      setError(await refresh());
+    } catch (cause) {
+      setError(messageFromError(cause));
+      await refresh().catch(() => undefined);
+    } finally {
+      setLifecycleBusy(false);
+    }
+  }, [client, refresh, titleEdit]);
+
+  const startMessageEdit = useCallback(
+    (message: CompanyOsCopilotMessage) => {
+      if (lifecycleBusy || sending) return;
+      if (!client.applyLifecycle || !message.revision || !message.content) {
+        setError("This message cannot be corrected from the desktop yet.");
+        return;
+      }
+      setTitleEdit(undefined);
+      setMessageEdit({
+        messageId: message.id,
+        draft: message.content,
+        expectedRevision: message.revision,
+      });
+      setError(undefined);
+    },
+    [client.applyLifecycle, lifecycleBusy, sending],
+  );
+
+  const saveMessageEdit = useCallback(async () => {
+    const sessionId = activeSessionRef.current;
+    const content = messageEdit?.draft.trim();
+    if (
+      !client.applyLifecycle ||
+      !sessionId ||
+      !messageEdit ||
+      !content ||
+      content.length > 16_000
+    ) return;
+    setLifecycleBusy(true);
+    setError(undefined);
+    try {
+      await client.applyLifecycle({
+        eventType: "message.revised",
+        sessionId,
+        messageId: messageEdit.messageId,
+        expectedRevision: messageEdit.expectedRevision,
+        content,
+      });
+      setMessageEdit(undefined);
+      setError(await refresh());
+    } catch (cause) {
+      setError(messageFromError(cause));
+      await refresh().catch(() => undefined);
+    } finally {
+      setLifecycleBusy(false);
+    }
+  }, [client, messageEdit, refresh]);
+
+  const deleteMessage = useCallback(
+    async (message: CompanyOsCopilotMessage) => {
+      const sessionId = activeSessionRef.current;
+      if (
+        !client.applyLifecycle ||
+        !sessionId ||
+        !message.revision ||
+        lifecycleBusy ||
+        sending
+      ) return;
+      if (!window.confirm("Delete this message from the conversation on every synced device?")) {
+        return;
+      }
+      setLifecycleBusy(true);
+      setError(undefined);
+      try {
+        await client.applyLifecycle({
+          eventType: "message.tombstoned",
+          sessionId,
+          messageId: message.id,
+          expectedRevision: message.revision,
+          reason: "user_deleted_from_desktop",
+        });
+        if (messageEdit?.messageId === message.id) setMessageEdit(undefined);
+        setError(await refresh());
+      } catch (cause) {
+        setError(messageFromError(cause));
+        await refresh().catch(() => undefined);
+      } finally {
+        setLifecycleBusy(false);
+      }
+    },
+    [client, lifecycleBusy, messageEdit?.messageId, refresh, sending],
+  );
+
+  const onTitleEditKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void saveTitle();
+    } else if (event.key === "Escape") {
+      setTitleEdit(undefined);
+    }
+  };
+
   const draftTextUnits = useMemo(() => draft.trim().length, [draft]);
-  const activeSession = sessions.find((session) => session.id === activeSessionId);
   const syncLabel = initializing
     ? "Connecting..."
-    : sending
+    : sending || lifecycleBusy
       ? "Working..."
       : error
         ? "Needs attention"
@@ -315,7 +483,7 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
             className="company-chat-icon-button"
             aria-label="New conversation"
             title="New conversation"
-            disabled={creating || sending}
+            disabled={creating || sending || lifecycleBusy || lifecycleEditing}
             onClick={() => void createConversation()}
           >
             <IconPlusMedium size={15} />
@@ -343,8 +511,56 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
 
       <div className="company-chat-conversation">
         <header className="company-chat-header">
-          <div>
-            <h1>{activeSession ? titleForSession(activeSession) : "Donna"}</h1>
+          <div className="company-chat-header-main">
+            {titleEdit ? (
+              <div className="company-chat-title-edit">
+                <input
+                  value={titleEdit.draft}
+                  aria-label="Conversation title"
+                  maxLength={200}
+                  autoFocus
+                  disabled={lifecycleBusy}
+                  onChange={(event) =>
+                    setTitleEdit((current) =>
+                      current ? { ...current, draft: event.currentTarget.value } : current,
+                    )
+                  }
+                  onKeyDown={onTitleEditKeyDown}
+                />
+                <button
+                  type="button"
+                  className="company-chat-text-button"
+                  disabled={!titleEdit.draft.trim() || lifecycleBusy}
+                  onClick={() => void saveTitle()}
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  className="company-chat-text-button"
+                  disabled={lifecycleBusy}
+                  onClick={() => setTitleEdit(undefined)}
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <>
+                <h1>{activeSession ? titleForSession(activeSession) : "Donna"}</h1>
+                {activeSession ? (
+                  <button
+                    type="button"
+                    className="company-chat-inline-action"
+                    aria-label="Rename conversation"
+                    title="Rename conversation"
+                    disabled={lifecycleBusy || sending}
+                    onClick={startTitleEdit}
+                  >
+                    <IconPencil size={13} />
+                  </button>
+                ) : null}
+              </>
+            )}
             <span className="company-chat-sync-state">{syncLabel}</span>
           </div>
         </header>
@@ -364,17 +580,89 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
               const isPendingInteraction = pendingInteraction?.id === message.id;
               const projectedText = message.turn?.text?.trim();
               const content = message.content?.trim();
+              const displayText =
+                message.role === "user" ? content || projectedText : projectedText || content;
+              const isEditing = messageEdit?.messageId === message.id;
               return (
                 <article key={message.id} className="company-chat-message" data-role={message.role}>
-                  <span className="company-chat-message-role">
-                    {message.role === "user"
-                      ? "You"
-                      : message.role === "assistant"
-                        ? "Donna"
-                        : message.role}
-                  </span>
-                  <p>{projectedText || content || ""}</p>
-                  {projectedText && content && projectedText !== content ? <p>{content}</p> : null}
+                  <div className="company-chat-message-heading">
+                    <span className="company-chat-message-role">
+                      {message.role === "user"
+                        ? "You"
+                        : message.role === "assistant"
+                          ? "Donna"
+                          : message.role}
+                    </span>
+                    {message.role === "user" && !isEditing ? (
+                      <span className="company-chat-message-actions">
+                        <button
+                          type="button"
+                          className="company-chat-inline-action"
+                          aria-label="Correct message"
+                          title="Correct message"
+                          disabled={lifecycleBusy || sending}
+                          onClick={() => startMessageEdit(message)}
+                        >
+                          <IconPencil size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="company-chat-inline-action"
+                          aria-label="Delete message"
+                          title="Delete message"
+                          disabled={lifecycleBusy || sending}
+                          onClick={() => void deleteMessage(message)}
+                        >
+                          <IconTrashCan size={12} />
+                        </button>
+                      </span>
+                    ) : null}
+                  </div>
+                  {isEditing && messageEdit ? (
+                    <div className="company-chat-message-edit">
+                      <textarea
+                        value={messageEdit.draft}
+                        aria-label="Correct message text"
+                        rows={3}
+                        maxLength={16_000}
+                        autoFocus
+                        disabled={lifecycleBusy}
+                        onChange={(event) =>
+                          setMessageEdit((current) =>
+                            current ? { ...current, draft: event.currentTarget.value } : current,
+                          )
+                        }
+                      />
+                      <div>
+                        <button
+                          type="button"
+                          className="company-chat-text-button"
+                          disabled={!messageEdit.draft.trim() || lifecycleBusy}
+                          onClick={() => void saveMessageEdit()}
+                        >
+                          Save correction
+                        </button>
+                        <button
+                          type="button"
+                          className="company-chat-text-button"
+                          disabled={lifecycleBusy}
+                          onClick={() => setMessageEdit(undefined)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p>{displayText || ""}</p>
+                      {message.role !== "user" &&
+                      projectedText &&
+                      content &&
+                      projectedText !== content ? (
+                        <p>{content}</p>
+                      ) : null}
+                    </>
+                  )}
                   {isPendingInteraction && message.turn?.options?.length ? (
                     <div className="agent-approval-actions">
                       {message.turn.options.map((option) => (
@@ -382,7 +670,7 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
                           key={option}
                           type="button"
                           className="btn btn-secondary"
-                          disabled={sending}
+                          disabled={sending || lifecycleBusy || lifecycleEditing}
                           onClick={() => void sendMessage(option)}
                         >
                           {option}
@@ -421,7 +709,7 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
               aria-label={pendingInteraction ? "Answer Donna" : "Message Donna"}
               placeholder={pendingInteraction ? "Answer Donna" : "Message Donna"}
               rows={1}
-              disabled={initializing || sending}
+              disabled={initializing || sending || lifecycleBusy || lifecycleEditing}
               onChange={(event) => setDraft(event.currentTarget.value)}
               onKeyDown={onComposerKeyDown}
             />
@@ -431,7 +719,12 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
               aria-label="Send message"
               title="Send message"
               disabled={
-                !draft.trim() || draftTextUnits > MAX_MESSAGE_TEXT_UNITS || initializing || sending
+                !draft.trim() ||
+                draftTextUnits > MAX_MESSAGE_TEXT_UNITS ||
+                initializing ||
+                sending ||
+                lifecycleBusy ||
+                lifecycleEditing
               }
               onClick={() => void sendMessage()}
             >

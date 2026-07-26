@@ -1784,6 +1784,9 @@ export type CompanyOsConnectionMetadata = {
 export type CompanyOsCopilotSession = {
   id: string;
   title: string | null;
+  /** Present on the canonical server projection. Optional only for injected
+   * legacy clients; lifecycle controls fail closed when it is absent. */
+  titleRevision?: number;
   summary: string | null;
   status: "active";
   lastMessageAt: string | null;
@@ -1813,6 +1816,36 @@ export type CompanyOsCopilotMessage = {
   status?: "active" | "deleted";
   revision?: number;
   createdAt: string;
+};
+
+export type CompanyOsConversationLifecycleInput =
+  | {
+      eventType: "session.title_revised";
+      sessionId: string;
+      expectedRevision: number;
+      title: string | null;
+    }
+  | {
+      eventType: "message.revised";
+      sessionId: string;
+      messageId: string;
+      expectedRevision: number;
+      content: string;
+    }
+  | {
+      eventType: "message.tombstoned";
+      sessionId: string;
+      messageId: string;
+      expectedRevision: number;
+      reason: string;
+    };
+
+export type CompanyOsConversationLifecycleResult = {
+  replayed: boolean;
+  eventType: CompanyOsConversationLifecycleInput["eventType"];
+  sessionId: string;
+  entityId: string;
+  revision: number;
 };
 
 export type CompanyOsCopilotTurn = {
@@ -1939,6 +1972,17 @@ export async function companyOsCopilotCreateSession(title?: string) {
   return invoke<CompanyOsCopilotSession>("company_os_copilot_create_session", {
     input: { title },
   });
+}
+
+/** Applies a revision-fenced title correction, user-message correction, or
+ * tombstone through the canonical cross-device conversation authority. */
+export async function companyOsCopilotApplyLifecycle(
+  input: CompanyOsConversationLifecycleInput,
+) {
+  return invoke<CompanyOsConversationLifecycleResult>(
+    "company_os_copilot_apply_lifecycle",
+    { input },
+  );
 }
 
 export async function companyOsCopilotListMessages(sessionId: string) {

@@ -139,10 +139,40 @@
   gap: var(--sp-2);
 }
 
+.company-chat-header-main {
+  width: 100%;
+}
+
 .company-chat-header h1 {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.company-chat-title-edit {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--sp-2);
+}
+
+.company-chat-title-edit input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--control-md);
+  padding: var(--sp-1) var(--sp-3);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--r-sm);
+  outline: none;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+
+.company-chat-title-edit input:focus,
+.company-chat-message-edit textarea:focus {
+  border-color: color-mix(in oklch, var(--brand) 55%, var(--border));
 }
 
 .company-chat-sync-state {
@@ -168,6 +198,89 @@
   font-size: 11px;
   font-weight: 600;
   color: var(--muted-foreground);
+}
+
+.company-chat-message-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--control-xs);
+}
+
+.company-chat-message-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-px);
+  opacity: 0;
+  transition: opacity var(--t-fast) var(--ease-out);
+}
+
+.company-chat-message:hover .company-chat-message-actions,
+.company-chat-message:focus-within .company-chat-message-actions {
+  opacity: 1;
+}
+
+.company-chat-inline-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-xs);
+  height: var(--control-xs);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+}
+
+.company-chat-inline-action:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.company-chat-inline-action:disabled,
+.company-chat-text-button:disabled {
+  opacity: 0.4;
+}
+
+.company-chat-text-button {
+  height: var(--control-xs);
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: var(--fs-xs);
+}
+
+.company-chat-text-button:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.company-chat-message-edit {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.company-chat-message-edit textarea {
+  width: 100%;
+  resize: vertical;
+  padding: var(--sp-2);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--r-sm);
+  outline: none;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: 1.5;
+}
+
+.company-chat-message-edit > div {
+  display: flex;
+  gap: var(--sp-1);
 }
 
 .company-chat-message p {
@@ -324,5 +437,9 @@
 @media (prefers-reduced-motion: reduce) {
   .company-chat-working span {
     animation: none;
+  }
+
+  .company-chat-message-actions {
+    transition: none;
   }
 }
