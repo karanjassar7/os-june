@@ -1,6 +1,6 @@
 # Hermes admin fixtures and fake dashboard server
 
-Test infrastructure for June's Hermes admin surfaces (Skills, Toolsets, Skills
+Test infrastructure for Company OS's Hermes admin surfaces (Skills, Toolsets, Skills
 Hub, MCP, gateway lifecycle, env). None of these files are test suites
 (`vite.config.ts` only collects `src/test/**/*.{test,spec}.*`); they are
 imported by the admin tests so those run against the real REST surface without
@@ -41,7 +41,7 @@ assertions hold.
 
 ## Updating fixtures when the Hermes pin changes
 
-June pins one Hermes version (`PINNED_HERMES_VERSION`, currently `v2026.6.19`).
+Company OS pins one Hermes version (`PINNED_HERMES_VERSION`, currently `v2026.6.19`).
 When the pin bumps, the contract these fixtures encode must be re-verified
 against the new runtime so a wire change surfaces as a deliberate diff, not a
 silent break for users:

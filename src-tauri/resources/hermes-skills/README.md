@@ -1,6 +1,6 @@
 # Bundled Hermes skills
 
-This directory contains June-bundled read-only Hermes skills that ship outside
+This directory contains Company OS-bundled read-only Hermes skills that ship outside
 the pinned Hermes runtime. Company OS adds this directory to `skills.external_dirs` at
 Hermes startup, after user-global `~/.agents/skills`.
 
@@ -12,7 +12,7 @@ Skill lookup precedence is:
 3. This bundled resource directory.
 
 That order is deliberate: user-installed or profile-installed skills can shadow
-June-bundled copies with the same name.
+Company OS-bundled copies with the same name.
 
 ## unbroker
 
@@ -22,4 +22,4 @@ Commit: `20c83af66485fc1cc546bae4477ddbbc55bd9d0b`
 The current pinned Hermes runtime is `v2026.6.19`, and the latest tagged Hermes
 release available when this was added (`v2026.7.1`) did not include `unbroker`.
 Vendoring the skill keeps the runtime compatibility pin unchanged while making
-the skill available in June.
+the skill available in Company OS.

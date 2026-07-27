@@ -79,7 +79,7 @@ boundaries. The Telegram DM-topic persistence path is also transformed to call
 that central writer instead of replacing `config.yaml` independently, as is
 the desktop/TUI JSON-RPC config writer.
 
-The patcher in `src-tauri/src/hermes/apply_june_patches.py` accepts only these
+The patcher in `src-tauri/src/hermes/apply_company_os_patches.py` accepts only these
 exact source states:
 
 | File | Upstream SHA-256 | Patched SHA-256 |
@@ -106,13 +106,13 @@ contract.
 
 ## Compatibility checked
 
-June still starts Hermes through:
+Company OS still starts Hermes through:
 
 ```text
 hermes dashboard --no-open --host 127.0.0.1 --port <port>
 ```
 
-The upstream dashboard still exposes the API surfaces June consumes:
+The upstream dashboard still exposes the API surfaces Company OS consumes:
 
 - `GET /api/sessions`
 - `POST /api/sessions`
@@ -133,11 +133,11 @@ The upstream dashboard still exposes the API surfaces June consumes:
 - `PUT /api/tools/toolsets/{name}`
 - `WS /api/ws`
 
-The upstream installer still leaves bare `$UV_CMD` invocations in a few install stages. June's post-extract patch remains required for app data paths containing spaces, such as `Application Support` on macOS.
+The upstream installer still leaves bare `$UV_CMD` invocations in a few install stages. Company OS's post-extract patch remains required for app data paths containing spaces, such as `Application Support` on macOS.
 
 ## Features included in the runtime update
 
-These capabilities are present in the bundled Hermes runtime after the pin bump. June does not necessarily expose each capability in first-party UI yet.
+These capabilities are present in the bundled Hermes runtime after the pin bump. Company OS does not necessarily expose each capability in first-party UI yet.
 
 - Background subagents: `delegate_task(background=true)` can return a handle immediately and let work re-enter the conversation later.
 - Image editing: `image_generate` supports image-to-image and editing flows in addition to text-to-image generation.
@@ -148,21 +148,21 @@ These capabilities are present in the bundled Hermes runtime after the pin bump.
 - Reliability and security: upstream includes dashboard auth hardening, fail-closed policy fixes, secret redaction, environment sanitization for cron subprocesses, Windows ConPTY and PowerShell installer fixes, and dependency security bumps.
 - Cost behavior: upstream changes curator defaults to reduce auxiliary model spend for routine background curation unless extra consolidation is explicitly enabled.
 
-## Additional June integration work
+## Additional Company OS integration work
 
-No required app code migration was found for the existing June agent, skills, messaging settings, session list, or routines flows. The following upstream features need explicit June product integration before users can rely on them from June UI:
+No required app code migration was found for the existing Company OS agent, skills, messaging settings, session list, or routines flows. The following upstream features need explicit Company OS product integration before users can rely on them from Company OS UI:
 
 - Expose Photon iMessage only after adding setup UI for `hermes photon login`, device-code auth, and any account state or failure recovery copy.
-- Expose Raft only after mapping `RAFT_PROFILE`, bridge lifecycle, and metadata-only wake events into June's session and notification model.
+- Expose Raft only after mapping `RAFT_PROFILE`, bridge lifecycle, and metadata-only wake events into Company OS's session and notification model.
 - Expose WhatsApp Cloud only after adding app-scoped credential fields and validating webhook or send-message setup paths.
-- Expose Automation Blueprints by deciding how they fit with June's Routines editor instead of routing users to raw cron fields.
+- Expose Automation Blueprints by deciding how they fit with Company OS's Routines editor instead of routing users to raw cron fields.
 - Expose image editing by wiring existing file/image attachments into the upstream `image_generate` edit inputs.
 - Expose background subagent watch handles by adding UI for pending work, completion events, and reopened sessions.
-- Decide whether upstream dashboard profile builder and Skills Hub browsing should remain hidden behind June-native settings or become first-class June surfaces.
+- Decide whether upstream dashboard profile builder and Skills Hub browsing should remain hidden behind Company OS-native settings or become first-class Company OS surfaces.
 
 ## Compatibility matrix
 
-June keeps a machine-readable compatibility matrix at
+Company OS keeps a machine-readable compatibility matrix at
 `src/lib/hermes-control-plane/compatibility/`. It records, per pinned Hermes
 version, which control-plane methods are wired into UI, which classified events
 render, and which first-party feature surfaces exist. Query it through
@@ -172,14 +172,14 @@ The matrix `hermesVersion` MUST match this note's pin (`v2026.6.19`). On every
 Hermes pin bump:
 
 1. Update `PINNED_HERMES_VERSION` in `compatibility/matrix.ts` to the new pin.
-2. Re-audit every entry honestly: a surface is `supported` only when June both
+2. Re-audit every entry honestly: a surface is `supported` only when Company OS both
    handles it and ships UI/flow for it with tests. Newly added upstream surfaces
    start as `planned` or `unsupported`, never `supported`.
 3. Add any new method, event, or feature key the bump introduces.
 
 ## Release-gate smoke test
 
-The static matrix above records what June claims to support. The smoke test
+The static matrix above records what Company OS claims to support. The smoke test
 proves the claim against a live runtime. It launches Hermes exactly as the app
 does (`hermes dashboard --no-open --host 127.0.0.1 --port <port>`), polls
 `/api/status` with the bearer token, connects `/api/ws?token=...`, and runs a
@@ -210,9 +210,9 @@ Two phases, gated independently:
 
 Environment variables:
 
-- `JUNE_HERMES_COMMAND`: explicit development override for an absolute path to
+- `COMPANY_OS_HERMES_COMMAND`: explicit development override for an absolute path to
   a `hermes` binary. Production resolution otherwise accepts only a verified
-  June-bundled or June-managed runtime and fails closed instead of using an
+  Company OS-bundled or Company OS-managed runtime and fails closed instead of using an
   unpatched user-local or `PATH` fallback. The standalone smoke still probes
   common developer-local installs when the override is unset.
 - `HERMES_SMOKE_MODEL=1`: also run the model-costing `prompt.submit` phase.
@@ -232,7 +232,7 @@ live in `src/lib/hermes-smoke/helpers.ts` and are unit-tested in
 `src/test/hermes-smoke.test.ts`, so `pnpm test` stays green with no runtime.
 
 On a Hermes pin bump (feature 20 checklist), run `pnpm test:hermes-smoke`
-against the new bundled runtime (point `JUNE_HERMES_COMMAND` at the extracted
+against the new bundled runtime (point `COMPANY_OS_HERMES_COMMAND` at the extracted
 binary, or run it inside the build that bundles it) BEFORE flipping any matrix
 entry to `supported`. The Node version must support `--experimental-strip-types`
 (Node 22.6+; CI pins Node 22).

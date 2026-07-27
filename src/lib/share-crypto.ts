@@ -1,7 +1,6 @@
 /**
  * Client-side crypto for private sharing (JUN-308). WebCrypto only; used by
- * both the Company OS app webview and the browser viewer. See
- * docs/private-sharing-design.md.
+ * both the Company OS app webview and the browser viewer.
  *
  * - Content key (CK): 256-bit random per share; encrypts the share payload
  *   with AES-256-GCM under a random 96-bit IV.

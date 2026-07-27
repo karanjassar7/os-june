@@ -504,8 +504,7 @@ jobs:
 
       # Release announcements are handled by the org's GitHub Slack app
       # (`/github subscribe open-software-network/os-june-releases releases`),
-      # which posts when the stable `vX.Y.Z` release is published. See
-      # docs/release-macos.md.
+      # which posts when the stable `vX.Y.Z` release is published.
       - name: Summary
         run: |
           {

@@ -203,7 +203,7 @@ fn require_oauth_client() -> Result<GoogleOAuthClient, AppError> {
 }
 
 /// Linear public-client credential: a client id only. Linear's PKCE flow
-/// needs no secret anywhere (see docs/plugins/linear-oauth-spike.md), so
+/// needs no secret anywhere, so
 /// unlike [`google_oauth_client`] there is no second field to ship. Runtime
 /// env overrides the build-time value for local testing.
 fn linear_oauth_client_id() -> String {

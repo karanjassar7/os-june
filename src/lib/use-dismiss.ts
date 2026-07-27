@@ -3,8 +3,8 @@ import { type RefObject, useEffect } from "react";
 /**
  * Dismisses an open popover or menu on an outside pointer press or the Escape
  * key, with the window listeners gated on `open`. This is the canonical dismiss
- * for anchored popovers and menus (see docs/design/components.md "Menus and
- * popovers"). Pass a wrapper `ref` for containment-checked dismissal, or omit it
+ * for anchored popovers and menus. Pass a wrapper `ref` for containment-checked
+ * dismissal, or omit it
  * (with `pointerEvent: "click"`) for coordinate-positioned menus that close on
  * any click.
  */

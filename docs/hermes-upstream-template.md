@@ -10,20 +10,20 @@ The filename version and the `v<NEW_VERSION>` in the first heading MUST match
 
 ## Pin
 
-- Previous June pin: `v<OLD_VERSION>`, commit `<OLD_COMMIT_SHA>`
-- New June pin: `v<NEW_VERSION>`, commit `<NEW_COMMIT_SHA>`
+- Previous Company OS pin: `v<OLD_VERSION>`, commit `<OLD_COMMIT_SHA>`
+- New Company OS pin: `v<NEW_VERSION>`, commit `<NEW_COMMIT_SHA>`
 - Archive checksum: `<SHA256_OF_BUNDLED_ARCHIVE>`
 - Upstream changelog: `https://github.com/NousResearch/hermes-agent/compare/v<OLD_VERSION>...v<NEW_VERSION>`
 
 ## Compatibility checked
 
-June still starts Hermes through:
+Company OS still starts Hermes through:
 
 ```text
 hermes dashboard --no-open --host 127.0.0.1 --port <port>
 ```
 
-The upstream dashboard still exposes the API surfaces June consumes (confirm
+The upstream dashboard still exposes the API surfaces Company OS consumes (confirm
 each against the pinned build; remove any that upstream dropped and triage them
 as a gap):
 
@@ -46,32 +46,32 @@ as a gap):
 - `PUT /api/tools/toolsets/{name}`
 - `WS /api/ws`
 
-Note any installer or runtime patch June still needs after extraction (for
+Note any installer or runtime patch Company OS still needs after extraction (for
 example, app data paths containing spaces such as `Application Support` on
 macOS). State whether the patch is still required or can be dropped.
 
 ## Features included in the runtime update
 
-List the capabilities the bundled runtime gains with this pin. June does not
+List the capabilities the bundled runtime gains with this pin. Company OS does not
 necessarily expose each capability in first-party UI yet; the matrix and the
 checklist record which it does.
 
 - `<capability>`: `<one-line description from the upstream changelog>`
 - ...
 
-## Additional June integration work
+## Additional Company OS integration work
 
-Record any required app code migration found for the existing June agent,
+Record any required app code migration found for the existing Company OS agent,
 skills, messaging settings, session list, or routines flows (or state that none
-was found). Then list the upstream features that need explicit June product
-integration before users can rely on them from June UI:
+was found). Then list the upstream features that need explicit Company OS product
+integration before users can rely on them from Company OS UI:
 
-- `<feature>`: `<what June must build first, e.g. setup UI, credential fields, wake-event mapping>`
+- `<feature>`: `<what Company OS must build first, e.g. setup UI, credential fields, wake-event mapping>`
 - ...
 
 ## Compatibility matrix
 
-June keeps a machine-readable compatibility matrix at
+Company OS keeps a machine-readable compatibility matrix at
 `src/lib/hermes-control-plane/compatibility/`. It records, per pinned Hermes
 version, which control-plane methods are wired into UI, which classified events
 render, and which first-party feature surfaces exist. Query it through
@@ -81,14 +81,14 @@ The matrix `hermesVersion` MUST match this note's pin (`v<NEW_VERSION>`). On
 every Hermes pin bump:
 
 1. Update `PINNED_HERMES_VERSION` in `compatibility/matrix.ts` to the new pin.
-2. Re-audit every entry honestly: a surface is `supported` only when June both
+2. Re-audit every entry honestly: a surface is `supported` only when Company OS both
    handles it and ships UI/flow for it with tests. Newly added upstream surfaces
    start as `planned` or `unsupported`, never `supported`.
 3. Add any new method, event, or feature key the bump introduces.
 
 ## Release-gate smoke test
 
-The static matrix above records what June claims to support. The smoke test
+The static matrix above records what Company OS claims to support. The smoke test
 proves the claim against a live runtime. It launches Hermes exactly as the app
 does (`hermes dashboard --no-open --host 127.0.0.1 --port <port>`), polls
 `/api/status` with the bearer token, connects `/api/ws?token=...`, and runs a

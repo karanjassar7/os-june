@@ -1,13 +1,13 @@
 # hermes-control-plane
 
-The single layer that turns raw Hermes JSON-RPC gateway frames into **typed June
-events** and **typed June commands**. Every Hermes-aware feature in the app
+The single layer that turns raw Hermes JSON-RPC gateway frames into **typed Company OS
+events** and **typed Company OS commands**. Every Hermes-aware feature in the app
 imports its contract from here so the wire shape lives in one place.
 
 ## What this is (and is not)
 
 - **This layer:** classifies _live gateway events_ (`message.*`, `tool.*`,
-  `clarify.request`, `subagent.*`, …) into the `JuneHermesEvent` union, and
+  `clarify.request`, `subagent.*`, …) into the normalized event union, and
   wraps _outbound JSON-RPC methods_ (`session.steer`, `session.branch`, …) as
   typed functions. It is the only code that reads raw Hermes payloads.
 - **Not this layer:** transport. `../hermes-gateway.ts` owns the WebSocket,
@@ -21,7 +21,7 @@ imports its contract from here so the wire shape lives in one place.
 ## The contract
 
 ```text
-raw HermesGatewayEvent ──▶ classifyHermesEvent() ──▶ JuneHermesEvent
+raw HermesGatewayEvent ──▶ classifyHermesEvent() ──▶ normalized event
                                                        ├─ transcript
                                                        ├─ reasoning
                                                        ├─ tool
@@ -30,7 +30,7 @@ raw HermesGatewayEvent ──▶ classifyHermesEvent() ──▶ JuneHermesEvent
                                                        ├─ pending_action_resolution
                                                        │                  └▶ PendingHermesActionResolution
                                                        ├─ background_activity ─▶ BackgroundHermesActivity
-                                                       ├─ steering       (local June event; never classified)
+                                                       ├─ steering       (local application event; never classified)
                                                        ├─ lifecycle
                                                        ├─ error
                                                        └─ unsupported   (anything unknown — never dropped)
@@ -38,14 +38,14 @@ raw HermesGatewayEvent ──▶ classifyHermesEvent() ──▶ JuneHermesEvent
 typed call ──▶ createHermesMethods(request).<method>() ──▶ gateway.request("session.…", { … })
 ```
 
-- `classifyHermesEvent` is **total**: it returns exactly one `JuneHermesEvent`
+- `classifyHermesEvent` is **total**: it returns exactly one normalized event
   for every frame and never returns `undefined`. Consumers can `switch (e.kind)`
   exhaustively with no `default`.
-- Every normalized event carries `receivedAt`, the ISO timestamp when June
+- Every normalized event carries `receivedAt`, the ISO timestamp when Company OS
   observed the raw frame or minted the local event.
 - Unknown raw types become `{ kind: "unsupported", rawType, sanitizedPayload }`
   so a Hermes upgrade that adds an event is **visible**, not silently ignored.
-- `createSteeringEvent(...)` is first-party June state for a sent steer. It is
+- `createSteeringEvent(...)` is first-party application state for a sent steer. It is
   never produced by `classifyHermesEvent` because steering is not a Hermes frame.
 - `HermesMode = "sandboxed" | "unrestricted"` is the canonical session-mode
   type. Derive it from a session id with `hermesModeFor(sessionId)` (absence =
@@ -56,7 +56,7 @@ typed call ──▶ createHermesMethods(request).<method>() ──▶ gateway.r
 | File                  | Purpose                                                                                                                          |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `raw-types.ts`        | Defensive (all-optional) raw JSON-RPC + Hermes payload shapes.                                                                   |
-| `events.ts`           | `JuneHermesEvent`, `PendingHermesAction`, `BackgroundHermesActivity`, `HermesMode` + mode helpers.                               |
+| `events.ts`           | Normalized events, pending actions, background activity, session mode, and mode helpers.                                       |
 | `event-classifier.ts` | `classifyHermesEvent` — raw frame → typed event.                                                                                 |
 | `methods.ts`          | `createHermesMethods(request)` — typed wrappers over `gateway.request`.                                                          |
 | `sanitize.ts`         | `sanitizePayload` redactor for `unsupported`/`error` payloads and logs.                                                          |
@@ -78,8 +78,8 @@ typed call ──▶ createHermesMethods(request).<method>() ──▶ gateway.r
 
 ## How to add a new event
 
-1. Decide if June can act on it. If yes, add a branch in `event-classifier.ts`
-   that returns a typed `JuneHermesEvent` kind, extending the union in
+1. Decide if Company OS can act on it. If yes, add a branch in `event-classifier.ts`
+   that returns a typed event kind, extending the union in
    `events.ts` if a new shape is needed. If not yet, do nothing — it already
    flows through as `unsupported` (safe and visible).
 2. Add a case to `src/test/hermes-control-plane-classifier.test.ts` asserting

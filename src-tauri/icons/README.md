@@ -10,7 +10,7 @@ pnpm icons
 That runs `scripts/generate-icons.mjs`, which produces two things:
 
 - **Base icon set** (`*.png`, `icon.icns`, `icon.ico`, `android/`, `ios/`) from
-  `june-app-icon.svg` via the Tauri CLI's `tauri icon`.
+  the base SVG source via the Tauri CLI's `tauri icon`.
 - **Themed dock icons** (`themed/icon-<brand>.png`, one per accent) from the
   single template `themed/_src/icon.template.svg`. The per-brand accent hexes
   come straight from `BRAND_PRESETS` in `src/lib/brand.ts`, which is the single
@@ -19,7 +19,7 @@ That runs `scripts/generate-icons.mjs`, which produces two things:
 
 ## When to run it
 
-- You changed `june-app-icon.svg` (the base mark).
+- You changed the base-mark SVG source.
 - You changed a preset hex in `src/lib/brand.ts`.
 - You added or removed a preset in `src/lib/brand.ts`. Themed PNGs for dropped
   brands are deleted automatically.

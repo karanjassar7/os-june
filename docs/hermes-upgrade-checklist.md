@@ -1,6 +1,6 @@
 # Hermes upgrade checklist
 
-The step-by-step gate for bumping the pinned Hermes runtime. June bundles a
+The step-by-step gate for bumping the pinned Hermes runtime. Company OS bundles a
 specific Hermes build and makes honest, tested claims about what it supports
 (the compatibility matrix, feature 16). A pin bump can silently break those
 claims, so every bump runs this checklist before the release ships.
@@ -50,7 +50,7 @@ follows ADR 0025. On every pin bump:
    `approval.respond`, and retires timeout and disconnect fail closed.
 2. If upstream supplies the complete contract, remove the local patch and its
    `PATCHSET` plumbing only after the protocol smoke passes against the new pin.
-3. Otherwise rebase `apply_june_patches.py` onto the exact new sources and seal
+3. Otherwise rebase `apply_company_os_patches.py` onto the exact new sources and seal
    both upstream and patched SHA-256 values. Source drift must remain a hard
    failure.
 4. Re-audit `agent.disabled_toolsets` propagation through the main desktop/TUI
@@ -62,9 +62,9 @@ follows ADR 0025. On every pin bump:
    prompt memory and external provider prefetch/sync stay off. Seal the exact
    scheduler and model-tool source hashes even when those files need no
    transformation.
-5. Confirm every shared-`config.yaml` mutation reachable from June's runtime
+5. Confirm every shared-`config.yaml` mutation reachable from Company OS's runtime
    and admin surfaces still funnels through `utils.atomic_yaml_write`, and
-   rebase June's cross-process writer-lock and stale-snapshot Memory-policy
+   rebase Company OS's cross-process writer-lock and stale-snapshot Memory-policy
    preservation there. Exercise it on macOS and Windows because the
    advisory-lock APIs differ.
 6. Confirm `image.attach_bytes` persists and queues image bytes against the
@@ -96,7 +96,7 @@ or treat a UI deduplication filter as a replacement for the runtime protocol.
 
 ## Runtime start command
 
-Confirm June still launches the new build the same way (the smoke test asserts
+Confirm Company OS still launches the new build the same way (the smoke test asserts
 this against a live runtime):
 
 ```text
@@ -110,19 +110,19 @@ unit test together. The smoke test will fail to start otherwise.
 
 ## REST surfaces
 
-Re-confirm every dashboard REST endpoint June consumes still exists on the new
+Re-confirm every dashboard REST endpoint Company OS consumes still exists on the new
 build. The authoritative list is in the pin note's "Compatibility checked"
 section (`docs/hermes-upstream-v2026.6.19.md`). For each endpoint:
 
 - still present and unchanged: no action.
-- changed shape: update the June caller and its test.
-- removed: triage as a gap (see "Known gaps") and decide whether June degrades
+- changed shape: update the Company OS caller and its test.
+- removed: triage as a gap (see "Known gaps") and decide whether Company OS degrades
   gracefully or the bump is blocked.
 
 ## WS / JSON-RPC surfaces
 
 Confirm the JSON-RPC WebSocket at `/api/ws?token=...` still frames requests and
-events the way June expects. The wire details June depends on (token shape, ws
+events the way Company OS expects. The wire details Company OS depends on (token shape, ws
 url, status url, request/response framing, binary discovery) are pinned as pure
 helpers in `src/lib/hermes-smoke/helpers.ts` and unit-tested in
 `src/test/hermes-smoke.test.ts`. Run `pnpm test` to catch a framing change, and
@@ -141,22 +141,22 @@ Diff the upstream gateway method catalog and event catalog against the previous
 pin (start from the upstream changelog link in the pin note). For each new or
 changed item:
 
-- new control-plane method June might call: add a typed wrapper in the control
+- new control-plane method Company OS might call: add a typed wrapper in the control
   plane and a matrix `methods` entry (start it `planned` or `unsupported`).
 - new event family: extend `events.ts`, teach `event-classifier.ts` to classify
   it, add a matrix `events` entry, and add a replay fixture (see the fixtures
   README). An event that classifies as `unsupported` but should be modeled is a
   gap.
-- removed method/event June relied on: triage as a gap and decide on graceful
+- removed method/event Company OS relied on: triage as a gap and decide on graceful
   degradation.
 
-## June compatibility matrix diff
+## Company OS compatibility matrix diff
 
 Re-audit every entry in
 `src/lib/hermes-control-plane/compatibility/matrix.ts` honestly against the new
 build:
 
-- a surface is `supported` only when June both handles it AND ships UI/flow for
+- a surface is `supported` only when Company OS both handles it AND ships UI/flow for
   it with tests.
 - newly added upstream surfaces start as `planned` or `unsupported`, never
   `supported`.
@@ -192,7 +192,7 @@ any matrix entry to `supported`:
 pnpm test:hermes-smoke
 ```
 
-Point `JUNE_HERMES_COMMAND` at the extracted binary, or run it inside the
+Point `COMPANY_OS_HERMES_COMMAND` at the extracted binary, or run it inside the
 build that bundles it. The protocol phase needs no provider key; set
 `HERMES_SMOKE_MODEL=1` (with a real provider key in the runtime config) to also
 run the model-costing `prompt.submit` phase. See the pin note's "Release-gate
@@ -210,41 +210,41 @@ Re-check the security posture against the new build:
   and that no secret leaks into the trace or React state (the replay leak
   canaries in `src/test/hermes-control-plane-replay.test.ts` cover this for the
   fixtures; re-capture them if the wire changed).
-- sandbox: confirm the macOS write-jail still scopes agent writes to June's data
+- sandbox: confirm the macOS write-jail still scopes agent writes to Company OS's data
   directory and that home-folder skills stay read-only. Note any new upstream
   capability that could escape the sandbox.
 - dependency and installer changes: note any upstream security bump or installer
-  change that affects how June extracts or patches the runtime.
+  change that affects how Company OS extracts or patches the runtime.
 
 ## Product exposure decisions (missing upstream features → planned/unsupported decision)
 
-For each upstream feature the runtime now ships that June does not expose,
+For each upstream feature the runtime now ships that Company OS does not expose,
 record an explicit decision and reflect it on the matrix:
 
-- `planned`: June intends to build the surface; a later feature owns it. Note
+- `planned`: Company OS intends to build the surface; a later feature owns it. Note
   the rough plan.
-- `unsupported`: June deliberately will not expose it. Note why.
+- `unsupported`: Company OS deliberately will not expose it. Note why.
 
 Carry forward the pending decisions from `docs/hermes-upstream-v2026.6.19.md`
-("Additional June integration work") and resolve or restate each: Photon
+("Additional Company OS integration work") and resolve or restate each: Photon
 iMessage setup UI, Raft profile and wake-event mapping, WhatsApp Cloud
 credentials, Automation Blueprints vs the Routines editor, inline rendering of
 edited `image_generate` output, and whether the dashboard profile builder and
-Skills Hub browsing become first-class June surfaces.
+Skills Hub browsing become first-class Company OS surfaces.
 
 ## Vendored skills
 
 Review `src-tauri/resources/hermes-skills/` on every Hermes pin bump. These are
-June-bundled read-only skills that ship outside the pinned runtime because the
+Company OS-bundled read-only skills that ship outside the pinned runtime because the
 desired upstream skill was not available in a tagged Hermes release at the time
 it was added.
 
 For each vendored skill:
 
 - Check whether the new Hermes pin now includes the same skill upstream.
-- If upstream now includes it and June does not need local differences, remove
+- If upstream now includes it and Company OS does not need local differences, remove
   the vendored copy and its provenance note.
-- If June keeps vendoring it, update the provenance commit and document why the
+- If Company OS keeps vendoring it, update the provenance commit and document why the
   duplicate remains intentional.
 - Re-check `skills.external_dirs` ordering so user and profile-installed skills
   still shadow bundled copies.
@@ -252,7 +252,7 @@ For each vendored skill:
 ## Known gaps
 
 List every surface that is present upstream but not honestly `supported` in
-June after this bump: removed endpoints June degraded around, events that
+Company OS after this bump: removed endpoints Company OS degraded around, events that
 classify as `unsupported`, and features held at `planned`/`partial`. This is the
 running gap list the matrix points at. Each gap names its owning feature or a
 follow-up task.
@@ -261,7 +261,7 @@ follow-up task.
 
 Draft the user-facing release note for the runtime change. Sentence case, no
 dashes, plain hyphens for ranges. Cover only what users can actually rely on
-from June UI (matrix `supported`), not raw upstream capabilities June has not
+from Company OS UI (matrix `supported`), not raw upstream capabilities Company OS has not
 exposed. Keep it short and concrete, for example:
 
 > Updated the bundled agent runtime to Hermes v2026.6.19. Background subagents

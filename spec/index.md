@@ -1,4 +1,4 @@
-# June enforceable coding rules
+# Company OS enforceable coding rules
 
 Read every spec in your scope before writing code; **violations should fail
 review.** When you add, rename, or remove a spec, update this index in the same

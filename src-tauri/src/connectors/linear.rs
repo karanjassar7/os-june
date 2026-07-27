@@ -2,8 +2,7 @@
 //!
 //! Linear is a PKCE-only PUBLIC client: unlike Google's Desktop credential,
 //! no client secret exists anywhere in this flow - the token endpoint marks
-//! it optional for PKCE and Company OS never sends one (see
-//! docs/plugins/linear-oauth-spike.md). The browser handoff itself is the
+//! it optional for PKCE and Company OS never sends one. The browser handoff itself is the
 //! shared [`oauth::loopback_authorize`] primitive; this module owns Linear's
 //! auth-URL shape (COMMA-joined scopes, explicit `actor=user` - v1
 //! deliberately uses the user actor so grants inherit the authorizing user's

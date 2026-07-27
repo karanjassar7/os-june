@@ -4,7 +4,7 @@
 (`--font-serif`, Martina Plantijn) is for headings and display moments only. Mono
 (`--font-mono`, Berkeley Mono) is only for code and technical identifiers.
 
-**Why.** The sans face carries June's calm, precise voice. Letting serif or mono
+**Why.** The sans face carries Company OS's calm, precise voice. Letting serif or mono
 leak into body copy dilutes that voice and makes the surface read as inconsistent
 rather than intentional.
 
