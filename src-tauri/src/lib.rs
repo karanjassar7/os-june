@@ -338,6 +338,8 @@ pub fn run() {
             company_os_conversation::company_os_copilot_create_session,
             company_os_conversation::company_os_copilot_apply_lifecycle,
             company_os_conversation::company_os_copilot_list_messages,
+            company_os_conversation::company_os_copilot_model_choices,
+            company_os_conversation::company_os_copilot_model_selection_history,
             company_os_conversation::company_os_copilot_submit_message,
             company_os_conversation::company_os_copilot_resume_managed_messages,
             company_os_conversation::company_os_copilot_submit_turn,

@@ -1875,6 +1875,66 @@ export type CompanyOsManagedConversationTurn = {
   pending: true;
 };
 
+export type CompanyOsQualifiedModelKey =
+  | "company.gemma-31b-local"
+  | "company.kimi-k3.openrouter";
+
+export type CompanyOsConversationModelSelection =
+  | {
+      kind: "automatic";
+      expectedPolicyLockVersion: number;
+    }
+  | {
+      kind: "specific";
+      modelKey: CompanyOsQualifiedModelKey;
+      expectedPolicyLockVersion: number;
+    };
+
+export type CompanyOsCopilotModelChoice = {
+  kind: "automatic" | "specific";
+  modelKey: CompanyOsQualifiedModelKey;
+  label: string;
+  explanation: string;
+  impact: {
+    speed: string;
+    privacy: string;
+    cost: string;
+  };
+};
+
+export type CompanyOsCopilotModelChoices = {
+  schemaVersion: "company-os.copilot-model-choices.v1";
+  sessionId: string;
+  policyId: string;
+  policyVersion: number;
+  policyLockVersion: number;
+  policyDigest: string;
+  overrideAllowed: boolean;
+  defaultModelKey: CompanyOsQualifiedModelKey;
+  selectableModelKeys: CompanyOsQualifiedModelKey[];
+  explanation: string;
+  choices: CompanyOsCopilotModelChoice[];
+};
+
+export type CompanyOsCopilotModelSelectionHistoryEntry = {
+  selectionId: string;
+  selectionDigest: string;
+  userMessageId: string;
+  runId: string;
+  requestKind: "automatic" | "specific";
+  decisionSource: "organization_default" | "user_override";
+  policyVersion: number;
+  policyLockVersion: number;
+  modelKey: CompanyOsQualifiedModelKey;
+  createdAt: string;
+};
+
+export type CompanyOsCopilotModelSelectionHistory = {
+  schemaVersion: "company-os.copilot-model-selection-history.v1";
+  sessionId: string;
+  selections: CompanyOsCopilotModelSelectionHistoryEntry[];
+};
+
 export type CompanyOsLocalModelMessage = {
   role: "system" | "user" | "assistant";
   content: string;
@@ -1989,11 +2049,23 @@ export async function companyOsCopilotListMessages(sessionId: string) {
   return invoke<CompanyOsCopilotMessage[]>("company_os_copilot_list_messages", { sessionId });
 }
 
+export async function companyOsCopilotModelChoices(sessionId: string) {
+  return invoke<CompanyOsCopilotModelChoices>("company_os_copilot_model_choices", { sessionId });
+}
+
+export async function companyOsCopilotModelSelectionHistory(sessionId: string) {
+  return invoke<CompanyOsCopilotModelSelectionHistory>(
+    "company_os_copilot_model_selection_history",
+    { sessionId },
+  );
+}
+
 export async function companyOsCopilotSubmitMessage(input: {
   sessionId: string;
   text: string;
   answer?: string;
   questionMessageId?: string;
+  modelSelection?: CompanyOsConversationModelSelection;
   clientCreatedAt?: string;
 }) {
   return invoke<CompanyOsManagedConversationTurn>("company_os_copilot_submit_message", { input });

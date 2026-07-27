@@ -11,10 +11,15 @@ import {
   companyOsCopilotConverge,
   companyOsCopilotListMessages,
   companyOsCopilotListSessions,
+  companyOsCopilotModelChoices,
+  companyOsCopilotModelSelectionHistory,
   companyOsCopilotRegisterDevice,
   companyOsCopilotResumeManagedMessages,
   companyOsCopilotSubmitMessage,
   type CompanyOsCopilotMessage,
+  type CompanyOsCopilotModelChoices,
+  type CompanyOsCopilotModelSelectionHistoryEntry,
+  type CompanyOsQualifiedModelKey,
   type CompanyOsCopilotSession,
 } from "../../lib/tauri";
 import "./company-chat.css";
@@ -31,6 +36,8 @@ export type CompanyChatClient = {
   listSessions: () => Promise<{ data: CompanyOsCopilotSession[] }>;
   createSession: (title?: string) => Promise<CompanyOsCopilotSession>;
   listMessages: (sessionId: string) => Promise<CompanyOsCopilotMessage[]>;
+  listModelChoices: typeof companyOsCopilotModelChoices;
+  listModelSelectionHistory: typeof companyOsCopilotModelSelectionHistory;
   /** Optional only for injected legacy test clients. Production always supplies
    * the revision-fenced lifecycle mutation command. */
   applyLifecycle?: typeof companyOsCopilotApplyLifecycle;
@@ -44,6 +51,8 @@ const defaultClient: CompanyChatClient = {
   listSessions: () => companyOsCopilotListSessions(100),
   createSession: companyOsCopilotCreateSession,
   listMessages: companyOsCopilotListMessages,
+  listModelChoices: companyOsCopilotModelChoices,
+  listModelSelectionHistory: companyOsCopilotModelSelectionHistory,
   applyLifecycle: companyOsCopilotApplyLifecycle,
   submitMessage: companyOsCopilotSubmitMessage,
   resumeManagedMessages: companyOsCopilotResumeManagedMessages,
@@ -63,6 +72,12 @@ type MessageEdit = {
   draft: string;
   expectedRevision: number;
 };
+
+type ModelChoiceValue = "automatic" | CompanyOsQualifiedModelKey;
+
+function modelLabel(modelKey: CompanyOsQualifiedModelKey) {
+  return modelKey === "company.gemma-31b-local" ? "Gemma 4 31B" : "Kimi K3";
+}
 
 function titleForSession(session: CompanyOsCopilotSession) {
   return session.title?.trim() || session.summary?.trim() || "New conversation";
@@ -121,10 +136,17 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [titleEdit, setTitleEdit] = useState<TitleEdit>();
   const [messageEdit, setMessageEdit] = useState<MessageEdit>();
+  const [modelChoices, setModelChoices] = useState<CompanyOsCopilotModelChoices>();
+  const [modelSelectionHistory, setModelSelectionHistory] = useState<
+    CompanyOsCopilotModelSelectionHistoryEntry[]
+  >([]);
+  const [modelChoice, setModelChoice] = useState<ModelChoiceValue>("automatic");
+  const [modelAuthorityError, setModelAuthorityError] = useState<string>();
   const [error, setError] = useState<string>();
   const activeSessionRef = useRef(activeSessionId);
   const messageRequestRef = useRef(0);
   const refreshPromiseRef = useRef<Promise<string | undefined>>();
+  const modelChoicesRef = useRef<CompanyOsCopilotModelChoices>();
   const transcriptEndRef = useRef<HTMLDivElement>(null);
   const lifecycleEditing = titleEdit !== undefined || messageEdit !== undefined;
   activeSessionRef.current = activeSessionId;
@@ -132,15 +154,70 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
   const loadMessages = useCallback(
     async (sessionId: string) => {
       const request = ++messageRequestRef.current;
-      const next = await client.listMessages(sessionId);
+      const [next, choicesResult, historyResult] = await Promise.all([
+        client.listMessages(sessionId),
+        client.listModelChoices(sessionId).then(
+          (value) => ({ status: "fulfilled" as const, value }),
+          (reason: unknown) => ({ status: "rejected" as const, reason }),
+        ),
+        client.listModelSelectionHistory(sessionId).then(
+          (value) => ({ status: "fulfilled" as const, value }),
+          (reason: unknown) => ({ status: "rejected" as const, reason }),
+        ),
+      ]);
       if (request === messageRequestRef.current && activeSessionRef.current === sessionId) {
         setMessages(
           next.filter(
             (message) =>
               message.status !== "deleted" &&
               (message.role === "user" || message.role === "assistant"),
-          ),
+            ),
         );
+        const messageIds = new Set(next.map((message) => message.id));
+        const historyMatches =
+          historyResult.status === "fulfilled" &&
+          historyResult.value.sessionId === sessionId &&
+          historyResult.value.selections.every((selection) =>
+            messageIds.has(selection.userMessageId),
+          );
+        if (
+          choicesResult.status === "fulfilled" &&
+          choicesResult.value.sessionId === sessionId &&
+          historyMatches &&
+          historyResult.status === "fulfilled"
+        ) {
+          const prior = modelChoicesRef.current;
+          const report = choicesResult.value;
+          const sameAuthority =
+            prior?.policyId === report.policyId &&
+            prior.policyLockVersion === report.policyLockVersion &&
+            prior.policyDigest === report.policyDigest;
+          modelChoicesRef.current = report;
+          setModelChoices(report);
+          setModelSelectionHistory(historyResult.value.selections);
+          setModelAuthorityError(undefined);
+          setModelChoice((current) =>
+            sameAuthority &&
+            (current === "automatic" ||
+              report.choices.some(
+                (choice) => choice.kind === "specific" && choice.modelKey === current,
+              ))
+              ? current
+              : "automatic",
+          );
+        } else {
+          modelChoicesRef.current = undefined;
+          setModelChoices(undefined);
+          setModelSelectionHistory([]);
+          setModelChoice("automatic");
+          const cause =
+            choicesResult.status === "rejected"
+              ? choicesResult.reason
+              : historyResult.status === "rejected"
+                ? historyResult.reason
+                : new Error("Model-selection history does not match this conversation.");
+          setModelAuthorityError(messageFromError(cause));
+        }
       }
     },
     [client],
@@ -238,6 +315,11 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
       activeSessionRef.current = sessionId;
       localStorage.setItem(SELECTED_SESSION_KEY, sessionId);
       setMessages([]);
+      modelChoicesRef.current = undefined;
+      setModelChoices(undefined);
+      setModelSelectionHistory([]);
+      setModelChoice("automatic");
+      setModelAuthorityError(undefined);
       setTitleEdit(undefined);
       setMessageEdit(undefined);
       setError(undefined);
@@ -261,6 +343,12 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
       activeSessionRef.current = session.id;
       localStorage.setItem(SELECTED_SESSION_KEY, session.id);
       setMessages([]);
+      modelChoicesRef.current = undefined;
+      setModelChoices(undefined);
+      setModelSelectionHistory([]);
+      setModelChoice("automatic");
+      setModelAuthorityError(undefined);
+      await loadMessages(session.id);
       return session.id;
     } catch (cause) {
       setError(messageFromError(cause));
@@ -268,7 +356,7 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
     } finally {
       setCreating(false);
     }
-  }, [client, creating, lifecycleBusy, lifecycleEditing, sending]);
+  }, [client, creating, lifecycleBusy, lifecycleEditing, loadMessages, sending]);
 
   const pendingInteraction = useMemo(() => unresolvedInteraction(messages), [messages]);
   const activeSession = sessions.find((session) => session.id === activeSessionId);
@@ -281,8 +369,21 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
         sending ||
         lifecycleBusy ||
         lifecycleEditing ||
-        text.length > MAX_MESSAGE_TEXT_UNITS
+        text.length > MAX_MESSAGE_TEXT_UNITS ||
+        (!pendingInteraction && Boolean(activeSessionRef.current) && !modelChoices)
       ) return;
+      let capturedModelSelection = pendingInteraction
+        ? undefined
+        : modelChoice === "automatic"
+          ? {
+              kind: "automatic" as const,
+              expectedPolicyLockVersion: modelChoices!.policyLockVersion,
+            }
+          : {
+              kind: "specific" as const,
+              modelKey: modelChoice,
+              expectedPolicyLockVersion: modelChoices!.policyLockVersion,
+            };
       setSending(true);
       setError(undefined);
       try {
@@ -294,14 +395,35 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
           setActiveSessionId(sessionId);
           activeSessionRef.current = sessionId;
           localStorage.setItem(SELECTED_SESSION_KEY, sessionId);
+          const [report, history] = await Promise.all([
+            client.listModelChoices(sessionId),
+            client.listModelSelectionHistory(sessionId),
+          ]);
+          if (
+            report.sessionId !== sessionId ||
+            history.sessionId !== sessionId ||
+            history.selections.length !== 0
+          ) {
+            throw new Error("New conversation model-selection history is invalid.");
+          }
+          modelChoicesRef.current = report;
+          setModelChoices(report);
+          setModelSelectionHistory([]);
+          setModelAuthorityError(undefined);
+          capturedModelSelection = {
+            kind: "automatic",
+            expectedPolicyLockVersion: report.policyLockVersion,
+          };
         }
         setDraft("");
         await client.submitMessage({
           sessionId,
           text,
           ...(pendingInteraction ? { answer: text, questionMessageId: pendingInteraction.id } : {}),
+          ...(capturedModelSelection ? { modelSelection: capturedModelSelection } : {}),
           clientCreatedAt: new Date().toISOString(),
         });
+        if (!pendingInteraction) setModelChoice("automatic");
         await loadMessages(sessionId);
         const syncError = await refresh();
         setError(syncError);
@@ -322,6 +444,8 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
       lifecycleBusy,
       lifecycleEditing,
       loadMessages,
+      modelChoice,
+      modelChoices,
       pendingInteraction,
       refresh,
       sending,
@@ -465,6 +589,13 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
   };
 
   const draftTextUnits = useMemo(() => draft.trim().length, [draft]);
+  const modelAdmissionReady =
+    activeSession === undefined || pendingInteraction !== undefined || modelChoices !== undefined;
+  const selectedModelChoice = modelChoices?.choices.find(
+    (choice) =>
+      choice.kind === modelChoice ||
+      (choice.kind === "specific" && choice.modelKey === modelChoice),
+  );
   const syncLabel = initializing
     ? "Connecting..."
     : sending || lifecycleBusy
@@ -578,6 +709,9 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
           ) : (
             messages.map((message) => {
               const isPendingInteraction = pendingInteraction?.id === message.id;
+              const messageModelSelection = modelSelectionHistory.find(
+                (selection) => selection.userMessageId === message.id,
+              );
               const projectedText = message.turn?.text?.trim();
               const content = message.content?.trim();
               const displayText =
@@ -593,6 +727,18 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
                           ? "Donna"
                           : message.role}
                     </span>
+                    {message.role === "user" && messageModelSelection ? (
+                      <span
+                        className="company-chat-model-badge"
+                        data-testid="company-chat-message-model-selection"
+                      >
+                        {modelLabel(messageModelSelection.modelKey)}
+                        {" · "}
+                        {messageModelSelection.decisionSource === "user_override"
+                          ? "chosen for this message"
+                          : "organization default"}
+                      </span>
+                    ) : null}
                     {message.role === "user" && !isEditing ? (
                       <span className="company-chat-message-actions">
                         <button
@@ -693,6 +839,49 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
         </div>
 
         <div className="company-chat-composer-wrap">
+          {modelChoices && !pendingInteraction ? (
+            <div className="company-chat-model-choice" data-testid="company-chat-model-choice">
+              <div className="company-chat-model-choice-row">
+                <label htmlFor="company-chat-model-choice-select">Model for next message</label>
+                <select
+                  id="company-chat-model-choice-select"
+                  value={modelChoice}
+                  disabled={
+                    sending ||
+                    lifecycleBusy ||
+                    lifecycleEditing ||
+                    !modelChoices.overrideAllowed
+                  }
+                  onChange={(event) => setModelChoice(event.currentTarget.value as ModelChoiceValue)}
+                >
+                  {modelChoices.choices.map((choice) => (
+                    <option
+                      key={`${choice.kind}:${choice.modelKey}`}
+                      value={choice.kind === "automatic" ? "automatic" : choice.modelKey}
+                    >
+                      {choice.kind === "automatic"
+                        ? `Automatic (${choice.label})`
+                        : choice.label}
+                    </option>
+                  ))}
+                </select>
+                <span>{modelChoices.explanation}</span>
+              </div>
+              {selectedModelChoice ? (
+                <p className="company-chat-model-impact">
+                  <strong>{selectedModelChoice.explanation}</strong>
+                  {" "}
+                  {selectedModelChoice.impact.speed} {selectedModelChoice.impact.privacy}{" "}
+                  {selectedModelChoice.impact.cost}
+                </p>
+              ) : null}
+            </div>
+          ) : modelAuthorityError && activeSession && !pendingInteraction ? (
+            <p className="company-chat-model-unavailable" role="alert">
+              {modelAuthorityError} New messages are blocked until the current organization model
+              policy can be loaded.
+            </p>
+          ) : null}
           {error ? (
             <p className="company-chat-error" role="alert">
               {error}
@@ -709,7 +898,13 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
               aria-label={pendingInteraction ? "Answer Donna" : "Message Donna"}
               placeholder={pendingInteraction ? "Answer Donna" : "Message Donna"}
               rows={1}
-              disabled={initializing || sending || lifecycleBusy || lifecycleEditing}
+              disabled={
+                initializing ||
+                sending ||
+                lifecycleBusy ||
+                lifecycleEditing ||
+                !modelAdmissionReady
+              }
               onChange={(event) => setDraft(event.currentTarget.value)}
               onKeyDown={onComposerKeyDown}
             />
@@ -724,7 +919,8 @@ export function CompanyChatWorkspace({ client = defaultClient }: CompanyChatWork
                 initializing ||
                 sending ||
                 lifecycleBusy ||
-                lifecycleEditing
+                lifecycleEditing ||
+                !modelAdmissionReady
               }
               onClick={() => void sendMessage()}
             >

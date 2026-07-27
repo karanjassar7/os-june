@@ -203,13 +203,14 @@
 .company-chat-message-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--sp-2);
   min-height: var(--control-xs);
 }
 
 .company-chat-message-actions {
   display: inline-flex;
   align-items: center;
+  margin-left: auto;
   gap: var(--sp-px);
   opacity: 0;
   transition: opacity var(--t-fast) var(--ease-out);
@@ -349,11 +350,81 @@
   padding: var(--sp-3) clamp(var(--sp-5), 9%, 92px) var(--sp-5);
 }
 
+.company-chat-model-choice,
+.company-chat-model-unavailable,
 .company-chat-composer,
 .company-chat-error {
   width: min(100%, 720px);
   margin-right: auto;
   margin-left: auto;
+}
+
+.company-chat-model-choice {
+  margin-bottom: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--r-sm);
+  background: color-mix(in oklch, var(--muted) 32%, transparent);
+}
+
+.company-chat-model-choice-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
+}
+
+.company-chat-model-choice-row label {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+
+.company-chat-model-choice-row select {
+  height: var(--control-xs);
+  padding: 0 var(--sp-2);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+}
+
+.company-chat-model-choice-row > span,
+.company-chat-model-impact {
+  color: var(--muted-foreground);
+}
+
+.company-chat-model-choice-row > span {
+  min-width: 0;
+}
+
+.company-chat-model-impact {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+
+.company-chat-model-impact strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.company-chat-model-unavailable {
+  margin-bottom: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--border-width) solid color-mix(in oklch, var(--destructive) 35%, transparent);
+  border-radius: var(--r-sm);
+  background: color-mix(in oklch, var(--destructive) 6%, transparent);
+  color: var(--destructive);
+  font-size: var(--fs-xs);
+}
+
+.company-chat-model-badge {
+  padding: var(--sp-px) var(--sp-2);
+  border-radius: var(--r-xl);
+  background: color-mix(in oklch, var(--brand) 10%, transparent);
+  color: var(--muted-foreground);
+  font-size: var(--fs-xs);
 }
 
 .company-chat-composer {

@@ -25,7 +25,9 @@ use zeroize::Zeroizing;
 
 const LEGACY_OUTBOX_VERSION: &str = "company-os.desktop-conversation-outbox.v1";
 const OUTBOX_VERSION: &str = "company-os.desktop-conversation-outbox.v2";
-const SUBMISSION_PAYLOAD_VERSION: &str = "company-os.desktop-conversation-submission-payload.v2";
+const LEGACY_SUBMISSION_PAYLOAD_VERSION: &str =
+    "company-os.desktop-conversation-submission-payload.v2";
+const SUBMISSION_PAYLOAD_VERSION: &str = "company-os.desktop-conversation-submission-payload.v3";
 const TURN_PAYLOAD_VERSION: &str = "company-os.desktop-conversation-turn-payload.v2";
 const MANAGED_PAYLOAD_KIND: &str = "managed-submission";
 const LOCAL_SUBMISSION_PAYLOAD_KIND: &str = "local-submission";
@@ -44,6 +46,12 @@ const OUTBOX_PROTECTED_SERVICE: &str = "ai.goodads.companyos.desktop.conversatio
 const SYNC_STATE_VERSION: &str = "company-os.desktop-conversation-sync.v1";
 const SYNC_PAGE_LIMIT: usize = 50;
 const MAX_SYNC_PAGES: usize = 100;
+const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
+const MODEL_CHOICES_SCHEMA_VERSION: &str = "company-os.copilot-model-choices.v1";
+const MODEL_SELECTION_HISTORY_SCHEMA_VERSION: &str =
+    "company-os.copilot-model-selection-history.v1";
+const GEMMA_MODEL_KEY: &str = "company.gemma-31b-local";
+const KIMI_MODEL_KEY: &str = "company.kimi-k3.openrouter";
 
 trait ProtectedPayloadStore: Send + Sync {
     fn load(&self, account: &str) -> Result<Option<Zeroizing<String>>, AppError>;
@@ -469,6 +477,78 @@ pub struct ManagedConversationTurn {
     pending: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ConversationModelSelection {
+    Automatic {
+        #[serde(rename = "expectedPolicyLockVersion")]
+        expected_policy_lock_version: u64,
+    },
+    Specific {
+        #[serde(rename = "modelKey")]
+        model_key: String,
+        #[serde(rename = "expectedPolicyLockVersion")]
+        expected_policy_lock_version: u64,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopilotModelChoiceImpact {
+    speed: String,
+    privacy: String,
+    cost: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopilotModelChoice {
+    kind: String,
+    model_key: String,
+    label: String,
+    explanation: String,
+    impact: CopilotModelChoiceImpact,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopilotModelChoices {
+    schema_version: String,
+    session_id: String,
+    policy_id: String,
+    policy_version: u64,
+    policy_lock_version: u64,
+    policy_digest: String,
+    override_allowed: bool,
+    default_model_key: String,
+    selectable_model_keys: Vec<String>,
+    explanation: String,
+    choices: Vec<CopilotModelChoice>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopilotModelSelectionHistoryEntry {
+    selection_id: String,
+    selection_digest: String,
+    user_message_id: String,
+    run_id: String,
+    request_kind: String,
+    decision_source: String,
+    policy_version: u64,
+    policy_lock_version: u64,
+    model_key: String,
+    created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopilotModelSelectionHistory {
+    schema_version: String,
+    session_id: String,
+    selections: Vec<CopilotModelSelectionHistoryEntry>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateSessionInput {
@@ -541,6 +621,7 @@ pub struct SubmitTurnInput {
     text: String,
     answer: Option<String>,
     question_message_id: Option<String>,
+    model_selection: Option<ConversationModelSelection>,
     client_created_at: Option<String>,
 }
 
@@ -727,6 +808,7 @@ struct SubmissionPayload {
     text: String,
     answer: Option<String>,
     question_message_id: Option<String>,
+    model_selection: Option<ConversationModelSelection>,
     client_created_at: String,
 }
 
@@ -752,6 +834,8 @@ struct ManagedMessageRequest<'a> {
     answer: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     question_message_id: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model_selection: Option<&'a ConversationModelSelection>,
     intent: &'static str,
     request_id: &'a str,
 }
@@ -1176,6 +1260,28 @@ pub async fn company_os_copilot_list_messages(
         }
     }
     Ok(messages)
+}
+
+#[tauri::command]
+pub async fn company_os_copilot_model_choices(
+    session_id: String,
+) -> Result<CopilotModelChoices, AppError> {
+    require_uuid(&session_id, "session id")?;
+    let report: CopilotModelChoices =
+        get_typed(&format!("/api/copilot/sessions/{session_id}/model-choices")).await?;
+    validate_model_choices(&report, &session_id)?;
+    Ok(report)
+}
+
+#[tauri::command]
+pub async fn company_os_copilot_model_selection_history(
+    session_id: String,
+) -> Result<CopilotModelSelectionHistory, AppError> {
+    require_uuid(&session_id, "session id")?;
+    let history: CopilotModelSelectionHistory =
+        get_typed(&format!("/api/copilot/sessions/{session_id}/model-selections")).await?;
+    validate_model_selection_history(&history, &session_id)?;
+    Ok(history)
 }
 
 /// Stages the request identity before admitting the turn through the canonical
@@ -1950,7 +2056,10 @@ async fn stage_submission(
     state: &ConversationOutboxState,
     input: SubmitTurnInput,
 ) -> Result<SubmissionIntent, AppError> {
-    if input.answer.is_some() || input.question_message_id.is_some() {
+    if input.answer.is_some()
+        || input.question_message_id.is_some()
+        || input.model_selection.is_some()
+    {
         return Err(invalid_request(
             "Typed server interactions cannot use the compatibility-only local turn path.",
         ));
@@ -1969,6 +2078,7 @@ async fn stage_submission(
         text: prepared.text,
         answer: None,
         question_message_id: None,
+        model_selection: None,
         client_created_at: prepared.client_created_at.ok_or_else(invalid_response)?,
     };
     let payload_sha256 = protected_payload_digest(&payload)?;
@@ -2077,6 +2187,7 @@ fn is_permanent_managed_submission_error(error: &AppError) -> bool {
         "company_os_bad_request"
             | "company_os_forbidden"
             | "company_os_not_found"
+            | "company_os_conflict"
             | "company_os_unprocessable"
             | "company_os_recovery_review_required"
     )
@@ -2088,6 +2199,7 @@ fn managed_submission_request(submission: &SubmissionIntent) -> Result<Value, Ap
         text: &payload.text,
         answer: payload.answer.as_deref(),
         question_message_id: payload.question_message_id.as_deref(),
+        model_selection: payload.model_selection.as_ref(),
         intent: "auto",
         request_id: &submission.client_event_id,
     })
@@ -2115,7 +2227,8 @@ fn same_submission_payload(
     let right = right.payload()?;
     Ok(left.text == right.text
         && left.answer == right.answer
-        && left.question_message_id == right.question_message_id)
+        && left.question_message_id == right.question_message_id
+        && left.model_selection == right.model_selection)
 }
 
 fn validate_managed_submit_input(mut input: SubmitTurnInput) -> Result<SubmissionIntent, AppError> {
@@ -2132,8 +2245,18 @@ fn validate_managed_submit_input(mut input: SubmitTurnInput) -> Result<Submissio
     }
     input.answer = input.answer.map(|answer| answer.trim().to_string());
     match (&input.answer, &input.question_message_id) {
-        (None, None) => {}
+        (None, None) => {
+            let selection = input.model_selection.as_ref().ok_or_else(|| {
+                invalid_request("Choose a current organization model policy before sending.")
+            })?;
+            validate_model_selection(selection)?;
+        }
         (Some(answer), Some(question_message_id)) => {
+            if input.model_selection.is_some() {
+                return Err(invalid_request(
+                    "A parked interaction cannot change its frozen model selection.",
+                ));
+            }
             if answer.is_empty()
                 || answer.encode_utf16().count() > MAX_MANAGED_TEXT_UNITS
                 || answer != &input.text
@@ -2155,6 +2278,7 @@ fn validate_managed_submit_input(mut input: SubmitTurnInput) -> Result<Submissio
         text: input.text,
         answer: input.answer,
         question_message_id: input.question_message_id,
+        model_selection: input.model_selection,
         client_created_at,
     };
     let payload_sha256 = protected_payload_digest(&payload)?;
@@ -2655,6 +2779,132 @@ fn valid_sync_turn(turn: &SyncCopilotTurn) -> bool {
         turn.kind.as_str(),
         "message" | "question" | "method" | "voice" | "typer" | "draft-edit" | "variants" | "result"
     )
+}
+
+fn valid_model_key(value: &str) -> bool {
+    matches!(value, GEMMA_MODEL_KEY | KIMI_MODEL_KEY)
+}
+
+fn valid_bounded_text(value: &str, max_chars: usize) -> bool {
+    !value.trim().is_empty() && value.chars().count() <= max_chars
+}
+
+fn validate_model_selection(selection: &ConversationModelSelection) -> Result<(), AppError> {
+    let valid = match selection {
+        ConversationModelSelection::Automatic {
+            expected_policy_lock_version,
+        } => (1..=MAX_SAFE_INTEGER).contains(expected_policy_lock_version),
+        ConversationModelSelection::Specific {
+            model_key,
+            expected_policy_lock_version,
+        } => {
+            (1..=MAX_SAFE_INTEGER).contains(expected_policy_lock_version)
+                && valid_model_key(model_key)
+        }
+    };
+    if valid {
+        Ok(())
+    } else {
+        Err(invalid_request(
+            "The selected organization model policy is invalid.",
+        ))
+    }
+}
+
+fn validate_model_choices(
+    report: &CopilotModelChoices,
+    expected_session_id: &str,
+) -> Result<(), AppError> {
+    let automatic = report
+        .choices
+        .iter()
+        .filter(|choice| choice.kind == "automatic")
+        .collect::<Vec<_>>();
+    let specific = report
+        .choices
+        .iter()
+        .filter(|choice| choice.kind == "specific")
+        .collect::<Vec<_>>();
+    let specific_keys = specific
+        .iter()
+        .map(|choice| choice.model_key.as_str())
+        .collect::<Vec<_>>();
+    let unique_specific = specific_keys.iter().copied().collect::<HashSet<_>>();
+    let valid_choice_text = report.choices.iter().all(|choice| {
+        matches!(choice.kind.as_str(), "automatic" | "specific")
+            && valid_model_key(&choice.model_key)
+            && valid_bounded_text(&choice.label, 100)
+            && valid_bounded_text(&choice.explanation, 300)
+            && valid_bounded_text(&choice.impact.speed, 200)
+            && valid_bounded_text(&choice.impact.privacy, 300)
+            && valid_bounded_text(&choice.impact.cost, 200)
+    });
+    let valid = report.schema_version == MODEL_CHOICES_SCHEMA_VERSION
+        && report.session_id == expected_session_id
+        && uuid::Uuid::parse_str(&report.session_id).is_ok()
+        && uuid::Uuid::parse_str(&report.policy_id).is_ok()
+        && (1..=MAX_SAFE_INTEGER).contains(&report.policy_version)
+        && (1..=MAX_SAFE_INTEGER).contains(&report.policy_lock_version)
+        && valid_sha256_hex(&report.policy_digest)
+        && valid_model_key(&report.default_model_key)
+        && report.selectable_model_keys.len() <= 2
+        && report.selectable_model_keys.iter().all(|key| valid_model_key(key))
+        && valid_bounded_text(&report.explanation, 300)
+        && (1..=3).contains(&report.choices.len())
+        && valid_choice_text
+        && automatic.len() == 1
+        && automatic[0].model_key == report.default_model_key
+        && unique_specific.len() == specific_keys.len()
+        && report
+            .selectable_model_keys
+            .iter()
+            .map(String::as_str)
+            .eq(specific_keys.iter().copied())
+        && if report.override_allowed {
+            !specific.is_empty() && specific_keys.contains(&report.default_model_key.as_str())
+        } else {
+            specific.is_empty() && report.selectable_model_keys.is_empty()
+        };
+    if valid {
+        Ok(())
+    } else {
+        Err(invalid_response())
+    }
+}
+
+fn validate_model_selection_history(
+    history: &CopilotModelSelectionHistory,
+    expected_session_id: &str,
+) -> Result<(), AppError> {
+    let mut selection_ids = HashSet::new();
+    let mut message_ids = HashSet::new();
+    let valid = history.schema_version == MODEL_SELECTION_HISTORY_SCHEMA_VERSION
+        && history.session_id == expected_session_id
+        && uuid::Uuid::parse_str(&history.session_id).is_ok()
+        && history.selections.iter().all(|selection| {
+            selection_ids.insert(selection.selection_id.as_str())
+                && message_ids.insert(selection.user_message_id.as_str())
+                && uuid::Uuid::parse_str(&selection.selection_id).is_ok()
+                && valid_sha256_hex(&selection.selection_digest)
+                && uuid::Uuid::parse_str(&selection.user_message_id).is_ok()
+                && uuid::Uuid::parse_str(&selection.run_id).is_ok()
+                && matches!(selection.request_kind.as_str(), "automatic" | "specific")
+                && matches!(
+                    selection.decision_source.as_str(),
+                    "organization_default" | "user_override"
+                )
+                && (selection.request_kind == "automatic")
+                    == (selection.decision_source == "organization_default")
+                && (1..=MAX_SAFE_INTEGER).contains(&selection.policy_version)
+                && (1..=MAX_SAFE_INTEGER).contains(&selection.policy_lock_version)
+                && valid_model_key(&selection.model_key)
+                && valid_timestamp(&selection.created_at)
+        });
+    if valid {
+        Ok(())
+    } else {
+        Err(invalid_response())
+    }
 }
 
 fn valid_sync_attachment(attachment: &SyncAttachment) -> bool {
@@ -3487,10 +3737,11 @@ fn migrate_legacy_outbox(legacy: LegacyConversationOutbox) -> Result<Conversatio
 
 fn legacy_submission_payload(legacy: &LegacySubmissionIntent) -> SubmissionPayload {
     SubmissionPayload {
-        version: SUBMISSION_PAYLOAD_VERSION.to_string(),
+        version: LEGACY_SUBMISSION_PAYLOAD_VERSION.to_string(),
         text: legacy.text.clone(),
         answer: legacy.answer.clone(),
         question_message_id: legacy.question_message_id.clone(),
+        model_selection: None,
         client_created_at: legacy.client_created_at.clone(),
     }
 }
@@ -3602,7 +3853,10 @@ fn validate_submission_payload(
     payload: &SubmissionPayload,
     allow_interaction: bool,
 ) -> Result<(), AppError> {
-    if payload.version != SUBMISSION_PAYLOAD_VERSION
+    if !matches!(
+        payload.version.as_str(),
+        LEGACY_SUBMISSION_PAYLOAD_VERSION | SUBMISSION_PAYLOAD_VERSION
+    )
         || payload.text.trim() != payload.text
         || payload.text.is_empty()
         || if allow_interaction {
@@ -3614,9 +3868,24 @@ fn validate_submission_payload(
     {
         return Err(invalid_protected_payload());
     }
-    match (&payload.answer, &payload.question_message_id) {
-        (None, None) => Ok(()),
-        (Some(answer), Some(question_message_id))
+    match (
+        &payload.answer,
+        &payload.question_message_id,
+        &payload.model_selection,
+    ) {
+        (None, None, None) if !allow_interaction => Ok(()),
+        (None, None, selection) => {
+            if payload.version == LEGACY_SUBMISSION_PAYLOAD_VERSION && selection.is_none() {
+                return Ok(());
+            }
+            selection
+                .as_ref()
+                .ok_or_else(invalid_protected_payload)
+                .and_then(|selection| {
+                    validate_model_selection(selection).map_err(|_| invalid_protected_payload())
+                })
+        }
+        (Some(answer), Some(question_message_id), None)
             if allow_interaction
                 && answer == &payload.text
                 && uuid::Uuid::parse_str(question_message_id).is_ok() =>
@@ -3853,6 +4122,9 @@ mod tests {
             text: text.to_string(),
             answer: None,
             question_message_id: None,
+            model_selection: Some(ConversationModelSelection::Automatic {
+                expected_policy_lock_version: 7,
+            }),
             client_created_at: "2026-07-20T00:00:00.000Z".to_string(),
         };
         let mut submission = SubmissionIntent {
@@ -4188,6 +4460,7 @@ mod tests {
             text: "Approve once".to_string(),
             answer: Some("Approve once".to_string()),
             question_message_id: Some(question_id.to_string()),
+            model_selection: None,
             client_created_at: Some("2026-07-24T00:00:00.000Z".to_string()),
         })
         .expect("typed interaction");
@@ -4231,6 +4504,162 @@ mod tests {
         assert_eq!(
             validate_managed_turn(&wrong_parent, &submission)
                 .expect_err("missing question binding must fail")
+                .code,
+            "company_os_response_invalid"
+        );
+    }
+
+    #[test]
+    fn managed_model_selection_is_frozen_in_the_protected_retry_payload() {
+        let input = SubmitTurnInput {
+            session_id: "123e4567-e89b-42d3-a456-426614174002".to_string(),
+            text: "Use the local model once".to_string(),
+            answer: None,
+            question_message_id: None,
+            model_selection: Some(ConversationModelSelection::Specific {
+                model_key: GEMMA_MODEL_KEY.to_string(),
+                expected_policy_lock_version: 7,
+            }),
+            client_created_at: Some("2026-07-24T00:00:00.000Z".to_string()),
+        };
+        let submission = validate_managed_submit_input(input).expect("governed selection");
+        let request = managed_submission_request(&submission).expect("request body");
+        assert_eq!(
+            request["modelSelection"],
+            serde_json::json!({
+                "kind": "specific",
+                "modelKey": GEMMA_MODEL_KEY,
+                "expectedPolicyLockVersion": 7,
+            })
+        );
+        let payload = submission.payload().expect("protected retry payload");
+        assert_eq!(
+            payload.model_selection,
+            Some(ConversationModelSelection::Specific {
+                model_key: GEMMA_MODEL_KEY.to_string(),
+                expected_policy_lock_version: 7,
+            })
+        );
+        assert_eq!(
+            managed_submission_request(&submission).expect("same retry request"),
+            request
+        );
+    }
+
+    #[test]
+    fn model_selection_cannot_change_a_parked_interaction() {
+        let error = validate_managed_submit_input(SubmitTurnInput {
+            session_id: "123e4567-e89b-42d3-a456-426614174002".to_string(),
+            text: "Approve once".to_string(),
+            answer: Some("Approve once".to_string()),
+            question_message_id: Some(
+                "123e4567-e89b-42d3-a456-426614174090".to_string(),
+            ),
+            model_selection: Some(ConversationModelSelection::Automatic {
+                expected_policy_lock_version: 7,
+            }),
+            client_created_at: Some("2026-07-24T00:00:00.000Z".to_string()),
+        })
+        .expect_err("parked run model must remain frozen");
+        assert_eq!(error.code, "company_os_bad_request");
+    }
+
+    #[test]
+    fn stale_policy_lock_is_quarantined_instead_of_retried_forever() {
+        assert!(is_permanent_managed_submission_error(&AppError::new(
+            "company_os_conflict",
+            "The organization model policy changed.",
+        )));
+    }
+
+    #[test]
+    fn model_choice_and_history_projections_fail_closed_on_authority_drift() {
+        let session_id = "123e4567-e89b-42d3-a456-426614174002";
+        let report: CopilotModelChoices = serde_json::from_value(serde_json::json!({
+            "schemaVersion": MODEL_CHOICES_SCHEMA_VERSION,
+            "sessionId": session_id,
+            "policyId": "123e4567-e89b-42d3-a456-426614174080",
+            "policyVersion": 3,
+            "policyLockVersion": 7,
+            "policyDigest": "a".repeat(64),
+            "overrideAllowed": true,
+            "defaultModelKey": KIMI_MODEL_KEY,
+            "selectableModelKeys": [GEMMA_MODEL_KEY, KIMI_MODEL_KEY],
+            "explanation": "Choose for this message only. No model is substituted silently.",
+            "choices": [
+                {
+                    "kind": "automatic",
+                    "modelKey": KIMI_MODEL_KEY,
+                    "label": "Kimi K3",
+                    "explanation": "Uses the organization default.",
+                    "impact": {
+                        "speed": "Standard speed.",
+                        "privacy": "Approved remote route.",
+                        "cost": "Standard cost."
+                    }
+                },
+                {
+                    "kind": "specific",
+                    "modelKey": GEMMA_MODEL_KEY,
+                    "label": "Gemma 4 31B",
+                    "explanation": "Uses the approved local route.",
+                    "impact": {
+                        "speed": "May be slower.",
+                        "privacy": "Approved local infrastructure.",
+                        "cost": "No remote inference cost."
+                    }
+                },
+                {
+                    "kind": "specific",
+                    "modelKey": KIMI_MODEL_KEY,
+                    "label": "Kimi K3",
+                    "explanation": "Uses the approved remote route.",
+                    "impact": {
+                        "speed": "Standard speed.",
+                        "privacy": "Approved remote route.",
+                        "cost": "Standard cost."
+                    }
+                }
+            ]
+        }))
+        .expect("strict choices projection");
+        validate_model_choices(&report, session_id).expect("matching authority");
+        assert_eq!(
+            validate_model_choices(
+                &report,
+                "123e4567-e89b-42d3-a456-426614174099"
+            )
+            .expect_err("wrong-session choices must fail")
+            .code,
+            "company_os_response_invalid"
+        );
+
+        let mut duplicate_history: CopilotModelSelectionHistory =
+            serde_json::from_value(serde_json::json!({
+                "schemaVersion": MODEL_SELECTION_HISTORY_SCHEMA_VERSION,
+                "sessionId": session_id,
+                "selections": [{
+                    "selectionId": "123e4567-e89b-42d3-a456-426614174081",
+                    "selectionDigest": "b".repeat(64),
+                    "userMessageId": "123e4567-e89b-42d3-a456-426614174082",
+                    "runId": "123e4567-e89b-42d3-a456-426614174083",
+                    "requestKind": "specific",
+                    "decisionSource": "user_override",
+                    "policyVersion": 3,
+                    "policyLockVersion": 7,
+                    "modelKey": GEMMA_MODEL_KEY,
+                    "createdAt": "2026-07-24T00:00:00.000Z"
+                }]
+            }))
+            .expect("strict history projection");
+        validate_model_selection_history(&duplicate_history, session_id)
+            .expect("matching history");
+        duplicate_history
+            .selections
+            .push(duplicate_history.selections[0].clone());
+        assert_eq!(
+            validate_model_selection_history(&duplicate_history, session_id)
+                .expect_err("duplicate immutable lineage must fail")
                 .code,
             "company_os_response_invalid"
         );
@@ -4571,6 +5000,9 @@ mod tests {
             text: "x".repeat(MAX_MANAGED_TEXT_UNITS),
             answer: None,
             question_message_id: None,
+            model_selection: Some(ConversationModelSelection::Automatic {
+                expected_policy_lock_version: 7,
+            }),
             client_created_at: Some("2026-07-24T00:00:00.000Z".to_string()),
         })
         .expect("8,000 server text units remain valid");
@@ -4589,6 +5021,9 @@ mod tests {
             text: "x".repeat(MAX_MANAGED_TEXT_UNITS + 1),
             answer: None,
             question_message_id: None,
+            model_selection: Some(ConversationModelSelection::Automatic {
+                expected_policy_lock_version: 7,
+            }),
             client_created_at: None,
         })
         .expect_err("8,001 server text units must fail locally");

@@ -7,6 +7,8 @@ import {
 } from "../components/company-chat/CompanyChatWorkspace";
 import type {
   CompanyOsCopilotMessage,
+  CompanyOsCopilotModelChoices,
+  CompanyOsCopilotModelSelectionHistory,
   CompanyOsCopilotSession,
   CompanyOsManagedConversationTurn,
 } from "../lib/tauri";
@@ -55,12 +57,68 @@ const managedTurn: CompanyOsManagedConversationTurn = {
   pending: true,
 };
 
+const modelChoices: CompanyOsCopilotModelChoices = {
+  schemaVersion: "company-os.copilot-model-choices.v1",
+  sessionId: session.id,
+  policyId: "00000000-0000-4000-8000-000000000080",
+  policyVersion: 3,
+  policyLockVersion: 7,
+  policyDigest: "a".repeat(64),
+  overrideAllowed: true,
+  defaultModelKey: "company.kimi-k3.openrouter",
+  selectableModelKeys: ["company.gemma-31b-local", "company.kimi-k3.openrouter"],
+  explanation: "Choose for this message only. No model is substituted silently.",
+  choices: [
+    {
+      kind: "automatic",
+      modelKey: "company.kimi-k3.openrouter",
+      label: "Kimi K3",
+      explanation: "Uses the organization default.",
+      impact: {
+        speed: "Standard speed.",
+        privacy: "Uses the approved remote route.",
+        cost: "Standard cost.",
+      },
+    },
+    {
+      kind: "specific",
+      modelKey: "company.gemma-31b-local",
+      label: "Gemma 4 31B",
+      explanation: "Uses the approved local route.",
+      impact: {
+        speed: "May be slower.",
+        privacy: "Runs on approved local infrastructure.",
+        cost: "No remote inference cost.",
+      },
+    },
+    {
+      kind: "specific",
+      modelKey: "company.kimi-k3.openrouter",
+      label: "Kimi K3",
+      explanation: "Uses the approved remote route.",
+      impact: {
+        speed: "Standard speed.",
+        privacy: "Uses the approved remote route.",
+        cost: "Standard cost.",
+      },
+    },
+  ],
+};
+
+const modelSelectionHistory: CompanyOsCopilotModelSelectionHistory = {
+  schemaVersion: "company-os.copilot-model-selection-history.v1",
+  sessionId: session.id,
+  selections: [],
+};
+
 function client(overrides: Partial<CompanyChatClient> = {}): CompanyChatClient {
   return {
     registerDevice: vi.fn(async () => ({})),
     listSessions: vi.fn(async () => ({ data: [session] })),
     createSession: vi.fn(async () => session),
     listMessages: vi.fn(async () => []),
+    listModelChoices: vi.fn(async () => modelChoices),
+    listModelSelectionHistory: vi.fn(async () => modelSelectionHistory),
     submitMessage: vi.fn<CompanyChatClient["submitMessage"]>(async () => managedTurn),
     resumeManagedMessages: vi.fn(async () => []),
     ...overrides,
@@ -125,6 +183,10 @@ describe("CompanyChatWorkspace", () => {
     expect(submitMessage.mock.calls[0]?.[0]).toMatchObject({
       sessionId: session.id,
       text: "What changed?",
+      modelSelection: {
+        kind: "automatic",
+        expectedPolicyLockVersion: modelChoices.policyLockVersion,
+      },
     });
     const answer = await screen.findByText(ASSISTANT_TEXT);
     expect(answer).toBeVisible();
@@ -262,11 +324,15 @@ describe("CompanyChatWorkspace", () => {
     expect(submitMessage).toHaveBeenCalledWith({
       sessionId: session.id,
       text: "A fresh message",
+      modelSelection: {
+        kind: "automatic",
+        expectedPolicyLockVersion: modelChoices.policyLockVersion,
+      },
       clientCreatedAt: expect.any(String),
     });
   });
 
-  it("does not expose model, provider, or tool controls in the user surface", async () => {
+  it("shows only the server-owned allowed model choices and hides system policy text", async () => {
     const hiddenPolicy = "Internal policy must not render";
     const hiddenSystemMessage: CompanyOsCopilotMessage = {
       ...assistantMessage,
@@ -279,14 +345,17 @@ describe("CompanyChatWorkspace", () => {
         client={client({ listMessages: vi.fn(async () => [hiddenSystemMessage]) })}
       />,
     );
-    await screen.findByRole("textbox", { name: "Message Donna" });
+    await screen.findByRole("combobox", { name: "Model for next message" });
 
-    expect(screen.queryByRole("button", { name: /model|provider|tool/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Automatic (Kimi K3)" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Gemma 4 31B" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Kimi K3" })).toBeVisible();
+    expect(screen.queryByText(/provider credential|tool control/i)).not.toBeInTheDocument();
     expect(screen.queryByText(hiddenPolicy)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
   });
 
-  it("submits ordinary messages without a local Hermes, model, or provider path", async () => {
+  it("submits the exact server policy lock without a local Hermes or provider path", async () => {
     const submitMessage = vi.fn<CompanyChatClient["submitMessage"]>(async () => managedTurn);
     const testClient = client({
       submitMessage,
@@ -305,9 +374,111 @@ describe("CompanyChatWorkspace", () => {
     await waitFor(() => expect(submitMessage).toHaveBeenCalledTimes(1));
     expect(Object.keys(submitMessage.mock.calls[0]?.[0] || {}).sort()).toEqual([
       "clientCreatedAt",
+      "modelSelection",
       "sessionId",
       "text",
     ]);
+    expect(submitMessage.mock.calls[0]?.[0].modelSelection).toEqual({
+      kind: "automatic",
+      expectedPolicyLockVersion: modelChoices.policyLockVersion,
+    });
     expect(await screen.findByText(ASSISTANT_TEXT)).toBeVisible();
+  });
+
+  it("captures one specific choice for the next message and resets to Automatic", async () => {
+    const submitMessage = vi.fn<CompanyChatClient["submitMessage"]>(async () => managedTurn);
+    render(<CompanyChatWorkspace client={client({ submitMessage })} />);
+
+    const picker = await screen.findByRole("combobox", { name: "Model for next message" });
+    fireEvent.change(picker, { target: { value: "company.gemma-31b-local" } });
+    expect(screen.getByText("Uses the approved local route.")).toBeVisible();
+
+    const composer = screen.getByRole("textbox", { name: "Message Donna" });
+    fireEvent.change(composer, { target: { value: "Use the local model once" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await waitFor(() => expect(submitMessage).toHaveBeenCalledTimes(1));
+    expect(submitMessage.mock.calls[0]?.[0].modelSelection).toEqual({
+      kind: "specific",
+      modelKey: "company.gemma-31b-local",
+      expectedPolicyLockVersion: modelChoices.policyLockVersion,
+    });
+    expect(picker).toHaveValue("automatic");
+  });
+
+  it("renders immutable model lineage beside the exact user message", async () => {
+    render(
+      <CompanyChatWorkspace
+        client={client({
+          listMessages: vi.fn(async () => [userMessage, assistantMessage]),
+          listModelSelectionHistory: vi.fn(async () => ({
+            ...modelSelectionHistory,
+            selections: [
+              {
+                selectionId: "00000000-0000-4000-8000-000000000081",
+                selectionDigest: "b".repeat(64),
+                userMessageId: userMessage.id,
+                runId: managedTurn.runId,
+                requestKind: "specific",
+                decisionSource: "user_override",
+                policyVersion: modelChoices.policyVersion,
+                policyLockVersion: modelChoices.policyLockVersion,
+                modelKey: "company.gemma-31b-local",
+                createdAt: "2026-07-20T18:00:00.000Z",
+              },
+            ],
+          })),
+        })}
+      />,
+    );
+
+    expect(await screen.findByTestId("company-chat-message-model-selection")).toHaveTextContent(
+      "Gemma 4 31B · chosen for this message",
+    );
+  });
+
+  it("fails closed when either server-owned model projection is unavailable", async () => {
+    const submitMessage = vi.fn<CompanyChatClient["submitMessage"]>(async () => managedTurn);
+    render(
+      <CompanyChatWorkspace
+        client={client({
+          listModelSelectionHistory: vi.fn(async () => {
+            throw new Error("Model history unavailable");
+          }),
+          submitMessage,
+        })}
+      />,
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "New messages are blocked until the current organization model policy can be loaded.",
+    );
+    const composer = screen.getByRole("textbox", { name: "Message Donna" });
+    expect(composer).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    expect(submitMessage).not.toHaveBeenCalled();
+  });
+
+  it("disables override when the organization forces the server default", async () => {
+    render(
+      <CompanyChatWorkspace
+        client={client({
+          listModelChoices: vi.fn(async () => ({
+            ...modelChoices,
+            overrideAllowed: false,
+            selectableModelKeys: [],
+            explanation: "Your organization selected the model for this task.",
+            choices: [modelChoices.choices[0]!],
+          })),
+        })}
+      />,
+    );
+
+    const picker = await screen.findByRole("combobox", { name: "Model for next message" });
+    expect(picker).toBeDisabled();
+    expect(
+      screen.getByText("Your organization selected the model for this task."),
+    ).toBeVisible();
+    expect(screen.queryByRole("option", { name: "Gemma 4 31B" })).not.toBeInTheDocument();
   });
 });
